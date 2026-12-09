@@ -3,13 +3,10 @@ using SkiaSharp;
 
 namespace FluentWinUI.Skia;
 
-public sealed class SkiaRenderer : IDisposable
+public sealed partial class SkiaRenderer : IDisposable
 {
     private readonly SKTypeface _typeface = SKTypeface.FromFamilyName("Segoe UI");
     private readonly SKPaint _paint = new() { IsAntialias = true };
-    private readonly SKFont _font;
-    private readonly Dictionary<string, TextRun> _labels = new(StringComparer.Ordinal);
-    private readonly float _baselineOffset;
 
     public SkiaRenderer()
     {
@@ -42,40 +39,16 @@ public sealed class SkiaRenderer : IDisposable
             canvas.DrawRoundRect(rect, style.Radius, style.Radius, _paint);
         }
 
-        string label = box.Node.Text;
-        if (label.Length == 0)
-            return;
-
-        if (!_labels.TryGetValue(label, out var run))
-        {
-            var blob = SKTextBlob.Create(label, _font);
-            if (blob is null)
-                return;
-
-            run = new(blob, _font.MeasureText(label));
-            _labels.Add(label, run);
-        }
-
-        float x = box.Node.IsButton ? rect.MidX - run.Width / 2 : rect.Left;
-        _paint.Color = ToSkia(style.Foreground);
-        canvas.Save();
-        canvas.ClipRect(rect);
-        canvas.DrawText(run.Blob, x, rect.Top + box.ContentHeight / 2 + _baselineOffset, _paint);
-        canvas.Restore();
+        DrawLabel(canvas, box, rect);
     }
 
     private static SKColor ToSkia(UiColor color) => new(color.Red, color.Green, color.Blue, color.Alpha);
 
     public void Dispose()
     {
-        foreach (var run in _labels.Values)
-            run.Blob.Dispose();
-
-        _labels.Clear();
+        DisposeLabels();
         _font.Dispose();
         _paint.Dispose();
         _typeface.Dispose();
     }
-
-    private readonly record struct TextRun(SKTextBlob Blob, float Width);
 }

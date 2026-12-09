@@ -1,0 +1,32 @@
+namespace FluentWinUI.Core;
+
+public sealed class RenderNode
+{
+    internal RenderNode(string id, string text, bool isButton, ElementStyle style, Action? click, RenderNode[] children)
+    {
+        Id = id;
+        Text = text;
+        IsButton = isButton;
+        Style = style;
+        Click = click;
+        Children = children;
+    }
+
+    public string Id { get; }
+    public string Text { get; }
+    public bool IsButton { get; }
+    public ElementStyle Style { get; }
+    internal Action? Click { get; }
+    internal RenderNode[] Children { get; }
+
+    internal static void AddChild(List<RenderNode> siblings, RenderNode node)
+    {
+        foreach (var sibling in siblings)
+        {
+            if (StringComparer.Ordinal.Equals(sibling.Id, node.Id))
+                throw new InvalidOperationException($"An element named '{node.Id}' already exists in this parent.");
+        }
+
+        siblings.Add(node);
+    }
+}
