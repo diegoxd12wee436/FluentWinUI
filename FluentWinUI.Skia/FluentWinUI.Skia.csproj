@@ -6,4 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\FluentWinUI.Core\FluentWinUI.Core.csproj" />
+    <PackageReference Include="SkiaSharp" Version="4.158.1" />
+  </ItemGroup>
+
 </Project>

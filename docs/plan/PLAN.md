@@ -1,6 +1,6 @@
 # Plan de FluentWinUI
 
-**Estado al 9 de diciembre de 2026.** Fase 0, preparación. Este documento es el punto de partida de cada sesión futura. La implementación comienza cuando se autorice salir de esta fase.
+**Estado al 9 de diciembre de 2026.** Primer corte del motor. La rama de trabajo es `motor/primer-render`. Este corte enfoca el rasterizado bajo demanda y la interacción por puntero.
 
 ## Metas
 
@@ -38,7 +38,7 @@ Si WinUI ofrece en el futuro un destino compatible fuera de Windows, primero se 
 
 ## Arquitectura y dependencias
 
-La solución actual contiene la aplicación plantilla y dos bibliotecas .NET 10 vacías. Se conserva esa distribución de partida.
+La solución conserva la aplicación WinUI y dos bibliotecas .NET 10. Core contiene el modelo y la interacción. Skia depende de Core para pintar la escena. El adaptador WinUI vive en la aplicación durante el prototipo.
 
 | Pieza | Responsabilidad | Dependencias permitidas |
 | --- | --- | --- |
@@ -63,17 +63,17 @@ Para alguien que viene de WinForms, una `Window` es lo más cercano a un formula
 
 El flujo para quien usa la librería es agregar la referencia, conectar el host una vez y crear `HomePage.cs` como destino de navegación. Para una ventana independiente puede crear, por ejemplo, `InspectorWindow.cs`. Cada pantalla se define en un único archivo C# con una sola clase de pantalla escrita por el autor. El adaptador proporciona el montaje de la superficie, la conexión con WinUI y el ciclo de vida. La primera prueba debe cubrir una página alojada en el `Frame` nativo y una ventana secundaria, compuestas con la misma API. El estado de la pantalla vive fuera del método que construye el árbol para que se pueda volver a llamar al método durante el desarrollo.
 
+El primer prototipo monta una instancia de `HomePage` como contenido del `Frame`. La activación por tipo mediante `Frame.Navigate` falló al arrancar la página solo C# en este prototipo. La navegación con historial requiere validar el mecanismo de creación de páginas del adaptador.
+
 ```csharp
-// HomePage.cs, boceto de la API
-F.Button("save")
+// HomePage.cs
+FluentElement.Design("save").AsButton()
     .Text("Guardar")
-    .Background("#0055FF")
-    .BorderRadius(12)
-    .Hover(bg: "#0044DD")
-    .OnClick(Save);
+    .OnClick(Save)
+    .Apply(this);
 ```
 
-- **Botones.** Conservar dos entradas del ejemplo de FluentWinForms. `F.Button(...)` crea un botón semántico con valores por defecto para foco, teclado y respuesta al presionar. `FluentElement.Design(...)` inspira una entrada avanzada para componer elementos personalizados. La página devuelve su árbol y el host lo monta. Así se conserva el encadenamiento del ejemplo con la responsabilidad de `Apply(this)` concentrada en el montaje de la pantalla.
+- **Identidad y montaje.** `FluentElement.Design("save")` crea un elemento con un identificador único entre hermanos. El identificador es independiente del texto visible y está pensado para reconocer el elemento cuando cambie su apariencia o se reconcilie la composición. `Design` es la entrada general para los distintos tipos de UI. `.AsButton()` configura la apariencia y el comportamiento del botón. `.Apply(this)` lo monta en la página o ventana actual. Para agrupar elementos, se puede usar `.Apply(padre)` al construir el grupo y luego montar ese grupo en la pantalla. El primer layout apila elementos. La cuadrícula y sus reglas adaptables se incorporan después de validar el render.
 - **Estilos.** Usar métodos encadenados y tipos C# para tokens, variantes reutilizables y ajustes locales. El motor resuelve los estados de hover, presión, foco visible y deshabilitado sobre la apariencia base. Un cambio de color invalida pintura. Un cambio de tamaño también puede invalidar layout.
 - **Glow y efectos.** Conservar de FluentWinForms la idea de activar el glow al declararlo. `.Glow(...)` programa un efecto en el renderer Skia de la escena y calcula su extensión visual para pintarlo correctamente. El árbol controla su orden y recorte. Se mantiene la ventana hija layered de FluentWinForms como antecedente del diseño.
 
@@ -121,6 +121,15 @@ Al inicio el árbol se recorre directamente con el renderer. Si un host pinta en
 
 Los archivos gráficos conservarán identificadores independientes del dispositivo. Skia controlará objetos nativos y su liberación, incluyendo al cerrar el host y al recrear el contexto. El caché de imágenes, fuentes, sombras y capas tendrá límites medidos en bytes. Se registrará cuánto se reserva, cuánto se reutiliza y cuánto queda después de cerrar la escena. Una sola superficie RGBA de 3840 × 2160 ocupa aproximadamente 31,6 MiB antes de contar buffers adicionales o texturas. Esto hace que los efectos de pantalla completa y las superficies extra requieran medición temprana.
 
+### Reglas de rendimiento
+
+1. **Dormir en reposo.** Solicitar `Invalidate()` cuando cambie la escena o su estado visual. Activar el reloj de cuadros durante una animación y detenerlo al terminar.
+2. **Reutilizar capas.** Si medir demuestra que conviene, generar texturas para capas costosas y reusar su contenido al cambiar transformación u opacidad. Invalidar el contenido si cambia su apariencia o resolución.
+3. **Evitar asignaciones por cuadro.** Medir el renderer con la escena caliente por separado del control anfitrión. El objetivo es cero asignaciones administradas en la ruta estable del renderer. Medir también asignaciones nativas y costo total del host por separado.
+4. **Compartir recursos GPU.** Buscar un contexto por dispositivo y un caché de fuentes e imágenes por dispositivo compatible. Cuando dos superficies necesiten contextos distintos, registrar el costo y respetar la propiedad de cada recurso.
+5. **Blur GPU a escala reducida.** Probar `CaptureScale = 0.5` como punto de partida y comparar calidad, latencia y memoria frente a resolución completa.
+6. **Windows Composition.** Investigar si una capa con superficie propia puede animar opacidad y transformación sin redibujar sus nodos en la CPU. Medir el costo de mantener esa superficie y sus texturas.
+
 ## Paso a paso
 
 | Fase | Trabajo | Criterio de salida |
@@ -148,3 +157,10 @@ FluentWinForms se usa como fuente de ideas y de casos de prueba. El diseño púb
 | Edición en vivo | En una pantalla definida en un solo archivo `.cs`, cambiar texto, estilo y layout con la app abierta. Registrar cuáles cambios se aplican con el perfil Debug y verificar que se preservan la navegación, el estado y los eventos de la pantalla. |
 
 Los límites de RAM e imágenes se fijan tras medir la ventana vacía y el primer corte en el equipo de referencia. También se fijarán allí el backend por defecto y el tamaño mínimo de ventana para cada escena. Las fases se cierran con datos y capturas del laboratorio. El progreso se registra aquí con la versión probada, el resultado y las decisiones que cambien.
+
+### Verificación del primer corte
+
+- WinUI x64 Debug con SkiaSharp 4.158.1 compiló sin errores ni avisos. En una ventana real, al pulsar Guardar se abrió el diálogo de confirmación del prototipo.
+- La prueba sin ventana comprobó el montaje en un padre, la activación una vez por clic, la cancelación al soltar fuera o perder captura, y el recorte tras redimensionar. La salida raster contiene el botón y su texto.
+- Con la escena fija y la caché caliente, 512 llamadas al renderer registraron 0 bytes de asignaciones administradas en el hilo de la prueba. Quedan pendientes las mediciones del host completo, las asignaciones nativas y la ruta GPU.
+- Este corte deja pendientes teclado y UI Automation, navegación con historial, cuadrícula y recarga en vivo.

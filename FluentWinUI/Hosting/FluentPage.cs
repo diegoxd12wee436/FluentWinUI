@@ -1,0 +1,26 @@
+using FluentWinUI.Core;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace FluentWinUI.Hosting;
+
+public abstract partial class FluentPage : Page, IFluentParent
+{
+    private readonly FluentSurface _surface = new();
+
+    protected FluentPage()
+    {
+        Content = _surface;
+        Loaded += ComposeOnce;
+    }
+
+    protected abstract void Compose();
+
+    public void Add(RenderNode node) => _surface.Add(node);
+
+    private void ComposeOnce(object sender, RoutedEventArgs e)
+    {
+        Loaded -= ComposeOnce;
+        Compose();
+    }
+}

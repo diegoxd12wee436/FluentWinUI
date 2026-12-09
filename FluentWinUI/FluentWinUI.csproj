@@ -53,6 +53,8 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="*" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="*" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="*" />
+    <PackageReference Include="SkiaSharp.Views.WinUI" Version="4.158.1" />
+    <ProjectReference Include="..\FluentWinUI.Skia\FluentWinUI.Skia.csproj" />
   </ItemGroup>
 
   <!--
