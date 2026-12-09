@@ -62,8 +62,8 @@ public sealed partial class RenderScene
         {
             var box = _boxes[i];
             var node = box.Node;
-            if (box.Bounds.Contains(x, y) && (node.Click is not null || node.Style.HoverBackground is not null ||
-                node.Style.HoverScale != 1))
+            if (box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true) &&
+                (node.Click is not null || node.Style.HoverBackground is not null || node.Style.HoverScale != 1))
             {
                 return box.Node;
             }

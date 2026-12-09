@@ -11,8 +11,18 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     {
         foreach (ref readonly var box in scene.Boxes)
         {
-            if (box.Bounds.Width > 0 && box.Bounds.Height > 0)
-                DrawBox(canvas, box, scene.GetVisualState(box.Node));
+            if (box.Bounds.Width <= 0 || box.Bounds.Height <= 0)
+                continue;
+
+            if (box.ClipBounds is { } clip)
+            {
+                canvas.Save();
+                canvas.ClipRect(SKRect.Create(clip.X, clip.Y, clip.Width, clip.Height));
+            }
+
+            DrawBox(canvas, box, scene.GetVisualState(box.Node));
+            if (box.ClipBounds is not null)
+                canvas.Restore();
         }
     }
 
@@ -29,14 +39,10 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             canvas.Scale(scale, scale, rect.MidX, rect.MidY);
         }
 
-        var background = GetBackground(style, state);
-        if (background.Alpha > 0)
-        {
-            _paint.Color = background;
-            canvas.DrawRoundRect(rect, style.Radius, style.Radius, _paint);
-        }
-
-        DrawLabel(canvas, box, rect);
+        DrawEffects(canvas, rect, style, state);
+        var content = box.ContentBounds;
+        if (content.Width > 0 && content.Height > 0)
+            DrawLabel(canvas, box, SKRect.Create(content.X, content.Y, content.Width, content.Height));
         if (scaled)
             canvas.Restore();
     }
@@ -61,6 +67,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     public void Dispose()
     {
         DisposeTextResources();
+        DisposeEffects();
         _paint.Dispose();
     }
 }

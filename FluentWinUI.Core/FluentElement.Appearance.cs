@@ -12,6 +12,7 @@ public sealed partial class FluentElement
     public FluentElement Background(string color)
     {
         _background = UiColor.Parse(color);
+        _gradient = null;
         return this;
     }
 
@@ -56,14 +57,20 @@ public sealed partial class FluentElement
     private ElementStyle ResolveStyle()
     {
         return new ElementStyle(
-            _background ?? (_isButton ? new UiColor(0, 81, 194) : default),
+            _background ?? (_isButton && !_backdrop.HasBlur && _backdrop.Tint.Alpha == 0
+                ? new UiColor(0, 81, 194) : default),
             _foreground ?? (_isButton ? new UiColor(255, 255, 255) : new UiColor(27, 30, 35)),
-            _hover ?? (_isButton && _background is null ? new UiColor(0, 63, 156) : null),
+            _hover ?? (_isButton && _background is null && _gradient is null &&
+                !_backdrop.HasBlur && _backdrop.Tint.Alpha == 0 ? new UiColor(0, 63, 156) : null),
             _radius ?? (_isButton ? 8 : 0))
         {
             HoverScale = _hoverScale,
             Typography = _typography,
-            TextAlignment = _textAlignment
+            TextAlignment = _textAlignment,
+            Gradient = _gradient,
+            Border = _border,
+            Shadow = _shadow,
+            Backdrop = _backdrop
         };
     }
 }

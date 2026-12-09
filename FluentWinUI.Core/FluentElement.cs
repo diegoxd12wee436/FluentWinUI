@@ -22,6 +22,9 @@ public sealed partial class FluentElement : IFluentParent
     /// <summary>Creates an element with an ID unique among siblings. Use Text for its visible label.</summary>
     public static FluentElement Design(string id) => new(id);
 
+    public static FluentElement Button(string id) => Design(id).AsButton();
+    public static FluentElement Panel(string id) => Design(id);
+
     public FluentElement AsButton()
     {
         _isButton = true;
@@ -50,7 +53,8 @@ public sealed partial class FluentElement : IFluentParent
 
         parent.Add(new RenderNode(_id, _text, _isButton, ResolveStyle(), _click, _children.ToArray())
         {
-            Transition = _transition
+            Transition = _transition,
+            Layout = _layout
         });
     }
 

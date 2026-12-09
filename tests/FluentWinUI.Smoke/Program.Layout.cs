@@ -1,0 +1,83 @@
+using FluentWinUI.Core;
+using FluentWinUI.Skia;
+using SkiaSharp;
+
+namespace FluentWinUI.Smoke;
+
+internal static partial class Program
+{
+    private static void CheckLayout()
+    {
+        using var renderer = new SkiaRenderer();
+        var scene = new RenderScene();
+        var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
+        string? clicked = null;
+        foreach (string id in new[] { "first", "second", "third", "fourth" })
+            FluentElement.Design(id).AsButton().Height(36).OnClick(() => clicked = id).Apply(grid);
+        grid.Apply(scene);
+
+        scene.Arrange(360, 240, renderer);
+        var gridBounds = FindBox(scene, "grid").Bounds;
+        var first = FindBox(scene, "first");
+        var second = FindBox(scene, "second");
+        var third = FindBox(scene, "third");
+        var fourth = FindBox(scene, "fourth");
+        RequireNear(first.Bounds.X - gridBounds.X, 12, "The first column starts after left padding");
+        RequireNear(first.Bounds.Y - gridBounds.Y, 12, "The first row starts after top padding");
+        RequireNear(second.Bounds.Y, first.Bounds.Y, "The first two columns share their top edge");
+        RequireNear(third.Bounds.Y, first.Bounds.Y, "The third column fits in the first row");
+        RequireNear(second.Bounds.X - first.Bounds.Right, 10, "The column gap matches the configured gap");
+        RequireNear(third.Bounds.Width, first.Bounds.Width, "Available width is divided into equal columns");
+        RequireNear(fourth.Bounds.Y - first.Bounds.Bottom, 10, "The fourth item starts after a row gap");
+
+        var (oldX, oldY) = Center(third);
+        Require(scene.PressPointer(oldX, oldY), "A wide grid cell is hit-testable.");
+        scene.Arrange(220, 240, renderer);
+        Require(scene.ReleasePointer(oldX, oldY) is null, "A pressed cell cannot activate from its previous position after reflow.");
+        var narrowFirst = FindBox(scene, "first");
+        var narrowSecond = FindBox(scene, "second");
+        var narrowThird = FindBox(scene, "third");
+        RequireNear(narrowThird.Bounds.X, narrowFirst.Bounds.X, "Narrow layout fits a single column");
+        RequireNear(narrowThird.Bounds.Y - narrowSecond.Bounds.Bottom, 10, "Narrow layout keeps the row gap");
+        var (x, y) = Center(narrowThird);
+        Require(scene.PressPointer(x, y), "The relocated cell remains hit-testable.");
+        scene.ReleasePointer(x, y)?.Invoke();
+        Require(clicked == "third", "Hit testing and click dispatch use rearranged grid cells.");
+
+        var row = FluentElement.Design("row").HStack(gap: 10).Padding(12);
+        FluentElement.Design("fixed").Size(80, 32).Apply(row);
+        FluentElement.Design("auto").Height(40).Apply(row);
+        row.Apply(scene);
+        scene.Arrange(360, 250, renderer);
+        var rowBox = FindBox(scene, "row");
+        var fixedBox = FindBox(scene, "fixed");
+        var autoBox = FindBox(scene, "auto");
+        RequireNear(fixedBox.Bounds.Width, 80, "Horizontal stacks honor an explicit child width");
+        RequireNear(autoBox.Bounds.Y, fixedBox.Bounds.Y, "Horizontal siblings share a top edge");
+        RequireNear(autoBox.Bounds.X - fixedBox.Bounds.Right, 10, "Horizontal stacks honor gap");
+        RequireNear(rowBox.Bounds.Right - autoBox.Bounds.Right, 12, "An automatic sibling fills the remaining padded width");
+
+        CheckAncestorClip(renderer);
+        Console.WriteLine("Grid, stack alignment, reflow, hit testing and ancestor clip passed.");
+    }
+
+    private static void CheckAncestorClip(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        var parent = FluentElement.Design("clip-parent").Size(120, 36);
+        FluentElement.Design("oversize").Size(120, 76).Background("#F00000").OnClick(() => { }).Apply(parent);
+        parent.Apply(scene);
+        scene.Arrange(300, 160, renderer);
+        var inside = FindBox(scene, "clip-parent").Bounds;
+        int x = (int)inside.X + 12;
+        int y = (int)inside.Bottom;
+        using var bitmap = new SKBitmap(300, 160);
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, scene);
+        Require(bitmap.GetPixel(x, y - 4).Red > 200, "The portion of a child inside a parent is drawn.");
+        Require(bitmap.GetPixel(x, y + 4).Alpha == 0, "An overflow child is clipped to its parent when drawn.");
+        Require(!scene.PressPointer(x, y + 4), "A clipped child cannot receive a pointer from outside the parent.");
+        Require(scene.PressPointer(x, y - 4), "The visible part of a clipped child still receives pointers.");
+    }
+}

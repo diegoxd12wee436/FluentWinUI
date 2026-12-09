@@ -23,4 +23,16 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     public float HoverScale { get; init; } = 1;
     public TextStyle Typography { get; init; } = new();
     public TextAlignment TextAlignment { get; init; }
+    public LinearGradient? Gradient { get; init; }
+    public ElementBorder Border { get; init; }
+    public ElementShadow Shadow { get; init; }
+    public BackdropMaterial Backdrop { get; init; }
+}
+
+public readonly record struct LinearGradient(UiColor Start, UiColor End, float Angle);
+public readonly record struct ElementBorder(UiColor Color, float Width);
+public readonly record struct ElementShadow(UiColor Color, float OffsetX, float OffsetY, float BlurAmount);
+public readonly record struct BackdropMaterial(float BlurAmount, UiColor Tint)
+{
+    public bool HasBlur => BlurAmount > 0;
 }

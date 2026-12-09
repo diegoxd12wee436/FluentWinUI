@@ -19,6 +19,7 @@ public sealed class RenderNode
     internal Action? Click { get; }
     internal RenderNode[] Children { get; }
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
+    internal ElementLayout Layout { get; init; }
 
     internal static void AddChild(List<RenderNode> siblings, RenderNode node)
     {
