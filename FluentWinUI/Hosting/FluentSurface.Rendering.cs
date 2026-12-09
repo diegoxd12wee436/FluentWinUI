@@ -69,7 +69,7 @@ internal sealed partial class FluentSurface
         float height = (float)ActualHeight;
         if (_layoutDirty || _layoutWidth != width || _layoutHeight != height)
         {
-            _scene.Arrange(width, height);
+            _scene.Arrange(width, height, _renderer);
             _layoutWidth = width;
             _layoutHeight = height;
             _layoutDirty = false;

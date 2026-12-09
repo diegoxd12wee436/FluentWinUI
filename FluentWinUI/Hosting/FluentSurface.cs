@@ -16,6 +16,7 @@ internal sealed partial class FluentSurface : SKXamlCanvas, IFluentParent
         Loaded += (_, _) =>
         {
             _renderer ??= new SkiaRenderer();
+            _layoutDirty = true;
             RequestFrame();
         };
         Unloaded += (_, _) =>

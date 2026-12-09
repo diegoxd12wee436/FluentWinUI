@@ -3,17 +3,9 @@ using SkiaSharp;
 
 namespace FluentWinUI.Skia;
 
-public sealed partial class SkiaRenderer : IDisposable
+public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 {
-    private readonly SKTypeface _typeface = SKTypeface.FromFamilyName("Segoe UI");
     private readonly SKPaint _paint = new() { IsAntialias = true };
-
-    public SkiaRenderer()
-    {
-        _font = new SKFont(_typeface, 15) { Edging = SKFontEdging.Antialias };
-        var metrics = _font.Metrics;
-        _baselineOffset = -(metrics.Ascent + metrics.Descent) / 2;
-    }
 
     public void Draw(SKCanvas canvas, RenderScene scene)
     {
@@ -68,9 +60,7 @@ public sealed partial class SkiaRenderer : IDisposable
 
     public void Dispose()
     {
-        DisposeLabels();
-        _font.Dispose();
+        DisposeTextResources();
         _paint.Dispose();
-        _typeface.Dispose();
     }
 }

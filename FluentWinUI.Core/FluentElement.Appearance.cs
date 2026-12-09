@@ -61,7 +61,9 @@ public sealed partial class FluentElement
             _hover ?? (_isButton && _background is null ? new UiColor(0, 63, 156) : null),
             _radius ?? (_isButton ? 8 : 0))
         {
-            HoverScale = _hoverScale
+            HoverScale = _hoverScale,
+            Typography = _typography,
+            TextAlignment = _textAlignment
         };
     }
 }

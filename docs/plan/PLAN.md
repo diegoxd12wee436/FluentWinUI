@@ -1,6 +1,6 @@
 # Plan de FluentWinUI
 
-**Estado al 9 de diciembre de 2026.** Primer corte del motor en `motor/primer-render`, con transiciones de puntero en `motor/animaciones`.
+**Estado al 9 de diciembre de 2026.** Primer corte del motor en `motor/primer-render`, transiciones de puntero en `motor/animaciones` y controles de texto en `motor/tipografia`.
 
 ## Metas
 
@@ -87,6 +87,14 @@ La experiencia de referencia es ver el cambio en la ventana abierta como al edit
 La primera prueba edita el título de Guardar, su color al pasar el puntero y el espaciado de su contenedor, todo en `HomePage.cs` con la ventana abierta. La vista debe reflejar los tres cambios, mantener el estado y ejecutar Guardar una vez por activación. Se documenta la diferencia entre ver los cambios en la app en ejecución y contar con una vista previa dentro del IDE. La primera meta es la app en ejecución.
 
 La equivalencia funcional se verifica en las escenas objetivo, con layout, navegación, eventos, estados, teclado, accesibilidad y edición en vivo. La cobertura de controles y herramientas de WinUI se valida por capacidad. La librería ofrece un camino en C# para cada comportamiento que se comprometa a soportar.
+
+### Tipografía
+
+La API sigue la distinción de Figma entre familia, tamaño, peso, estilo, altura de línea, espaciado y alineación. `.Font("Segoe UI", 18)` elige una familia instalada. `.FontSize(...)`, `.FontWeight(...)`, `.Bold()` e `.Italic()` ajustan el estilo. Los tamaños y espacios se expresan en unidades lógicas. `.LineHeight(...)` aplica a saltos de línea explícitos y `.LetterSpacing(...)` ajusta la separación entre caracteres percibidos. La medición y el dibujo comparten el mismo layout de texto en Skia. [Propiedades de texto en Figma](https://help.figma.com/hc/en-us/articles/360039956634-Explore-text-properties)
+
+Para usar una familia sin instalarla, incluye el archivo en la salida y en la publicación de la app con su ruta relativa, por ejemplo `Assets/Fonts/Marca-Regular.ttf`. Luego usa `.FontFile("Assets/Fonts/Marca-Regular.ttf", 18)`. Si el archivo falta o Skia no puede leerlo, el renderer avisa y usa la familia instalada elegida con `.Font(...)` o la familia predeterminada. Para una cara estática se puede indicar el archivo exacto de Bold o Italic. La librería puede simular esos estilos cuando el archivo carece de ellos. En fuentes variables con eje `wght`, `.FontWeight(...)` ajusta ese eje. [Carga de archivos en SkiaSharp](https://learn.microsoft.com/en-us/dotnet/api/skiasharp.sktypeface.fromfile) · [Variaciones de fuente](https://learn.microsoft.com/en-us/dotnet/api/skiasharp.sktypeface.clone)
+
+Quedan para una fase posterior el ajuste automático de línea, bidi, ligaduras, fallback por glifo, ejes OpenType adicionales y estilos tipográficos compartidos.
 
 ### Árbol de renderizado
 
