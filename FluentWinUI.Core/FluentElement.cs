@@ -19,6 +19,7 @@ public sealed partial class FluentElement : IFluentParent
         _id = id;
     }
 
+    /// <summary>Creates an element with an ID unique among siblings. Use Text for its visible label.</summary>
     public static FluentElement Design(string id) => new(id);
 
     public FluentElement AsButton()
@@ -47,7 +48,10 @@ public sealed partial class FluentElement : IFluentParent
         if (ReferenceEquals(parent, this))
             throw new ArgumentException("An element cannot be applied to itself.", nameof(parent));
 
-        parent.Add(new RenderNode(_id, _text, _isButton, ResolveStyle(), _click, _children.ToArray()));
+        parent.Add(new RenderNode(_id, _text, _isButton, ResolveStyle(), _click, _children.ToArray())
+        {
+            Transition = _transition
+        });
     }
 
     void IFluentParent.Add(RenderNode node) => RenderNode.AddChild(_children, node);

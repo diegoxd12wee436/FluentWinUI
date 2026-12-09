@@ -1,6 +1,6 @@
 # Plan de FluentWinUI
 
-**Estado al 9 de diciembre de 2026.** Primer corte del motor. La rama de trabajo es `motor/primer-render`. Este corte enfoca el rasterizado bajo demanda y la interacción por puntero.
+**Estado al 9 de diciembre de 2026.** Primer corte del motor en `motor/primer-render`, con transiciones de puntero en `motor/animaciones`.
 
 ## Metas
 
@@ -40,6 +40,8 @@ Si WinUI ofrece en el futuro un destino compatible fuera de Windows, primero se 
 
 La solución conserva la aplicación WinUI y dos bibliotecas .NET 10. Core contiene el modelo y la interacción. Skia depende de Core para pintar la escena. El adaptador WinUI vive en la aplicación durante el prototipo.
 
+Mantener cada clase por debajo de 1000 líneas en total. Usar archivos `partial` cuando layout, entrada, animación u otra responsabilidad necesiten una sección propia. Mantener juntas las implementaciones pequeñas.
+
 | Pieza | Responsabilidad | Dependencias permitidas |
 | --- | --- | --- |
 | `FluentWinUI.Core` | API fluida, tokens, árbol retenido, layout, foco lógico, entrada normalizada, animación y semántica | .NET. Tipos propios para geometría, color, grosor y cursor. |
@@ -73,8 +75,9 @@ FluentElement.Design("save").AsButton()
     .Apply(this);
 ```
 
-- **Identidad y montaje.** `FluentElement.Design("save")` crea un elemento con un identificador único entre hermanos. El identificador es independiente del texto visible y está pensado para reconocer el elemento cuando cambie su apariencia o se reconcilie la composición. `Design` es la entrada general para los distintos tipos de UI. `.AsButton()` configura la apariencia y el comportamiento del botón. `.Apply(this)` lo monta en la página o ventana actual. Para agrupar elementos, se puede usar `.Apply(padre)` al construir el grupo y luego montar ese grupo en la pantalla. El primer layout apila elementos. La cuadrícula y sus reglas adaptables se incorporan después de validar el render.
+- **Identidad y montaje.** El argumento de `FluentElement.Design("panel-tarjeta")` es el ID estable del elemento y debe ser único entre hermanos. `.Text("Tarjeta")` define la etiqueta visible. El tipo se configura por separado, por ejemplo con `.AsButton()`. Tanto los elementos personalizados como las futuras plantillas podrán recibir un ID y montarse con `.Apply(this)` o `.Apply(padre)`. El primer layout apila elementos. La cuadrícula y sus reglas adaptables se incorporan después de validar el render.
 - **Estilos.** Usar métodos encadenados y tipos C# para tokens, variantes reutilizables y ajustes locales. El motor resuelve los estados de hover, presión, foco visible y deshabilitado sobre la apariencia base. Un cambio de color invalida pintura. Un cambio de tamaño también puede invalidar layout.
+- **Animación.** Una sola llamada `.Animate(curve, durationMs)` elige `AnimationCurve.Linear`, `Ease`, `EaseIn`, `EaseOut`, `EaseInOut`, `Spring` o `AnimationCurve.CubicBezier(x1, y1, x2, y2)`. Las transiciones de hover y presión continúan desde el valor en curso cuando cambia el estado. Se puede animar color y escala de hover con `.Hover(bg: ..., scale: ...)`. Skia escala el dibujo del elemento y conserva su área de interacción y layout. El host se suscribe a cuadros mientras se ejecuta una transición.
 - **Glow y efectos.** Conservar de FluentWinForms la idea de activar el glow al declararlo. `.Glow(...)` programa un efecto en el renderer Skia de la escena y calcula su extensión visual para pintarlo correctamente. El árbol controla su orden y recorte. Se mantiene la ventana hija layered de FluentWinForms como antecedente del diseño.
 
 ### Edición en vivo y alcance funcional
@@ -164,3 +167,9 @@ Los límites de RAM e imágenes se fijan tras medir la ventana vacía y el prime
 - La prueba sin ventana comprobó el montaje en un padre, la activación una vez por clic, la cancelación al soltar fuera o perder captura, y el recorte tras redimensionar. La salida raster contiene el botón y su texto.
 - Con la escena fija y la caché caliente, 512 llamadas al renderer registraron 0 bytes de asignaciones administradas en el hilo de la prueba. Quedan pendientes las mediciones del host completo, las asignaciones nativas y la ruta GPU.
 - Este corte deja pendientes teclado y UI Automation, navegación con historial, cuadrícula y recarga en vivo.
+
+### Verificación de animaciones
+
+- Un reloj de prueba confirmó las curvas, la continuidad al invertir el hover, el retorno al estado normal, la duración cero y el fin de la animación al llegar al destino.
+- La prueba raster comprobó el cambio de escala y la estabilidad del área de interacción. WinUI x64 compiló sin avisos y Guardar siguió abriendo su confirmación en la aplicación.
+- Las curvas Bézier calculan la salida a partir del tiempo en el eje X. Los presets usan los puntos de control de la especificación de easing. WinUI solicita cuadros mediante `CompositionTarget.Rendering` mientras hay una transición activa. [Curvas Bézier de W3C](https://www.w3.org/TR/css-easing-1/#cubic-bezier-easing-functions) · [Evento Rendering de WinUI](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.media.compositiontarget.rendering)

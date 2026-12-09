@@ -1,0 +1,84 @@
+namespace FluentWinUI.Core;
+
+public readonly record struct ElementVisualState(float Hover, float Press);
+
+public sealed partial class RenderScene
+{
+    private readonly Dictionary<RenderNode, Transition> _transitions = [];
+    private long _frameTime;
+
+    public bool HasActiveAnimations => _transitions.Count > 0;
+
+    public void AdvanceAnimations()
+    {
+        if (_transitions.Count == 0)
+            return;
+
+        _frameTime = _clock.GetTimestamp();
+        foreach (var (node, transition) in _transitions)
+        {
+            if (_clock.GetElapsedTime(transition.Start, _frameTime) >= node.Transition.Duration)
+                _transitions.Remove(node);
+        }
+    }
+
+    public ElementVisualState GetVisualState(RenderNode node) =>
+        _transitions.TryGetValue(node, out var transition)
+            ? Sample(node, transition, _frameTime)
+            : GetTarget(node, _hovered, _pressed);
+
+    public void FinishAnimations() => _transitions.Clear();
+
+    private void UpdatePointerState(RenderNode? hovered, RenderNode? pressed)
+    {
+        var previousHover = _hovered;
+        var previousPress = _pressed;
+        if (previousHover == hovered && previousPress == pressed)
+            return;
+
+        _hovered = hovered;
+        _pressed = pressed;
+        long now = _clock.GetTimestamp();
+        // Only the previous and current hover targets can have different visual states.
+        Retarget(previousHover, previousHover, previousPress, now);
+        if (hovered != previousHover)
+            Retarget(hovered, previousHover, previousPress, now);
+    }
+
+    private void Retarget(RenderNode? node, RenderNode? previousHover, RenderNode? previousPress, long now)
+    {
+        if (node is null || node.Transition.Duration == TimeSpan.Zero)
+            return;
+
+        var fromTarget = GetTarget(node, previousHover, previousPress);
+        var to = GetTarget(node, _hovered, _pressed);
+        if (fromTarget == to)
+            return;
+
+        var from = _transitions.TryGetValue(node, out var running)
+            ? Sample(node, running, now)
+            : fromTarget;
+        if (from == to)
+            _transitions.Remove(node);
+        else
+            _transitions[node] = new Transition(from, to, now);
+    }
+
+    private static ElementVisualState GetTarget(RenderNode node, RenderNode? hovered, RenderNode? pressed) =>
+        node == hovered ? new(1, node == pressed ? 1 : 0) : default;
+
+    private ElementVisualState Sample(RenderNode node, Transition transition, long now)
+    {
+        var (curve, duration) = node.Transition;
+        float progress = (float)(_clock.GetElapsedTime(transition.Start, now).TotalMilliseconds / duration.TotalMilliseconds);
+        float eased = curve.Evaluate(progress);
+        return new(
+            Interpolate(transition.From.Hover, transition.To.Hover, eased),
+            Interpolate(transition.From.Press, transition.To.Press, eased));
+    }
+
+    private static float Interpolate(float from, float to, float progress) =>
+        (float)(from + ((double)to - from) * progress);
+
+    private readonly record struct Transition(ElementVisualState From, ElementVisualState To, long Start);
+}

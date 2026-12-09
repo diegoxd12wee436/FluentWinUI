@@ -25,7 +25,7 @@ public sealed partial class RenderScene
         _boxes.Clear();
         ArrangeChildren(_roots, Padding, Padding, Math.Max(0, width - 2 * Padding));
         if (_pointerPosition is { } position)
-            _hovered = HitTest(position.X, position.Y);
+            UpdatePointerState(HitTest(position.X, position.Y), _pressed);
     }
 
     private float ArrangeChildren(IReadOnlyList<RenderNode> nodes, float x, float y, float width)

@@ -22,6 +22,8 @@ internal sealed partial class FluentSurface : SKXamlCanvas, IFluentParent
         {
             _activePointer = null;
             _scene.CancelPointer();
+            _scene.FinishAnimations();
+            ListenForAnimationFrames(false);
             _renderer?.Dispose();
             _renderer = null;
         };

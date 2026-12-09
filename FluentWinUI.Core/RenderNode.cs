@@ -18,6 +18,7 @@ public sealed class RenderNode
     public ElementStyle Style { get; }
     internal Action? Click { get; }
     internal RenderNode[] Children { get; }
+    internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
 
     internal static void AddChild(List<RenderNode> siblings, RenderNode node)
     {

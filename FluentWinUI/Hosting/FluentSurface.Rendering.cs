@@ -1,5 +1,6 @@
 using FluentWinUI.Skia;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml.Media;
 using SkiaSharp;
 using SkiaSharp.Views.Windows;
 
@@ -13,6 +14,7 @@ internal sealed partial class FluentSurface
     private float _layoutHeight;
     private bool _layoutDirty = true;
     private bool _frameQueued;
+    private bool _listeningForFrames;
 
     private void RequestFrame()
     {
@@ -37,12 +39,29 @@ internal sealed partial class FluentSurface
             return;
 
         ArrangeScene();
+        _scene.AdvanceAnimations();
+        ListenForAnimationFrames(_scene.HasActiveAnimations);
         float scale = (float)(XamlRoot?.RasterizationScale ?? 1);
         canvas.Save();
         canvas.Scale(scale);
         _renderer.Draw(canvas, _scene);
         canvas.Restore();
     }
+
+    private void ListenForAnimationFrames(bool listen)
+    {
+        if (listen == _listeningForFrames)
+            return;
+
+        if (listen)
+            CompositionTarget.Rendering += OnAnimationFrame;
+        else
+            CompositionTarget.Rendering -= OnAnimationFrame;
+
+        _listeningForFrames = listen;
+    }
+
+    private void OnAnimationFrame(object? sender, object args) => RequestFrame();
 
     private void ArrangeScene()
     {

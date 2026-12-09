@@ -11,6 +11,8 @@ public sealed partial class HomePage : FluentPage
     protected override void Compose() =>
         FluentElement.Design("save").AsButton()
             .Text("Guardar")
+            .Hover(scale: 1.04f)
+            .Animate(AnimationCurve.EaseInOut, 180)
             .OnClick(Save)
             .Apply(this);
 

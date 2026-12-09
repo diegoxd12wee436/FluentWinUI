@@ -16,38 +16,39 @@ public sealed partial class RenderScene
         if (hit == _hovered)
             return false;
 
-        _hovered = hit;
+        UpdatePointerState(hit, _pressed);
         return true;
     }
 
     public bool LeavePointer()
     {
         bool changed = _hovered is not null;
-        _hovered = null;
+        UpdatePointerState(null, _pressed);
         _pointerPosition = null;
         return changed;
     }
 
     public bool PressPointer(float x, float y)
     {
-        MovePointer(x, y);
-        _pressed = _hovered;
-        return _pressed is not null;
+        _pointerPosition = (x, y);
+        var hit = HitTest(x, y);
+        UpdatePointerState(hit, hit);
+        return hit is not null;
     }
 
     public Action? ReleasePointer(float x, float y)
     {
-        MovePointer(x, y);
+        _pointerPosition = (x, y);
+        var hit = HitTest(x, y);
         var pressed = _pressed;
-        _pressed = null;
-        return pressed == _hovered ? pressed?.Click : null;
+        UpdatePointerState(hit, null);
+        return pressed == hit ? pressed?.Click : null;
     }
 
     public bool CancelPointer()
     {
         bool changed = _pressed is not null || _hovered is not null;
-        _pressed = null;
-        _hovered = null;
+        UpdatePointerState(null, null);
         _pointerPosition = null;
         return changed;
     }
@@ -60,8 +61,12 @@ public sealed partial class RenderScene
         for (int i = _boxes.Count - 1; i >= 0; i--)
         {
             var box = _boxes[i];
-            if (box.Bounds.Contains(x, y) && (box.Node.Click is not null || box.Node.Style.HoverBackground is not null))
+            var node = box.Node;
+            if (box.Bounds.Contains(x, y) && (node.Click is not null || node.Style.HoverBackground is not null ||
+                node.Style.HoverScale != 1))
+            {
                 return box.Node;
+            }
         }
 
         return null;
