@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "FluentWinUI (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "FluentWinUI (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
