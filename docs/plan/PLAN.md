@@ -1,6 +1,6 @@
 # Plan de FluentWinUI
 
-**Estado al 9 de diciembre de 2026.** Primer corte del motor en `motor/primer-render`, transiciones de puntero en `motor/animaciones` y controles de texto en `motor/tipografia`.
+**Estado al 9 de diciembre de 2026.** Sobre los cortes de render, animación y tipografía, `motor/paridad-fluentwinforms` añade layout adaptable, imágenes con presupuesto y materiales raster/GPU.
 
 ## Metas
 
@@ -75,7 +75,8 @@ FluentElement.Design("save").AsButton()
     .Apply(this);
 ```
 
-- **Identidad y montaje.** El argumento de `FluentElement.Design("panel-tarjeta")` es el ID estable del elemento y debe ser único entre hermanos. `.Text("Tarjeta")` define la etiqueta visible. El tipo se configura por separado, por ejemplo con `.AsButton()`. Tanto los elementos personalizados como las futuras plantillas podrán recibir un ID y montarse con `.Apply(this)` o `.Apply(padre)`. El primer layout apila elementos. La cuadrícula y sus reglas adaptables se incorporan después de validar el render.
+- **Identidad y montaje.** El argumento de `FluentElement.Design("panel-tarjeta")` es el ID estable y debe ser único entre hermanos. `.Text("Tarjeta")` define la etiqueta visible. El tipo se configura por separado, por ejemplo con `.AsButton()`. `FluentElement.Button(id)` y `FluentElement.Panel(id)` son atajos y se montan con `.Apply(this)` o `.Apply(padre)`.
+- **Layout.** `.VStack()`, `.HStack()`, `.Grid(minColumnWidth: ..., gap: ...)` y `.Overlay()` distribuyen hijos. `Size`, `Width`, `Height`, `Padding` y `Gap` ajustan la medida. La cuadrícula recalcula columnas al cambiar de ancho y los elementos con tamaño fijo recortan el dibujo y la interacción de sus descendientes.
 - **Estilos.** Usar métodos encadenados y tipos C# para tokens, variantes reutilizables y ajustes locales. El motor resuelve los estados de hover, presión, foco visible y deshabilitado sobre la apariencia base. Un cambio de color invalida pintura. Un cambio de tamaño también puede invalidar layout.
 - **Animación.** Una sola llamada `.Animate(curve, durationMs)` elige `AnimationCurve.Linear`, `Ease`, `EaseIn`, `EaseOut`, `EaseInOut`, `Spring` o `AnimationCurve.CubicBezier(x1, y1, x2, y2)`. Las transiciones de hover y presión continúan desde el valor en curso cuando cambia el estado. Se puede animar color y escala de hover con `.Hover(bg: ..., scale: ...)`. Skia escala el dibujo del elemento y conserva su área de interacción y layout. El host se suscribe a cuadros mientras se ejecuta una transición.
 - **Glow y efectos.** Conservar de FluentWinForms la idea de activar el glow al declararlo. `.Glow(...)` programa un efecto en el renderer Skia de la escena y calcula su extensión visual para pintarlo correctamente. El árbol controla su orden y recorte. Se mantiene la ventana hija layered de FluentWinForms como antecedente del diseño.
@@ -140,6 +141,25 @@ Los archivos gráficos conservarán identificadores independientes del dispositi
 4. **Compartir recursos GPU.** Buscar un contexto por dispositivo y un caché de fuentes e imágenes por dispositivo compatible. Cuando dos superficies necesiten contextos distintos, registrar el costo y respetar la propiedad de cada recurso.
 5. **Blur GPU a escala reducida.** Probar `CaptureScale = 0.5` como punto de partida y comparar calidad, latencia y memoria frente a resolución completa.
 6. **Windows Composition.** Investigar si una capa con superficie propia puede animar opacidad y transformación sin redibujar sus nodos en la CPU. Medir el costo de mantener esa superficie y sus texturas.
+
+### Materiales e imágenes
+
+`Blur(blurAmount)` filtra lo dibujado detrás del elemento en la escena. `Acrylic(blurAmount, tint)` añade un tinte. El importe es sigma gaussiana en unidades lógicas. Un fondo completamente opaco sobre el efecto lo cubre. El laboratorio muestra sigma 0, 6 y 18 sobre la misma escena. `Gradient`, `Border`, `Shadow` y `Glow` completan el primer grupo de acabados. El renderer limita el área del blur al elemento y reutiliza los filtros.
+
+El modo `Auto` usa raster para escenas sencillas y elige un único `SKSwapChainPanel` cuando hay desenfoque visible. También se puede forzar Raster o GPU. La GPU dibuja la escena en Ganesh sobre ANGLE. Los 48 MiB de límite de caché de Skia excluyen la swap chain, memoria temporal y uso global del controlador. Si se detecta WARP u otro renderer de software conocido, Auto regresa a raster. `UseDesktopAcrylic()` solicita el fondo nativo de Windows para la ventana. Windows controla la intensidad de ese material y el fondo opaco de la superficie GPU lo cubre en el área cliente. El acrylic configurable de Skia pinta el contenido de la aplicación. [Backdrop de Skia](https://api.skia.org/structSkCanvas_1_1SaveLayerRec.html) · [Fondos del sistema de Windows](https://learn.microsoft.com/en-us/windows/apps/develop/ui/system-backdrops)
+
+`ImageFile("Assets/Portada.jpg", ImageFit.Cover)` admite `Cover`, `Contain` y `Stretch`. Aplica orientación EXIF, recorta las esquinas y carga archivos relativos a la salida de la aplicación. El renderer omite imágenes fuera de vista, decodifica al tamaño cercano que permite el formato y reduce las miniaturas antes de retenerlas. La caché LRU limita los píxeles retenidos a 32 MiB y comparte entradas cuyo tamaño final coincide. Un PNG que exige decodificación completa puede usar otros 32 MiB temporalmente. Un archivo ilegible o que exceda el presupuesto deja visible el fondo del elemento.
+
+Para repetir las pruebas raster y su benchmark, ejecutar `dotnet run --project tests/FluentWinUI.Smoke/FluentWinUI.Smoke.csproj -c Release -- --benchmark`. El laboratorio acepta `--report-render` y escribe `FluentWinUI-render-<PID>.txt` en la carpeta temporal. Usar procesos separados con `--raster` y `--gpu` para comparar la misma escena. El informe incluye backend activo, controlador, memoria privada, caché de Skia y cuadros dibujados en 500 ms.
+
+| Arranque de prueba WinUI x64 Debug | RAM privada | Caché GPU de Skia | Cuadros nuevos en 500 ms |
+| --- | ---: | ---: | ---: |
+| Auto, Intel UHD Graphics por ANGLE/D3D11 | 74.8 MiB | 9.09 MiB | 0 |
+| Raster | 48.7 MiB | 0 MiB | 0 |
+
+Son dos arranques independientes de la misma escena. La RAM es el total privado del proceso. La caché reportada por Skia es una medida parcial de GPU. El smoke raster registró 0 bytes administrados por cuadro caliente para gradiente/borde, blur y acrylic a 480 × 300. Falta medir el costo por cuadro del backend GPU, comparar DPI en varios monitores y validar la recuperación ante pérdida del dispositivo.
+
+En tres arranques alternados por backend en Release x64, Auto en Intel UHD tuvo una mediana de RAM privada de 71.1 MiB (69.9–71.9) y Raster de 44.6 MiB (44.5–61.8). Los seis procesos registraron cero cuadros en la ventana de reposo. La caché GPU de Skia se mantuvo en 9.09 MiB en Auto. Release compiló y ejecutó el laboratorio con trimming y emitió el aviso `IL2104` en `SkiaSharp.Views.WinUI.Native.Projection`. Debug compiló sin avisos.
 
 ## Paso a paso
 
