@@ -15,6 +15,7 @@ internal static partial class Program
             CheckTypography();
             CheckEffects();
             CheckLayout();
+            CheckVirtualLists();
             CheckImageFiles();
             if (args.Contains("--benchmark", StringComparer.Ordinal))
                 BenchmarkEffects();

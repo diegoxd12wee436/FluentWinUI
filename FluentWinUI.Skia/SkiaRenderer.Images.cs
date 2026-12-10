@@ -17,14 +17,14 @@ public sealed partial class SkiaRenderer
     private readonly Dictionary<ImageKey, LinkedListNode<CachedImage>> _imageCache = [];
     private readonly Dictionary<ImageRequest, ImageKey> _imageRequests = [];
     private readonly LinkedList<CachedImage> _imageUseOrder = new();
-    private readonly HashSet<string> _unavailableImages = new(
+    private readonly LruCache<string, bool> _unavailableImages = new(256, comparer:
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public long RasterImageCacheBytes { get; private set; }
 
     private void DrawImage(SKCanvas canvas, SKRect rect, SKRect deviceRect, ElementStyle style, float press)
     {
-        if (style.Image is not { } source || canvas.QuickReject(rect) || _unavailableImages.Contains(source.Path))
+        if (style.Image is not { } source || canvas.QuickReject(rect) || _unavailableImages.TryGetValue(source.Path, out _))
             return;
 
         if (!float.IsFinite(deviceRect.Width) || !float.IsFinite(deviceRect.Height) ||
@@ -90,7 +90,7 @@ public sealed partial class SkiaRenderer
 
         if (image is not { } entry)
         {
-            _unavailableImages.Add(request.Path);
+            _unavailableImages.Add(request.Path, true);
             Trace.TraceWarning("FluentWinUI could not decode image '{0}' within the image resource limits.", request.Path);
             return null;
         }

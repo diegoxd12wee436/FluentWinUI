@@ -6,63 +6,91 @@ namespace FluentWinUI;
 
 public sealed partial class HomePage : FluentPage
 {
+    private const int GalleryRowCount = 100_000;
+    private const float GalleryRowHeight = 38;
     private bool _showingConfirmation;
     private bool _measuringIdle;
 
     protected override void Compose()
     {
-        var page = FluentElement.Panel("material-lab").VStack(18);
-        var heading = FluentElement.Panel("heading").VStack(1).Padding(14, 8)
-            .Background("#172535").Border("#365164").BorderRadius(14);
+        var page = FluentElement.Panel("control-gallery").VStack(12).Padding(14)
+            .Background("#101B2A").Border("#2B4051").BorderRadius(16);
 
-        FluentElement.Design("title").Text("Laboratorio de materiales").FontSize(30).Bold()
-            .TextColor("#F1F6FB").Apply(heading);
-        FluentElement.Design("subtitle").Text("Compara el desenfoque sobre la misma escena.")
-            .TextColor("#ACC0D0").Apply(heading);
-        heading.Apply(page);
+        FluentElement.Design("title").Text("Galería de controles").FontSize(26).Bold()
+            .TextColor("#F1F6FB").Height(34).Apply(page);
+        AddButtonSamples(page);
 
-        var controls = FluentElement.Panel("controls").Grid(minColumnWidth: 128, gap: 8);
-        AddControl(controls, "backend-auto", "Automático", () => RenderBackend = FluentRenderBackend.Auto);
-        AddControl(controls, "backend-raster", "Raster", () => RenderBackend = FluentRenderBackend.Raster);
-        AddControl(controls, "backend-gpu", "GPU", () => RenderBackend = FluentRenderBackend.Gpu);
-        AddControl(controls, "diagnostics", "Estado del render", ShowDiagnostics);
-        AddControl(controls, "save", "Guardar", Save);
-        controls.Apply(page);
-
-        var samples = FluentElement.Panel("samples").Grid(minColumnWidth: 265, gap: 14);
-        AddSample(samples, "clear", "Sin desenfoque", 0, acrylic: false);
-        AddSample(samples, "blur", "Blur suave", 6, acrylic: false);
-        AddSample(samples, "acrylic", "Acrylic", 18, acrylic: true);
+        var samples = FluentElement.Panel("materials").HStack(12);
+        AddMaterialSample(samples, "blur", "Blur", 8, acrylic: false);
+        AddMaterialSample(samples, "acrylic", "Acrylic", 18, acrylic: true);
         samples.Apply(page);
+
+        AddVirtualList(page);
+
+        var diagnostics = FluentElement.Panel("diagnostics").HStack(8);
+        AddDiagnosticButton(diagnostics, "backend-auto", "Auto", () => RenderBackend = FluentRenderBackend.Auto);
+        AddDiagnosticButton(diagnostics, "backend-raster", "Raster", () => RenderBackend = FluentRenderBackend.Raster);
+        AddDiagnosticButton(diagnostics, "backend-gpu", "GPU", () => RenderBackend = FluentRenderBackend.Gpu);
+        AddDiagnosticButton(diagnostics, "render-status", "Estado", ShowDiagnostics);
+        diagnostics.Apply(page);
         page.Apply(this);
     }
 
-    private static void AddSample(FluentElement parent, string id, string title, float amount, bool acrylic)
+    private void AddButtonSamples(FluentElement parent)
     {
-        var card = FluentElement.Panel(id).VStack(9).Padding(14)
-            .Background("#172535").Border("#365164").BorderRadius(14);
-        FluentElement.Design("title").Text(title).FontSize(18).Bold().TextColor("#F1F6FB").Apply(card);
-        FluentElement.Design("sigma").Text($"Sigma {amount:0} DIP").FontSize(13).TextColor("#AAC4D5").Apply(card);
+        var buttons = FluentElement.Panel("button-samples").HStack(10);
 
-        var preview = FluentElement.Panel("preview").Overlay().Height(154)
+        FluentElement.Button("save").Text("Guardar").FontSize(14).FontWeight(TextWeight.SemiBold)
+            .Background("#245FC2").BorderRadius(10).Shadow("#4D123B84", offsetY: 2, blur: 6)
+            .Hover(bg: "#2767C9", scale: 1.025f).Animate(AnimationCurve.EaseOut, 145)
+            .OnClick(() => ShowMessage("Guardar", "El botón sólido recibió el clic."))
+            .Apply(buttons);
+
+        FluentElement.Button("preview").Text("Vista previa").FontSize(14).FontWeight(TextWeight.SemiBold)
+            .Background("#102236").TextColor("#CBEAF8").Border("#6BA9CC").BorderRadius(8)
+            .Hover(bg: "#173C52").Animate(AnimationCurve.EaseInOut, 170)
+            .OnClick(() => ShowMessage("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible."))
+            .Apply(buttons);
+
+        FluentElement.Button("reset").Text("Restaurar").FontSize(14).FontWeight(TextWeight.SemiBold)
+            .Gradient("#714337", "#513346", 28).TextColor("#FFF2E8").BorderRadius(22).Glow("#36D98567", 7)
+            .Hover(bg: "#22FFAD81", scale: 1.04f).Animate(AnimationCurve.Spring, 190)
+            .OnClick(() =>
+            {
+                RenderBackend = FluentRenderBackend.Auto;
+                ShowMessage("Restaurar", "Backend automático activado.");
+            })
+            .Apply(buttons);
+
+        buttons.Apply(parent);
+    }
+
+    private static void AddMaterialSample(FluentElement parent, string id, string title, float amount, bool acrylic)
+    {
+        var card = FluentElement.Panel(id).VStack(5).Padding(10)
+            .Background("#172535").Border("#365164").BorderRadius(14);
+        FluentElement.Design("caption").Text($"{title} · {amount:0} DIP").Height(22)
+            .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor("#F1F6FB").Apply(card);
+
+        const float previewHeight = 104;
+        var preview = FluentElement.Panel("preview").Overlay().Height(previewHeight)
             .Background("#0D1725").BorderRadius(10);
-        var stripes = FluentElement.Panel("stripes").HStack(3).Padding(8).Height(154);
+        var stripes = FluentElement.Panel("stripes").HStack(3).Padding(6).Height(previewHeight);
         string[] colors = ["#0AB5AD", "#125C88", "#E7894E", "#00A3A9", "#C86F5E", "#4373A2"];
         for (int i = 0; i < colors.Length; i++)
         {
-            FluentElement.Panel($"stripe-{i}").Height(138).BorderRadius(5)
+            FluentElement.Panel($"stripe-{i}").Height(previewHeight - 12).BorderRadius(5)
                 .Gradient(colors[i], "#283953", 90).Apply(stripes);
         }
         stripes.Apply(preview);
 
-        var centered = FluentElement.Panel("inset").Padding(21, 31);
-        var glass = FluentElement.Panel("glass").Height(91).Padding(12).BorderRadius(12)
-            .Border("#B3C6E3EE").Text("FluentWinUI").FontSize(18).Bold()
-            .TextAlign(TextAlignment.Center).TextColor("#F3FAFF");
+        var centered = FluentElement.Panel("inset").Padding(16, 21);
+        var glass = FluentElement.Panel("glass").Height(62).Padding(10).BorderRadius(10)
+            .Border("#9CC6E3EE");
         if (acrylic)
-            glass.Acrylic(amount, "#90233247");
+            glass.Acrylic(amount, "#98233247");
         else
-            glass.Blur(amount).Background("#5020334A");
+            glass.Blur(amount);
 
         glass.Apply(centered);
         centered.Apply(preview);
@@ -70,11 +98,27 @@ public sealed partial class HomePage : FluentPage
         card.Apply(parent);
     }
 
-    private static void AddControl(FluentElement parent, string id, string label, Action action) =>
-        FluentElement.Button(id).Text(label).FontWeight(TextWeight.SemiBold)
-            .Background(id == "save" ? "#0C5DA8" : "#22364B")
-            .Hover(bg: "#325878", scale: 1.025f).Animate(AnimationCurve.EaseOut, 150)
-            .Border("#536C7A").OnClick(action).Apply(parent);
+    private void AddVirtualList(FluentElement parent)
+    {
+        var list = FluentElement.Panel("list-example").VStack(4);
+        FluentElement.Design("list-title").Text("Lista virtualizada · 100 000 filas").Height(26)
+            .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor("#D3E6F2").Apply(list);
+
+        FluentElement.VirtualList("activity", GalleryRowCount, GalleryRowHeight, CreateActivityRow)
+            .Height(152).Background("#142337").Border("#365164").BorderRadius(8).Apply(list);
+        list.Apply(parent);
+    }
+
+    private FluentElement CreateActivityRow(int index) =>
+        FluentElement.Button($"row-{index}").Text($"Elemento {index + 1:D6}").TextAlign(TextAlignment.Left)
+            .FontSize(14).TextColor("#E5F1FA").BorderRadius(0)
+            .Background(index % 2 == 0 ? "#192A40" : "#15253A").Hover(bg: "#254661")
+            .OnClick(() => ShowMessage("Lista virtualizada", $"Seleccionaste el elemento {index + 1:D6}."));
+
+    private static void AddDiagnosticButton(FluentElement parent, string id, string label, Action action) =>
+        FluentElement.Button(id).Text(label).FontSize(13).TextColor("#B6CEDD").Height(34)
+            .Background("#152435").Border("#375064").BorderRadius(6).Hover(bg: "#254661")
+            .Animate(AnimationCurve.EaseOut, 120).OnClick(action).Apply(parent);
 
     private async void ShowDiagnostics()
     {
@@ -111,8 +155,6 @@ public sealed partial class HomePage : FluentPage
 
         return report;
     }
-
-    private void Save() => ShowMessage("Guardar", "El botón recibió la acción.");
 
     private async void ShowMessage(string title, string content)
     {

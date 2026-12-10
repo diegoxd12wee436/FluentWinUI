@@ -20,6 +20,7 @@ public sealed class RenderNode
     internal RenderNode[] Children { get; }
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
     internal ElementLayout Layout { get; init; }
+    internal VirtualListDefinition? VirtualList { get; init; }
 
     internal static void AddChild(List<RenderNode> siblings, RenderNode node)
     {

@@ -7,8 +7,11 @@ namespace FluentWinUI.Skia;
 
 public sealed partial class SkiaRenderer
 {
-    private readonly Dictionary<FontKey, SKFont> _fonts = [];
-    private readonly Dictionary<(string Label, TextStyle Style), TextRun> _labels = [];
+    private readonly LruCache<FontKey, SKFont> _fonts = new(64, static font => font.Dispose());
+    private readonly LruCache<(string Label, TextStyle Style), TextRun> _labels = new(512, DisposeTextRun);
+
+    public int CachedTextRunCount => _labels.Count;
+    public int CachedFontCount => _fonts.Count;
 
     public TextMeasurement MeasureText(string text, TextStyle style) =>
         text.Length == 0 ? default : GetTextRun(text, style).Measurement;
@@ -16,7 +19,7 @@ public sealed partial class SkiaRenderer
     private void DrawLabel(SKCanvas canvas, in LayoutBox box, SKRect rect)
     {
         string label = box.Node.Text;
-        if (label.Length == 0)
+        if (label.Length == 0 || canvas.QuickReject(rect))
             return;
 
         var style = box.Node.Style;
@@ -155,18 +158,15 @@ public sealed partial class SkiaRenderer
         return null;
     }
 
+    private static void DisposeTextRun(TextRun run)
+    {
+        foreach (var line in run.Lines)
+            line.Blob?.Dispose();
+    }
+
     private void DisposeTextResources()
     {
-        foreach (var run in _labels.Values)
-        {
-            foreach (var line in run.Lines)
-                line.Blob?.Dispose();
-        }
-
         _labels.Clear();
-        foreach (var font in _fonts.Values)
-            font.Dispose();
-
         _fonts.Clear();
     }
 

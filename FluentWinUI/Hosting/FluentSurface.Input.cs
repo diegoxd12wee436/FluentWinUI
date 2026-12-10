@@ -16,6 +16,7 @@ internal sealed partial class FluentSurface
         PointerReleased += ReleasePointer;
         PointerCanceled += CancelPointer;
         PointerCaptureLost += CancelPointer;
+        PointerWheelChanged += ScrollWheel;
     }
 
     private void MovePointer(object sender, PointerRoutedEventArgs e)
@@ -30,6 +31,9 @@ internal sealed partial class FluentSurface
             CompletePointer(e, point);
             return;
         }
+
+        if (UpdateScrollGesture(e, (float)point.Position.Y))
+            return;
 
         ArrangeScene();
         if (_scene.MovePointer((float)point.Position.X, (float)point.Position.Y))
@@ -52,6 +56,9 @@ internal sealed partial class FluentSurface
         }
 
         ArrangeScene();
+        if (BeginScrollGesture(e, point))
+            return;
+
         var previous = _scene.Hovered;
         if (!_scene.PressPointer((float)point.Position.X, (float)point.Position.Y))
         {
@@ -92,7 +99,10 @@ internal sealed partial class FluentSurface
     {
         ArrangeScene();
         var position = point.Position;
-        var click = _scene.ReleasePointer((float)position.X, (float)position.Y);
+        var click = _scrollGesture is { Dragging: true }
+            ? null
+            : _scene.ReleasePointer((float)position.X, (float)position.Y);
+        _scrollGesture = null;
         _activePointer = null;
         ReleasePointerCapture(e.Pointer);
         e.Handled = true;
@@ -106,6 +116,7 @@ internal sealed partial class FluentSurface
             return;
 
         _activePointer = null;
+        _scrollGesture = null;
         if (_scene.CancelPointer())
             RequestFrame();
     }

@@ -42,6 +42,8 @@ public sealed partial class RenderScene
         height = float.IsFinite(height) ? Math.Max(0, height) : 0;
         _viewport = new(0, 0, width, height);
         _boxes.Clear();
+        _scrollViewports.Clear();
+        _scrollbarPaintOrder.Clear();
         ArrangeVertical(_roots, new(Padding, Padding, Math.Max(0, width - 2 * Padding), 0), Gap,
             textMeasurer, null);
         if (_pointerPosition is { } position)
@@ -49,7 +51,7 @@ public sealed partial class RenderScene
     }
 
     private UiRect ArrangeNode(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,
-        UiRect? clip, bool fillWidth)
+        UiRect? clip, bool fillWidth, float? rowHeight = null)
     {
         // A parent paints before its children even though its auto height depends on them.
         int index = _boxes.Count;
@@ -61,25 +63,34 @@ public sealed partial class RenderScene
             ? Math.Max(160, Coordinate((double)text.Width + 24 + padding.Left + padding.Right))
             : slot.Width;
         float width = Math.Min(layout.Width ?? desiredWidth, slot.Width);
-        float innerX = Coordinate((double)slot.X + padding.Left);
-        float innerY = Coordinate((double)slot.Y + padding.Top);
+        float innerX = Position((double)slot.X + padding.Left);
+        float innerY = Position((double)slot.Y + padding.Top);
         float innerWidth = Coordinate((double)width - padding.Left - padding.Right);
 
         float minimumHeight = node.IsButton ? 44 : node.Text.Length > 0 ? 32 : 0;
         float labelHeight = Math.Max(minimumHeight, Coordinate(text.Height + (node.IsButton ? 12d : 0)));
-        if (layout.Height is float heightLimit)
+        float? fixedHeight = rowHeight ?? layout.Height;
+        if (fixedHeight is float heightLimit)
             labelHeight = Math.Min(labelHeight, Coordinate((double)heightLimit - padding.Top - padding.Bottom));
 
-        float childY = Coordinate((double)innerY + labelHeight);
+        float childY = Position((double)innerY + labelHeight);
         float childHeight = 0;
-        if (node.Children.Length > 0)
+        if (node.VirtualList is { } virtualList)
+        {
+            double available = fixedHeight is float listHeight
+                ? (double)listHeight - padding.Top - padding.Bottom - labelHeight
+                : Math.Min(virtualList.Extent, (double)(clip ?? _viewport).Bottom - childY - padding.Bottom);
+            childHeight = Coordinate(available);
+            ArrangeVirtualRows(node, virtualList, new(innerX, childY, innerWidth, childHeight), textMeasurer, clip);
+        }
+        else if (node.Children.Length > 0)
         {
             var childArea = new UiRect(innerX, childY, innerWidth, 0);
             var childClip = clip;
-            if (layout.Width is not null || layout.Height is not null)
+            if (layout.Width is not null || fixedHeight is not null)
             {
-                float contentBottom = layout.Height is float fixedHeight
-                    ? Coordinate((double)slot.Y + fixedHeight - padding.Bottom)
+                float contentBottom = fixedHeight is float explicitHeight
+                    ? Position((double)slot.Y + explicitHeight - padding.Bottom)
                     : _viewport.Bottom;
                 childClip = (clip ?? _viewport).Intersect(childArea with { Height = Math.Max(0, contentBottom - childY) });
             }
@@ -93,7 +104,7 @@ public sealed partial class RenderScene
             };
         }
 
-        float height = layout.Height ?? Coordinate((double)padding.Top + labelHeight + childHeight + padding.Bottom);
+        float height = fixedHeight ?? Coordinate((double)padding.Top + labelHeight + childHeight + padding.Bottom);
         var bounds = new UiRect(slot.X, slot.Y, width, height);
         _boxes[index] = new LayoutBox(node, bounds, labelHeight)
         {
@@ -109,7 +120,7 @@ public sealed partial class RenderScene
         float bottom = area.Y;
         for (int i = 0; i < nodes.Count; i++)
         {
-            float y = i == 0 ? bottom : Coordinate((double)bottom + gap);
+            float y = i == 0 ? bottom : Position((double)bottom + gap);
             bottom = ArrangeNode(nodes[i], area with { Y = y }, textMeasurer, clip, fillWidth: false).Bottom;
         }
 
@@ -136,7 +147,7 @@ public sealed partial class RenderScene
         foreach (var node in nodes)
         {
             double slotWidth = Math.Min(remaining, node.Layout.Width ?? automaticWidth);
-            var bounds = ArrangeNode(node, new(Coordinate(x), area.Y, (float)slotWidth, 0),
+            var bounds = ArrangeNode(node, new(Position(x), area.Y, (float)slotWidth, 0),
                 textMeasurer, clip, fillWidth: true);
             height = Math.Max(height, bounds.Height);
             x += slotWidth + gap;
@@ -160,11 +171,11 @@ public sealed partial class RenderScene
             int column = i % columns;
             if (i > 0 && column == 0)
             {
-                y = Coordinate((double)y + rowHeight + gap);
+                y = Position((double)y + rowHeight + gap);
                 rowHeight = 0;
             }
 
-            float x = Coordinate(area.X + column * ((double)columnWidth + gap));
+            float x = Position(area.X + column * ((double)columnWidth + gap));
             var bounds = ArrangeNode(nodes[i], new(x, y, columnWidth, 0), textMeasurer, clip, fillWidth: true);
             rowHeight = Math.Max(rowHeight, bounds.Height);
         }
@@ -182,6 +193,7 @@ public sealed partial class RenderScene
     }
 
     private static float Coordinate(double value) => (float)Math.Clamp(value, 0, float.MaxValue);
+    private static float Position(double value) => (float)Math.Clamp(value, -float.MaxValue, float.MaxValue);
 
     private static TextMeasurement MeasureLabel(RenderNode node, ITextMeasurer? textMeasurer)
     {

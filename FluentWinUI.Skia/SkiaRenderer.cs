@@ -9,24 +9,43 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 
     public void Draw(SKCanvas canvas, RenderScene scene)
     {
-        foreach (ref readonly var box in scene.Boxes)
+        var boxes = scene.Boxes;
+        var scrollbars = scene.ScrollbarPaintOrder;
+        int nextScrollbar = 0;
+        for (int i = 0; i < boxes.Length; i++)
         {
-            if (box.Bounds.Width <= 0 || box.Bounds.Height <= 0)
-                continue;
-
-            if (box.ClipBounds is { } clip)
-            {
-                if (clip.Width <= 0 || clip.Height <= 0)
-                    continue;
-
-                canvas.Save();
-                canvas.ClipRect(SKRect.Create(clip.X, clip.Y, clip.Width, clip.Height));
-            }
-
-            DrawBox(canvas, box, scene.GetVisualState(box.Node));
-            if (box.ClipBounds is not null)
-                canvas.Restore();
+            DrawClippedBox(canvas, scene, boxes[i]);
+            while (nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == i)
+                DrawScrollbar(canvas, scrollbars[nextScrollbar++]);
         }
+    }
+
+    private void DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box)
+    {
+        if (box.Bounds.Width <= 0 || box.Bounds.Height <= 0)
+            return;
+
+        if (box.ClipBounds is { } clip)
+        {
+            if (clip.Width <= 0 || clip.Height <= 0)
+                return;
+            canvas.Save();
+            canvas.ClipRect(SKRect.Create(clip.X, clip.Y, clip.Width, clip.Height));
+        }
+
+        DrawBox(canvas, box, scene.GetVisualState(box.Node));
+        if (box.ClipBounds is not null)
+            canvas.Restore();
+    }
+
+    private void DrawScrollbar(SKCanvas canvas, VirtualScrollViewport viewport)
+    {
+        var thumb = viewport.ThumbBounds;
+        if (viewport.MaximumOffset <= 0 || thumb.Width < 6 || thumb.Height <= 0)
+            return;
+
+        var indicator = SKRect.Create(thumb.X + (thumb.Width - 5) / 2, thumb.Y, 5, thumb.Height);
+        DrawFill(canvas, indicator, 2.5f, new SKColor(140, 164, 184, 200));
     }
 
     private void DrawBox(SKCanvas canvas, in LayoutBox box, ElementVisualState state)

@@ -55,6 +55,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
     {
         _activePointer = null;
+        _scrollGesture = null;
         _scene.CancelPointer();
         _scene.FinishAnimations();
         ListenForAnimationFrames(false);

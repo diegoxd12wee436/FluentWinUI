@@ -51,12 +51,22 @@ public sealed partial class FluentElement : IFluentParent
         if (ReferenceEquals(parent, this))
             throw new ArgumentException("An element cannot be applied to itself.", nameof(parent));
 
-        parent.Add(new RenderNode(_id, _text, _isButton, ResolveStyle(), _click, _children.ToArray())
-        {
-            Transition = _transition,
-            Layout = _layout
-        });
+        parent.Add(CreateNode());
     }
 
-    void IFluentParent.Add(RenderNode node) => RenderNode.AddChild(_children, node);
+    internal RenderNode CreateNode() =>
+        new(_id, _text, _isButton, ResolveStyle(), _click, _children.ToArray())
+        {
+            Transition = _transition,
+            Layout = _layout,
+            VirtualList = _virtualList
+        };
+
+    void IFluentParent.Add(RenderNode node)
+    {
+        if (_virtualList is not null)
+            throw new InvalidOperationException("A virtual list gets its children from its item factory.");
+
+        RenderNode.AddChild(_children, node);
+    }
 }
