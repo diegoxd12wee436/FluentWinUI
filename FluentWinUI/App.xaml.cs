@@ -1,5 +1,7 @@
 ﻿using Microsoft.UI.Xaml;
 using FluentWinUI.Hosting;
+using AppInstance = Microsoft.Windows.AppLifecycle.AppInstance;
+using Microsoft.Windows.AppNotifications;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
@@ -23,6 +25,7 @@ namespace FluentWinUI
     public partial class App : Application
     {
         private Window? _window;
+        private FluentNotification? _notifications;
 
         /// <summary>
         /// Initializes the singleton application object.  This is the first line of authored code
@@ -48,6 +51,14 @@ namespace FluentWinUI
             window.Activate();
             if (options.Contains("--report-render"))
                 _ = window.WriteRenderReportAndCloseAsync();
+            else
+            {
+                _notifications = FluentNotification.Register(action =>
+                    window.DispatcherQueue.TryEnqueue(() => window.HandleNotification(action)));
+                if (AppInstance.GetCurrent().GetActivatedEventArgs().Data is AppNotificationActivatedEventArgs activation)
+                    _notifications?.RouteActivation(activation);
+                window.Closed += (_, _) => _notifications?.Dispose();
+            }
         }
     }
 }

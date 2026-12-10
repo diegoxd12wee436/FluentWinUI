@@ -1,6 +1,5 @@
 using FluentWinUI.Core;
 using FluentWinUI.Hosting;
-using Microsoft.UI.Xaml.Controls;
 
 namespace FluentWinUI;
 
@@ -25,6 +24,16 @@ public sealed partial class HomePage : FluentPage
         AddMaterialSample(samples, "acrylic", "Acrylic", 18, acrylic: true);
         samples.Apply(page);
 
+        var widgets = FluentElement.Panel("widgets").HStack(10);
+        FluentElement.Toggle("toggle").Text("Activar").Variant(ToggleVariant.Outline)
+            .Ripple().Apply(widgets);
+        FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad").Apply(widgets);
+        FluentElement.Button("toast").Text("Notificación").Ripple().OnClick(() =>
+        {
+            if (!FluentNotification.Show("FluentWinUI", "Pulsa para abrir la galería.", "open-gallery"))
+                ShowMessage("Notificación", "Windows no pudo mostrar la notificación.");
+        }).Apply(widgets);
+        widgets.Apply(page);
         AddVirtualList(page);
 
         var diagnostics = FluentElement.Panel("diagnostics").HStack(8);
@@ -42,19 +51,19 @@ public sealed partial class HomePage : FluentPage
 
         FluentElement.Button("save").Text("Guardar").FontSize(14).FontWeight(TextWeight.SemiBold)
             .Background("#245FC2").BorderRadius(10).Shadow("#4D123B84", offsetY: 2, blur: 6)
-            .Hover(bg: "#2767C9", scale: 1.025f).Animate(AnimationCurve.EaseOut, 145)
+            .Hover(bg: "#2767C9", scale: 1.025f).Animate(AnimationCurve.EaseOut, 145).Ripple()
             .OnClick(() => ShowMessage("Guardar", "El botón sólido recibió el clic."))
             .Apply(buttons);
 
         FluentElement.Button("preview").Text("Vista previa").FontSize(14).FontWeight(TextWeight.SemiBold)
             .Background("#102236").TextColor("#CBEAF8").Border("#6BA9CC").BorderRadius(8)
-            .Hover(bg: "#173C52").Animate(AnimationCurve.EaseInOut, 170)
+            .Hover(bg: "#173C52").Animate(AnimationCurve.EaseInOut, 170).Ripple()
             .OnClick(() => ShowMessage("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible."))
             .Apply(buttons);
 
         FluentElement.Button("reset").Text("Restaurar").FontSize(14).FontWeight(TextWeight.SemiBold)
             .Gradient("#714337", "#513346", 28).TextColor("#FFF2E8").BorderRadius(22).Glow("#36D98567", 7)
-            .Hover(bg: "#22FFAD81", scale: 1.04f).Animate(AnimationCurve.Spring, 190)
+            .Hover(bg: "#22FFAD81", scale: 1.04f).Animate(AnimationCurve.Spring, 190).Ripple()
             .OnClick(() =>
             {
                 RenderBackend = FluentRenderBackend.Auto;
@@ -67,7 +76,7 @@ public sealed partial class HomePage : FluentPage
 
     private static void AddMaterialSample(FluentElement parent, string id, string title, float amount, bool acrylic)
     {
-        var card = FluentElement.Panel(id).VStack(5).Padding(10)
+        var card = (acrylic ? FluentElement.Card(id).HoverElevation(6) : FluentElement.Panel(id)).VStack(5).Padding(10)
             .Background("#172535").Border("#365164").BorderRadius(14);
         FluentElement.Design("caption").Text($"{title} · {amount:0} DIP").Height(22)
             .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor("#F1F6FB").Apply(card);
@@ -105,7 +114,7 @@ public sealed partial class HomePage : FluentPage
             .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor("#D3E6F2").Apply(list);
 
         FluentElement.VirtualList("activity", GalleryRowCount, GalleryRowHeight, CreateActivityRow)
-            .Height(152).Background("#142337").Border("#365164").BorderRadius(8).Apply(list);
+            .Height(108).Background("#142337").Border("#365164").BorderRadius(8).Apply(list);
         list.Apply(parent);
     }
 
@@ -164,13 +173,7 @@ public sealed partial class HomePage : FluentPage
         _showingConfirmation = true;
         try
         {
-            await new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                Title = title,
-                Content = content,
-                CloseButtonText = "Cerrar"
-            }.ShowAsync();
+            await FluentDialog.ShowAsync(this, title, content);
         }
         finally
         {
