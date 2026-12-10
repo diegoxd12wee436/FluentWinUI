@@ -46,7 +46,9 @@ namespace FluentWinUI
                 .Concat(args.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.Ordinal);
             var backend = options.Contains("--raster") ? FluentRenderBackend.Raster :
                 options.Contains("--gpu") ? FluentRenderBackend.Gpu : FluentRenderBackend.Auto;
-            var window = new MainWindow(backend);
+            var profile = options.Contains("--battery-saver") ? FluentRenderProfile.BatterySaver :
+                options.Contains("--performance") ? FluentRenderProfile.Performance : FluentRenderProfile.Auto;
+            var window = new MainWindow(backend, profile);
             _window = window;
             window.Activate();
             if (options.Contains("--report-render"))

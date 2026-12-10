@@ -15,9 +15,9 @@ namespace FluentWinUI
     {
         private readonly HomePage _page;
 
-        public MainWindow() : this(FluentRenderBackend.Auto) { }
+        public MainWindow() : this(FluentRenderBackend.Auto, FluentRenderProfile.Auto) { }
 
-        internal MainWindow(FluentRenderBackend backend)
+        internal MainWindow(FluentRenderBackend backend, FluentRenderProfile profile)
         {
             InitializeComponent();
 
@@ -27,7 +27,7 @@ namespace FluentWinUI
             AppWindow.SetIcon("Assets/AppIcon.ico");
             FluentEffect.AcrylicWindow(this);
 
-            _page = new HomePage { RenderBackend = backend };
+            _page = new HomePage { RenderBackend = backend, RenderProfile = profile };
             RootFrame.Content = _page;
         }
 

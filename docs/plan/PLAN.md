@@ -142,6 +142,16 @@ Los archivos gráficos conservarán identificadores independientes del dispositi
 5. **Blur GPU a escala reducida.** Probar `CaptureScale = 0.5` como punto de partida y comparar calidad, latencia y memoria frente a resolución completa.
 6. **Windows Composition.** Investigar si una capa con superficie propia puede animar opacidad y transformación sin redibujar sus nodos en la CPU. Medir el costo de mantener esa superficie y sus texturas.
 
+### Perfiles de renderizado
+
+`RenderProfile` se puede configurar en una `FluentPage` o `FluentWindow`.
+
+- `Auto` usa GPU al ver desenfoque o una card y sigue el estado de Ahorro de energía de Windows.
+- `Performance` prefiere GPU con el backend `Auto` incluso en escenas sencillas. El dibujo sigue siendo bajo demanda.
+- `BatterySaver` conserva el blur y el glassmorphism de Skia, reduce el límite de caché de 48 a 24 MiB y limita los repintados de animación a unos 30 Hz. La entrada sigue solicitando cuadros al instante.
+
+El botón **GPU de Windows** abre la preferencia gráfica por aplicación. En un equipo híbrido puedes elegir **Ahorro de energía** para favorecer la integrada o **Alto rendimiento** para favorecer la dedicada y volver a abrir la aplicación. El diagnóstico **Estado** indica el controlador que ANGLE usó. La selección directa de adaptador requiere un host que pueda pasar un adaptador DXGI a ANGLE. [Preferencias gráficas de Windows](https://support.microsoft.com/es-es/windows/hardware/display-graphics/optimizaciones-para-juegos-en-ventanas-en-windows-11)
+
 ### Materiales e imágenes
 
 `Blur(blurAmount)` filtra lo dibujado detrás del elemento en la escena. `Acrylic(blurAmount, tint)` añade un tinte. El importe es sigma gaussiana en unidades lógicas. Un fondo completamente opaco sobre el efecto lo cubre. El laboratorio muestra sigma 0, 6 y 18 sobre la misma escena. `Gradient`, `Border`, `Shadow` y `Glow` completan el primer grupo de acabados. El renderer limita el área del blur al elemento y reutiliza los filtros.

@@ -37,12 +37,26 @@ public sealed partial class HomePage : FluentPage
         AddVirtualList(page);
 
         var diagnostics = FluentElement.Panel("diagnostics").HStack(8);
-        AddDiagnosticButton(diagnostics, "backend-auto", "Auto", () => RenderBackend = FluentRenderBackend.Auto);
+        AddDiagnosticButton(diagnostics, "profile-auto", "Auto", () => SelectProfile(FluentRenderProfile.Auto));
+        AddDiagnosticButton(diagnostics, "profile-performance", "Rendimiento", () => SelectProfile(FluentRenderProfile.Performance));
+        AddDiagnosticButton(diagnostics, "profile-saving", "Ahorro", () => SelectProfile(FluentRenderProfile.BatterySaver));
         AddDiagnosticButton(diagnostics, "backend-raster", "Raster", () => RenderBackend = FluentRenderBackend.Raster);
-        AddDiagnosticButton(diagnostics, "backend-gpu", "GPU", () => RenderBackend = FluentRenderBackend.Gpu);
+        AddDiagnosticButton(diagnostics, "gpu-settings", "GPU de Windows", OpenGraphicsSettings);
         AddDiagnosticButton(diagnostics, "render-status", "Estado", ShowDiagnostics);
         diagnostics.Apply(page);
         page.Apply(this);
+    }
+
+    private void SelectProfile(FluentRenderProfile profile)
+    {
+        RenderProfile = profile;
+        RenderBackend = FluentRenderBackend.Auto;
+    }
+
+    private async void OpenGraphicsSettings()
+    {
+        if (!await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:display-advancedgraphics")))
+            ShowMessage("GPU de Windows", "Abre Configuración → Sistema → Pantalla → Gráficos.");
     }
 
     private void AddButtonSamples(FluentElement parent)
@@ -154,6 +168,7 @@ public sealed partial class HomePage : FluentPage
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         string report =
             $"Backend solicitado: {RenderBackend}\nBackend activo: {ActualRenderBackend?.ToString() ?? "Sin dibujar"}" +
+            $"\nPerfil: {RenderProfile}\nAhorro activo: {(IsBatterySaving ? "Sí" : "No")}" +
             $"\nCuadros nuevos en 500 ms: {RenderedFrameCount - start}" +
             $"\nRAM privada del proceso: {process.PrivateMemorySize64 / 1048576d:F1} MiB" +
             $"\nCaché de GPU de Skia: {GpuCacheBytes / 1048576d:F2} MiB";

@@ -4,6 +4,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.Windows.System.Power;
 
 namespace FluentWinUI.Hosting;
 
@@ -60,13 +61,20 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceLoaded(object sender, RoutedEventArgs e)
     {
-        _renderer ??= new SkiaRenderer();
+        if (_renderer is null)
+        {
+            _renderer = new SkiaRenderer();
+            PowerManager.EnergySaverStatusChanged += OnEnergySaverChanged;
+        }
+        ApplyPowerProfile();
         _layoutDirty = true;
         RequestFrame();
     }
 
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
     {
+        if (_renderer is not null)
+            PowerManager.EnergySaverStatusChanged -= OnEnergySaverChanged;
         _activePointer = null;
         _scrollGesture = null;
         _scene.CancelPointer();

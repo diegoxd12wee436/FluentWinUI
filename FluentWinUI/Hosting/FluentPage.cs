@@ -23,6 +23,12 @@ public abstract partial class FluentPage : Page, IFluentParent
     }
 
     public FluentRenderBackend? ActualRenderBackend => _surface.ActualRenderBackend;
+    public FluentRenderProfile RenderProfile
+    {
+        get => _surface.RenderProfile;
+        set => _surface.RenderProfile = value;
+    }
+    public bool IsBatterySaving => _surface.IsBatterySaving;
     public long RenderedFrameCount => _surface.RenderedFrameCount;
     public long GpuCacheBytes => _surface.GpuCacheBytes;
     public string? GpuRendererName => _surface.GpuRendererName;

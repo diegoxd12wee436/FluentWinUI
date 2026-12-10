@@ -12,13 +12,14 @@ namespace FluentWinUI.Hosting;
 
 internal sealed partial class FluentSurface
 {
-    private const long GpuResourceCacheLimit = 48 * 1024 * 1024;
     private const uint GlRenderer = 0x1F01;
     private readonly DispatcherQueueHandler _drawQueuedFrame;
     private SkiaRenderer? _renderer;
     private SKSwapChainPanel? _gpuTarget;
     private SKXamlCanvas? _rasterTarget;
     private GRContext? _gpuContext;
+    private long _activeGpuCacheLimit;
+    private long _lastAnimationFrame;
     private float _layoutWidth;
     private float _layoutHeight;
     private bool _layoutDirty = true;
@@ -63,7 +64,8 @@ internal sealed partial class FluentSurface
 
         bool useGpu = GpuInitializationError is null &&
             (_renderBackend == FluentRenderBackend.Gpu ||
-             (_renderBackend == FluentRenderBackend.Auto && (_hasVisibleBlur || _hasVisibleCards)));
+             (_renderBackend == FluentRenderBackend.Auto &&
+                (_renderProfile == FluentRenderProfile.Performance || _hasVisibleBlur || _hasVisibleCards)));
         if (useGpu && DrawGpuFrame())
             return;
 
@@ -138,6 +140,7 @@ internal sealed partial class FluentSurface
         }
 
         _gpuContext = null;
+        _activeGpuCacheLimit = 0;
         _scene.SetHardwareCardsEnabled(false);
         ActualRenderBackend = null;
         GpuCacheBytes = 0;
@@ -170,10 +173,17 @@ internal sealed partial class FluentSurface
 
         if (!ReferenceEquals(context, _gpuContext))
         {
-            context.SetResourceCacheLimit(GpuResourceCacheLimit);
+            _activeGpuCacheLimit = 0;
             GpuRendererName = TryReadGpuRendererName();
             _gpuIsSoftware = IsSoftwareRenderer(GpuRendererName);
             _gpuContext = context;
+        }
+
+        long cacheLimit = GpuResourceCacheLimit;
+        if (_activeGpuCacheLimit != cacheLimit)
+        {
+            context.SetResourceCacheLimit(cacheLimit);
+            _activeGpuCacheLimit = cacheLimit;
         }
 
         if (_renderBackend == FluentRenderBackend.Auto && _gpuIsSoftware)
@@ -251,12 +261,26 @@ internal sealed partial class FluentSurface
         if (listen)
             CompositionTarget.Rendering += OnAnimationFrame;
         else
+        {
             CompositionTarget.Rendering -= OnAnimationFrame;
+            _lastAnimationFrame = 0;
+        }
 
         _listeningForFrames = listen;
     }
 
-    private void OnAnimationFrame(object? sender, object args) => RequestFrame();
+    private void OnAnimationFrame(object? sender, object args)
+    {
+        if (IsBatterySaving)
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (Stopwatch.GetElapsedTime(_lastAnimationFrame, now) < TimeSpan.FromMilliseconds(32))
+                return;
+            _lastAnimationFrame = now;
+        }
+
+        RequestFrame();
+    }
 
     private void ArrangeScene()
     {
