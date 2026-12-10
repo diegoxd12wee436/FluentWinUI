@@ -12,6 +12,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 {
     private readonly RenderScene _scene = new();
     private FluentRenderBackend _renderBackend;
+    private XamlRoot? _observedXamlRoot;
+    private double _rasterizationScale;
 
     public FluentSurface()
     {
@@ -67,12 +69,14 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
             PowerManager.EnergySaverStatusChanged += OnEnergySaverChanged;
         }
         ApplyPowerProfile();
+        ObserveXamlRoot(XamlRoot);
         _layoutDirty = true;
         RequestFrame();
     }
 
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
     {
+        ObserveXamlRoot(null);
         if (_renderer is not null)
             PowerManager.EnergySaverStatusChanged -= OnEnergySaverChanged;
         _activePointer = null;
@@ -83,6 +87,27 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         ResetGpuSelection();
         _renderer?.Dispose();
         _renderer = null;
+    }
+
+    private void ObserveXamlRoot(XamlRoot? root)
+    {
+        if (ReferenceEquals(_observedXamlRoot, root))
+            return;
+
+        if (_observedXamlRoot is not null)
+            _observedXamlRoot.Changed -= OnXamlRootChanged;
+        _observedXamlRoot = root;
+        _rasterizationScale = root?.RasterizationScale ?? 1;
+        if (root is not null)
+            root.Changed += OnXamlRootChanged;
+    }
+
+    private void OnXamlRootChanged(XamlRoot root, XamlRootChangedEventArgs args)
+    {
+        if (_rasterizationScale == root.RasterizationScale)
+            return;
+        _rasterizationScale = root.RasterizationScale;
+        RequestFrame();
     }
 
     public void Add(RenderNode node)

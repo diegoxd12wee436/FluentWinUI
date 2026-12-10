@@ -154,6 +154,12 @@ Los archivos gráficos conservarán identificadores independientes del dispositi
 
 En el laboratorio, Rendimiento abrió la GTX 1650. Una compilación con un LUID dedicado inválido rechazó ese intento y siguió con la Intel UHD. Se retiró el cambio temporal de prueba.
 
+### Validación de DPI
+
+- La app declara `PerMonitorV2`. El layout y el puntero trabajan en DIPs. El host pide otro cuadro cuando cambia `XamlRoot.RasterizationScale`, incluso si las dimensiones lógicas permanecen iguales. El panel GPU de Rendimiento recrea su superficie al cambiar la escala de composición.
+- El smoke de Skia en raster pasó a 125 %, 150 % y 200 %. Comprueba píxeles interiores de glifos, activación del mismo botón y desplazamiento de la lista tras convertir píxeles a coordenadas lógicas. Se ejecuta con `dotnet run --project tests/FluentWinUI.Smoke/FluentWinUI.Smoke.csproj -c Release`.
+- Pendiente en el escritorio de Windows a 125 %, 150 % y 200 % en GPU y Raster. Comparar nitidez y recortes, pulsar **Guardar**, usar la rueda en la lista y comprobar con Narrador los anuncios y la activación de botón, toggle y slider. Repetir al mover la ventana entre dos pantallas de escalas diferentes. Esta ronda detectó un solo monitor activo y dejó la escala de Windows intacta. La prueba raster del motor no cubre WinUI, el cambio de monitor ni la voz de Narrador.
+
 ### Materiales e imágenes
 
 `Blur(blurAmount)` filtra lo dibujado detrás del elemento en la escena. `Acrylic(blurAmount, tint)` añade un tinte. El importe es sigma gaussiana en unidades lógicas. Un fondo completamente opaco sobre el efecto lo cubre. El laboratorio muestra sigma 0, 6 y 18 sobre la misma escena. `Gradient`, `Border`, `Shadow` y `Glow` completan el primer grupo de acabados. El renderer limita el área del blur al elemento y reutiliza los filtros.
