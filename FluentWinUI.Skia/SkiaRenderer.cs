@@ -16,6 +16,9 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 
             if (box.ClipBounds is { } clip)
             {
+                if (clip.Width <= 0 || clip.Height <= 0)
+                    continue;
+
                 canvas.Save();
                 canvas.ClipRect(SKRect.Create(clip.X, clip.Y, clip.Width, clip.Height));
             }
@@ -31,6 +34,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         var style = box.Node.Style;
         var bounds = box.Bounds;
         var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        var imageDeviceBounds = style.Image is null ? default : canvas.TotalMatrix.MapRect(rect);
         float scale = (float)(1 + ((double)style.HoverScale - 1) * state.Hover);
         bool scaled = float.IsFinite(scale) && scale > 0 && scale != 1;
         if (scaled)
@@ -39,7 +43,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             canvas.Scale(scale, scale, rect.MidX, rect.MidY);
         }
 
-        DrawEffects(canvas, rect, style, state);
+        DrawEffects(canvas, rect, style, state, imageDeviceBounds);
         var content = box.ContentBounds;
         if (content.Width > 0 && content.Height > 0)
             DrawLabel(canvas, box, SKRect.Create(content.X, content.Y, content.Width, content.Height));
@@ -67,6 +71,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     public void Dispose()
     {
         DisposeTextResources();
+        DisposeImages();
         DisposeEffects();
         _paint.Dispose();
     }

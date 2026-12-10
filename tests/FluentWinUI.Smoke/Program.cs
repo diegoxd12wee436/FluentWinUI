@@ -15,6 +15,7 @@ internal static partial class Program
             CheckTypography();
             CheckEffects();
             CheckLayout();
+            CheckImageFiles();
             if (args.Contains("--benchmark", StringComparer.Ordinal))
                 BenchmarkEffects();
             Console.WriteLine("All FluentWinUI smoke checks passed.");

@@ -27,6 +27,7 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     public ElementBorder Border { get; init; }
     public ElementShadow Shadow { get; init; }
     public BackdropMaterial Backdrop { get; init; }
+    public ElementImage? Image { get; init; }
 }
 
 public readonly record struct LinearGradient(UiColor Start, UiColor End, float Angle);

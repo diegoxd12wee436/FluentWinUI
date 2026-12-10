@@ -70,7 +70,8 @@ public sealed partial class FluentElement
             Gradient = _gradient,
             Border = _border,
             Shadow = _shadow,
-            Backdrop = _backdrop
+            Backdrop = _backdrop,
+            Image = _image
         };
     }
 }

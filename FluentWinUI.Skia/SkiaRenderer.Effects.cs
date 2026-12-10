@@ -13,7 +13,8 @@ public sealed partial class SkiaRenderer
     private readonly SKPaint _replaceBackdrop = new() { BlendMode = SKBlendMode.Src };
     private readonly SKRoundRect _roundedClip = new();
 
-    private void DrawEffects(SKCanvas canvas, SKRect rect, ElementStyle style, ElementVisualState state)
+    private void DrawEffects(SKCanvas canvas, SKRect rect, ElementStyle style, ElementVisualState state,
+        SKRect imageDeviceBounds)
     {
         DrawShadow(canvas, rect, style);
         DrawBackdrop(canvas, rect, style);
@@ -33,6 +34,7 @@ public sealed partial class SkiaRenderer
             DrawFill(canvas, rect, style.Radius, GetBackground(style, state));
         }
 
+        DrawImage(canvas, rect, imageDeviceBounds, style, state.Press);
         if (style.Border is { Width: > 0, Color.Alpha: > 0 } border)
             DrawBorder(canvas, rect, style.Radius, border);
     }
@@ -40,7 +42,7 @@ public sealed partial class SkiaRenderer
     private void DrawBackdrop(SKCanvas canvas, SKRect rect, ElementStyle style)
     {
         var material = style.Backdrop;
-        if (material.HasBlur)
+        if (material.HasBlur && !canvas.QuickReject(rect))
         {
             var filter = GetOrCreate(_backdropFilters, material.BlurAmount,
                 static amount => SKImageFilter.CreateBlur(amount, amount, SKShaderTileMode.Clamp));
