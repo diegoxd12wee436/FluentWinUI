@@ -30,6 +30,9 @@ public abstract partial class FluentPage : Page, IFluentParent
 
     public void Add(RenderNode node) => _surface.Add(node);
 
+    internal void SetBackground(FluentElement background, BackdropMaterial material) =>
+        _surface.SetPageBackground(background, material);
+
     private void ComposeOnce(object sender, RoutedEventArgs e)
     {
         Loaded -= ComposeOnce;

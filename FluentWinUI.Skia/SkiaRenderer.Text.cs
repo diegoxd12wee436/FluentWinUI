@@ -24,7 +24,7 @@ public sealed partial class SkiaRenderer
 
         var style = box.Node.Style;
         var run = GetTextRun(label, style.Typography);
-        float baseline = rect.Top + (box.ContentHeight - run.Measurement.Height) / 2 + run.Baseline;
+        float baseline = rect.Top + (rect.Height - run.Measurement.Height) / 2 + run.Baseline;
         float inset = box.Node.IsButton ? Math.Min(12, rect.Width / 2) : 0;
         var alignment = style.TextAlignment == TextAlignment.Auto
             ? (box.Node.IsButton ? TextAlignment.Center : TextAlignment.Left)

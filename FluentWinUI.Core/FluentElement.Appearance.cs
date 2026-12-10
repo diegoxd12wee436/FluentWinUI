@@ -71,6 +71,7 @@ public sealed partial class FluentElement
             Border = _border,
             Shadow = _shadow,
             Backdrop = _backdrop,
+            HoverElevation = _hoverElevation,
             Image = _image
         };
     }

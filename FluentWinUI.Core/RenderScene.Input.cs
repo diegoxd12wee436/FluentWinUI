@@ -8,10 +8,27 @@ public sealed partial class RenderScene
 
     public RenderNode? Hovered => _hovered;
     public RenderNode? Pressed => _pressed;
+    public bool HardwareCardsEnabled { get; private set; }
+
+    public void SetHardwareCardsEnabled(bool enabled)
+    {
+        if (HardwareCardsEnabled == enabled)
+            return;
+
+        HardwareCardsEnabled = enabled;
+        CancelPointer();
+        if (Focused is { } node && !FocusNode(node))
+            ClearFocus();
+    }
 
     public bool MovePointer(float x, float y)
     {
         _pointerPosition = (x, y);
+        if (_pressed is { Control.Kind: ControlKind.Slider } slider)
+        {
+            AdjustPointerSlider(slider, x);
+            return true;
+        }
         var hit = HitTest(x, y);
         if (hit == _hovered)
             return false;
@@ -33,6 +50,12 @@ public sealed partial class RenderScene
         _pointerPosition = (x, y);
         var hit = HitTest(x, y);
         UpdatePointerState(hit, hit);
+        if (hit is not null)
+        {
+            FocusNode(hit);
+            StartRipple(hit, x, y);
+            AdjustPointerSlider(hit, x);
+        }
         return hit is not null;
     }
 
@@ -42,7 +65,9 @@ public sealed partial class RenderScene
         var hit = HitTest(x, y);
         var pressed = _pressed;
         UpdatePointerState(hit, null);
-        return pressed == hit ? pressed?.Click : null;
+        return pressed is not null && pressed == hit
+            ? pressed.Control is null ? pressed.Click : () => ActivateControl(pressed)
+            : null;
     }
 
     public bool CancelPointer()
@@ -62,8 +87,15 @@ public sealed partial class RenderScene
         {
             var box = _boxes[i];
             var node = box.Node;
+            if (box.GpuCard is not null && !HardwareCardsEnabled)
+            {
+                if (node == box.GpuCard && box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true))
+                    return null;
+                continue;
+            }
             if (box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true) &&
-                (node.Click is not null || node.Style.HoverBackground is not null || node.Style.HoverScale != 1))
+                (node.Click is not null || node.Style.HoverBackground is not null || node.Style.HoverScale != 1 ||
+                 node.Style.HoverElevation > 0 || node.IsButton))
             {
                 return box.Node;
             }

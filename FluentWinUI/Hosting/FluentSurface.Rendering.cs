@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using FluentWinUI.Core;
 using FluentWinUI.Skia;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -24,7 +25,20 @@ internal sealed partial class FluentSurface
     private bool _frameQueued;
     private bool _listeningForFrames;
     private bool _hasVisibleBlur;
+    private bool _hasVisibleCards;
     private bool _gpuIsSoftware;
+    private RenderScene? _pageBackground;
+    private BackdropMaterial _pageMaterial;
+
+    internal void SetPageBackground(FluentElement background, BackdropMaterial material)
+    {
+        var scene = new RenderScene();
+        background.Apply(scene);
+        _pageBackground = scene;
+        _pageMaterial = material;
+        _layoutDirty = true;
+        RequestFrame();
+    }
 
     private void RequestFrame()
     {
@@ -49,7 +63,7 @@ internal sealed partial class FluentSurface
 
         bool useGpu = GpuInitializationError is null &&
             (_renderBackend == FluentRenderBackend.Gpu ||
-             (_renderBackend == FluentRenderBackend.Auto && _hasVisibleBlur));
+             (_renderBackend == FluentRenderBackend.Auto && (_hasVisibleBlur || _hasVisibleCards)));
         if (useGpu && DrawGpuFrame())
             return;
 
@@ -124,6 +138,7 @@ internal sealed partial class FluentSurface
         }
 
         _gpuContext = null;
+        _scene.SetHardwareCardsEnabled(false);
         ActualRenderBackend = null;
         GpuCacheBytes = 0;
         GpuRendererName = null;
@@ -145,6 +160,14 @@ internal sealed partial class FluentSurface
             return;
 
         var context = target.GRContext;
+        if (context is null || context.IsAbandoned)
+        {
+            _scene.SetHardwareCardsEnabled(false);
+            GpuInitializationError = "El contexto gráfico de Skia dejó de estar disponible.";
+            RequestFrame();
+            return;
+        }
+
         if (!ReferenceEquals(context, _gpuContext))
         {
             context.SetResourceCacheLimit(GpuResourceCacheLimit);
@@ -161,6 +184,7 @@ internal sealed partial class FluentSurface
         }
 
         SKColor background = ActualTheme == ElementTheme.Light ? new SKColor(248, 248, 248) : new SKColor(32, 32, 32);
+        _scene.SetHardwareCardsEnabled(!_gpuIsSoftware && !string.IsNullOrEmpty(GpuRendererName));
         PaintScene(e.Surface.Canvas, FluentRenderBackend.Gpu, background,
             target.CompositionScaleX, target.CompositionScaleY);
         context.GetResourceCacheUsage(out _, out long cacheBytes);
@@ -203,6 +227,11 @@ internal sealed partial class FluentSurface
         try
         {
             canvas.Scale(scaleX, scaleY);
+            if (_pageBackground is not null)
+            {
+                _renderer.Draw(canvas, _pageBackground);
+                _renderer.DrawPageBackdrop(canvas, _layoutWidth, _layoutHeight, _pageMaterial);
+            }
             _renderer.Draw(canvas, _scene);
         }
         finally
@@ -236,7 +265,21 @@ internal sealed partial class FluentSurface
         if (_layoutDirty || _layoutWidth != width || _layoutHeight != height)
         {
             _scene.Arrange(width, height, _renderer);
-            _hasVisibleBlur = HasVisibleBackdrop(width, height);
+            _pageBackground?.ArrangeBackground(width, height, _renderer);
+            _hasVisibleBlur = _pageMaterial.HasBlur || HasVisibleBackdrop(width, height);
+            _hasVisibleCards = false;
+            foreach (var box in _scene.Boxes)
+            {
+                if (!box.Node.IsCard)
+                    continue;
+                var clip = box.ClipBounds ?? new UiRect(0, 0, width, height);
+                if (Math.Min(Math.Min(clip.Right, width), box.Bounds.Right) > Math.Max(Math.Max(clip.X, 0), box.Bounds.X) &&
+                    Math.Min(Math.Min(clip.Bottom, height), box.Bounds.Bottom) > Math.Max(Math.Max(clip.Y, 0), box.Bounds.Y))
+                {
+                    _hasVisibleCards = true;
+                    break;
+                }
+            }
             _layoutWidth = width;
             _layoutHeight = height;
             _layoutDirty = false;

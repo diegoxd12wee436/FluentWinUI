@@ -67,6 +67,8 @@ internal sealed partial class FluentSurface
             return;
         }
 
+        if (_scene.Focused is not null)
+            Focus(Microsoft.UI.Xaml.FocusState.Pointer);
         if (CapturePointer(e.Pointer))
         {
             _activePointer = e.Pointer.PointerId;

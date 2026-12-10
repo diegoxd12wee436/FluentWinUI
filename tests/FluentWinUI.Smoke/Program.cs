@@ -16,6 +16,7 @@ internal static partial class Program
             CheckEffects();
             CheckLayout();
             CheckVirtualLists();
+            CheckGpuCardsAndControls();
             CheckImageFiles();
             if (args.Contains("--benchmark", StringComparer.Ordinal))
                 BenchmarkEffects();

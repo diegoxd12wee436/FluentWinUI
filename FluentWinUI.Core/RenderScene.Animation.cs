@@ -7,14 +7,19 @@ public sealed partial class RenderScene
     private readonly Dictionary<RenderNode, Transition> _transitions = [];
     private long _frameTime;
 
-    public bool HasActiveAnimations => _transitions.Count > 0;
+    public bool HasActiveAnimations => _transitions.Count > 0 || _ripple is not null || _toggleAnimations.Count > 0;
 
     public void AdvanceAnimations()
     {
-        if (_transitions.Count == 0)
+        if (!HasActiveAnimations)
             return;
 
         _frameTime = _clock.GetTimestamp();
+        if (_ripple is { } ripple && Progress(ripple.Start, _frameTime, RippleDuration) >= 1)
+            _ripple = null;
+        foreach (var (node, motion) in _toggleAnimations)
+            if (Progress(motion.Start, _frameTime, ToggleDuration) >= 1)
+                _toggleAnimations.Remove(node);
         foreach (var (node, transition) in _transitions)
         {
             if (_clock.GetElapsedTime(transition.Start, _frameTime) >= node.Transition.Duration)
@@ -27,7 +32,12 @@ public sealed partial class RenderScene
             ? Sample(node, transition, _frameTime)
             : GetTarget(node, _hovered, _pressed);
 
-    public void FinishAnimations() => _transitions.Clear();
+    public void FinishAnimations()
+    {
+        _transitions.Clear();
+        _toggleAnimations.Clear();
+        _ripple = null;
+    }
 
     private void UpdatePointerState(RenderNode? hovered, RenderNode? pressed)
     {

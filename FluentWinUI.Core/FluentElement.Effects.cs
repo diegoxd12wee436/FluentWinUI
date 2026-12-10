@@ -6,6 +6,21 @@ public sealed partial class FluentElement
     private ElementBorder _border;
     private ElementShadow _shadow;
     private BackdropMaterial _backdrop;
+    private float _hoverElevation;
+
+    public FluentElement Elevation(float level)
+    {
+        RequireNonNegative(level, nameof(level));
+        return Shadow("#66000000", offsetY: level * 2, blur: level * 3);
+    }
+
+    public FluentElement HoverElevation(float level)
+    {
+        RequireNonNegative(level, nameof(level));
+        RequireFinite(level * 3, nameof(level));
+        _hoverElevation = level;
+        return this;
+    }
 
     /// <summary>Sets a two-color linear gradient. The angle is measured clockwise from the right.</summary>
     public FluentElement Gradient(string from, string to, float angle = 0)

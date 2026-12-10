@@ -16,7 +16,20 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
     {
         _drawQueuedFrame = DrawQueuedFrame;
         Background = new SolidColorBrush(Colors.Transparent);
+        IsTabStop = true;
         RegisterPointerHandlers();
+        KeyDown += OnFluentKeyDown;
+        GotFocus += (_, _) =>
+        {
+            if (_scene.Focused is null && FocusState == FocusState.Keyboard)
+                _scene.MoveFocus(false);
+            RequestFrame();
+        };
+        LostFocus += (_, _) =>
+        {
+            _scene.ClearFocus();
+            RequestFrame();
+        };
         Loaded += OnSurfaceLoaded;
         Unloaded += OnSurfaceUnloaded;
         SizeChanged += (_, _) => RequestFrame();
