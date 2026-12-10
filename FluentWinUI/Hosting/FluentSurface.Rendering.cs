@@ -267,19 +267,7 @@ internal sealed partial class FluentSurface
             _scene.Arrange(width, height, _renderer);
             _pageBackground?.ArrangeBackground(width, height, _renderer);
             _hasVisibleBlur = _pageMaterial.HasBlur || HasVisibleBackdrop(width, height);
-            _hasVisibleCards = false;
-            foreach (var box in _scene.Boxes)
-            {
-                if (!box.Node.IsCard)
-                    continue;
-                var clip = box.ClipBounds ?? new UiRect(0, 0, width, height);
-                if (Math.Min(Math.Min(clip.Right, width), box.Bounds.Right) > Math.Max(Math.Max(clip.X, 0), box.Bounds.X) &&
-                    Math.Min(Math.Min(clip.Bottom, height), box.Bounds.Bottom) > Math.Max(Math.Max(clip.Y, 0), box.Bounds.Y))
-                {
-                    _hasVisibleCards = true;
-                    break;
-                }
-            }
+            _hasVisibleCards = _scene.HasVisibleGpuCard();
             _layoutWidth = width;
             _layoutHeight = height;
             _layoutDirty = false;

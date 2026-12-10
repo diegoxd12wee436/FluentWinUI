@@ -5,6 +5,7 @@ public readonly record struct ElementVisualState(float Hover, float Press);
 public sealed partial class RenderScene
 {
     private readonly Dictionary<RenderNode, Transition> _transitions = [];
+    private RenderNode? _hoveredCard;
     private long _frameTime;
 
     public bool HasActiveAnimations => _transitions.Count > 0 || _ripple is not null || _toggleAnimations.Count > 0;
@@ -30,7 +31,7 @@ public sealed partial class RenderScene
     public ElementVisualState GetVisualState(RenderNode node) =>
         _transitions.TryGetValue(node, out var transition)
             ? Sample(node, transition, _frameTime)
-            : GetTarget(node, _hovered, _pressed);
+            : GetTarget(node, _hovered, _pressed, _hoveredCard);
 
     public void FinishAnimations()
     {
@@ -46,22 +47,41 @@ public sealed partial class RenderScene
         if (previousHover == hovered && previousPress == pressed)
             return;
 
+        var previousCard = _hoveredCard;
+        if (previousHover != hovered)
+            _hoveredCard = FindHoveredCard(hovered);
         _hovered = hovered;
         _pressed = pressed;
         long now = _clock.GetTimestamp();
-        // Only the previous and current hover targets can have different visual states.
-        Retarget(previousHover, previousHover, previousPress, now);
+        Retarget(previousHover, previousHover, previousPress, previousCard, now);
         if (hovered != previousHover)
-            Retarget(hovered, previousHover, previousPress, now);
+            Retarget(hovered, previousHover, previousPress, previousCard, now);
+        if (previousCard != _hoveredCard)
+        {
+            if (previousCard != previousHover && previousCard != hovered)
+                Retarget(previousCard, previousHover, previousPress, previousCard, now);
+            if (_hoveredCard != previousHover && _hoveredCard != hovered)
+                Retarget(_hoveredCard, previousHover, previousPress, previousCard, now);
+        }
     }
 
-    private void Retarget(RenderNode? node, RenderNode? previousHover, RenderNode? previousPress, long now)
+    private RenderNode? FindHoveredCard(RenderNode? hovered)
+    {
+        if (hovered is not null && HardwareCardsEnabled)
+            foreach (ref readonly var box in Boxes)
+                if (box.Node == hovered)
+                    return box.GpuCard;
+        return null;
+    }
+
+    private void Retarget(RenderNode? node, RenderNode? previousHover, RenderNode? previousPress,
+        RenderNode? previousCard, long now)
     {
         if (node is null || node.Transition.Duration == TimeSpan.Zero)
             return;
 
-        var fromTarget = GetTarget(node, previousHover, previousPress);
-        var to = GetTarget(node, _hovered, _pressed);
+        var fromTarget = GetTarget(node, previousHover, previousPress, previousCard);
+        var to = GetTarget(node, _hovered, _pressed, _hoveredCard);
         if (fromTarget == to)
             return;
 
@@ -74,8 +94,9 @@ public sealed partial class RenderScene
             _transitions[node] = new Transition(from, to, now);
     }
 
-    private static ElementVisualState GetTarget(RenderNode node, RenderNode? hovered, RenderNode? pressed) =>
-        node == hovered ? new(1, node == pressed ? 1 : 0) : default;
+    private static ElementVisualState GetTarget(RenderNode node, RenderNode? hovered, RenderNode? pressed,
+        RenderNode? hoveredCard) =>
+        node == hovered || node == hoveredCard ? new(1, node == pressed ? 1 : 0) : default;
 
     private ElementVisualState Sample(RenderNode node, Transition transition, long now)
     {

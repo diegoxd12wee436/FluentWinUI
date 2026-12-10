@@ -35,6 +35,21 @@ public sealed partial class RenderScene
 
     public ReadOnlySpan<LayoutBox> Boxes => CollectionsMarshal.AsSpan(_boxes);
 
+    public bool HasVisibleGpuCard()
+    {
+        foreach (ref readonly var box in Boxes)
+        {
+            if (!box.Node.IsCard)
+                continue;
+            var bounds = box.Bounds.Intersect(_viewport);
+            if (box.ClipBounds is { } clip)
+                bounds = bounds.Intersect(clip);
+            if (bounds.Width > 0 && bounds.Height > 0)
+                return true;
+        }
+        return false;
+    }
+
     public void Arrange(float width, float height) => Arrange(width, height, null);
 
     public void Arrange(float width, float height, ITextMeasurer? textMeasurer) =>

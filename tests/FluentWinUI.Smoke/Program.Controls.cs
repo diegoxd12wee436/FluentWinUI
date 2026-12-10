@@ -18,7 +18,10 @@ internal static partial class Program
         card.Apply(scene);
         FluentElement.Toggle("toggle").Text("Toggle").Variant(ToggleVariant.Outline).Apply(scene);
         FluentElement.Slider("slider", 0, 10, 2, 0).Text("Slider").Apply(scene);
+        scene.Arrange(300, 20, renderer);
+        Require(!scene.HasVisibleGpuCard(), "A card outside the viewport does not request GPU.");
         scene.Arrange(300, 300, renderer);
+        Require(scene.HasVisibleGpuCard(), "A visible card requests GPU.");
         var inside = scene.Boxes[1];
         var toggle = scene.Boxes[2];
         var slider = scene.Boxes[3];
@@ -47,6 +50,7 @@ internal static partial class Program
         scene.ReleasePointer(x, y)?.Invoke();
         Require(clicks == 1, "Card child activates once.");
         scene.FinishAnimations();
+        Require(scene.GetVisualState(scene.Boxes[0].Node).Hover == 1, "Hovering card content also elevates the card.");
         Require(!scene.HasActiveAnimations, "Control animations can return to idle.");
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
     }
