@@ -32,6 +32,7 @@ public abstract partial class FluentPage : Page, IFluentParent
     public long RenderedFrameCount => _surface.RenderedFrameCount;
     public long GpuCacheBytes => _surface.GpuCacheBytes;
     public string? GpuRendererName => _surface.GpuRendererName;
+    public string? GpuSelectionDetail => _surface.GpuSelectionDetail;
     public string? GpuInitializationError => _surface.GpuInitializationError;
 
     public void Add(RenderNode node) => _surface.Add(node);

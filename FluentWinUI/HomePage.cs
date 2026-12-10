@@ -176,6 +176,8 @@ public sealed partial class HomePage : FluentPage
             report += $"\nInicio de GPU: {error}";
         if (GpuRendererName is string renderer)
             report += $"\nControlador: {renderer}";
+        if (GpuSelectionDetail is string selection)
+            report += $"\nSelección GPU: {selection}";
 
         return report;
     }

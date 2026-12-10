@@ -48,7 +48,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
                 return;
 
             _renderBackend = value;
-            GpuInitializationError = null;
+            ResetGpuSelection();
             RequestFrame();
         }
     }
@@ -80,7 +80,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         _scene.CancelPointer();
         _scene.FinishAnimations();
         ListenForAnimationFrames(false);
-        DetachTarget();
+        ResetGpuSelection();
         _renderer?.Dispose();
         _renderer = null;
     }

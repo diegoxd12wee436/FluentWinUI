@@ -66,8 +66,13 @@ internal sealed partial class FluentSurface
             (_renderBackend == FluentRenderBackend.Gpu ||
              (_renderBackend == FluentRenderBackend.Auto &&
                 (_renderProfile == FluentRenderProfile.Performance || _hasVisibleBlur || _hasVisibleCards)));
-        if (useGpu && DrawGpuFrame())
-            return;
+        if (useGpu)
+        {
+            if (_renderProfile == FluentRenderProfile.Performance && DrawSelectedGpuFrame())
+                return;
+            if (DrawGpuFrame())
+                return;
+        }
 
         if (_rasterTarget is null)
         {
@@ -125,6 +130,7 @@ internal sealed partial class FluentSurface
 
     private void DetachTarget()
     {
+        DetachSelectedGpuTarget();
         if (_rasterTarget is { } raster)
         {
             _rasterTarget = null;
@@ -179,13 +185,6 @@ internal sealed partial class FluentSurface
             _gpuContext = context;
         }
 
-        long cacheLimit = GpuResourceCacheLimit;
-        if (_activeGpuCacheLimit != cacheLimit)
-        {
-            context.SetResourceCacheLimit(cacheLimit);
-            _activeGpuCacheLimit = cacheLimit;
-        }
-
         if (_renderBackend == FluentRenderBackend.Auto && _gpuIsSoftware)
         {
             GpuInitializationError = $"El backend automático usó raster porque ANGLE eligió {GpuRendererName}.";
@@ -193,10 +192,23 @@ internal sealed partial class FluentSurface
             return;
         }
 
-        SKColor background = ActualTheme == ElementTheme.Light ? new SKColor(248, 248, 248) : new SKColor(32, 32, 32);
         _scene.SetHardwareCardsEnabled(!_gpuIsSoftware && !string.IsNullOrEmpty(GpuRendererName));
-        PaintScene(e.Surface.Canvas, FluentRenderBackend.Gpu, background,
-            target.CompositionScaleX, target.CompositionScaleY);
+        PaintGpuCanvas(e.Surface.Canvas, context, target.CompositionScaleX, target.CompositionScaleY);
+    }
+
+    private void PaintGpuCanvas(SKCanvas canvas, GRContext context, float scaleX, float scaleY)
+    {
+        long cacheLimit = GpuResourceCacheLimit;
+        if (_activeGpuCacheLimit != cacheLimit)
+        {
+            context.SetResourceCacheLimit(cacheLimit);
+            _activeGpuCacheLimit = cacheLimit;
+        }
+
+        if (_selectedGpu is not null)
+            _scene.SetHardwareCardsEnabled(true);
+        SKColor background = ActualTheme == ElementTheme.Light ? new SKColor(248, 248, 248) : new SKColor(32, 32, 32);
+        PaintScene(canvas, FluentRenderBackend.Gpu, background, scaleX, scaleY);
         context.GetResourceCacheUsage(out _, out long cacheBytes);
         GpuCacheBytes = cacheBytes;
     }

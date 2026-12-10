@@ -16,7 +16,10 @@ internal sealed partial class FluentSurface
             if (_renderProfile == value)
                 return;
 
+            bool reselect = _renderProfile == FluentRenderProfile.Performance || value == FluentRenderProfile.Performance;
             _renderProfile = value;
+            if (reselect)
+                ResetGpuSelection();
             ApplyPowerProfile();
             RequestFrame();
         }

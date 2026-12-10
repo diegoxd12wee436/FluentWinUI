@@ -147,10 +147,12 @@ Los archivos gráficos conservarán identificadores independientes del dispositi
 `RenderProfile` se puede configurar en una `FluentPage` o `FluentWindow`.
 
 - `Auto` usa GPU al ver desenfoque o una card y sigue el estado de Ahorro de energía de Windows.
-- `Performance` prefiere GPU con el backend `Auto` incluso en escenas sencillas. El dibujo sigue siendo bajo demanda.
+- `Performance` enumera las GPU físicas con DXGI, identifica la integrada con DXCore e intenta la dedicada antes que la integrada. ANGLE abre cada candidato por LUID y FluentWinUI confirma el LUID del dispositivo D3D11 activo. El mismo renderer Skia dibuja el blur y el glassmorphism en ambos adaptadores.
 - `BatterySaver` conserva el blur y el glassmorphism de Skia, reduce el límite de caché de 48 a 24 MiB y limita los repintados de animación a unos 30 Hz. La entrada sigue solicitando cuadros al instante.
 
-El botón **GPU de Windows** abre la preferencia gráfica por aplicación. En un equipo híbrido puedes elegir **Ahorro de energía** para favorecer la integrada o **Alto rendimiento** para favorecer la dedicada y volver a abrir la aplicación. El diagnóstico **Estado** indica el controlador que ANGLE usó. La selección directa de adaptador requiere un host que pueda pasar un adaptador DXGI a ANGLE. [Preferencias gráficas de Windows](https://support.microsoft.com/es-es/windows/hardware/display-graphics/optimizaciones-para-juegos-en-ventanas-en-windows-11)
+**Rendimiento** cambia el adaptador desde la galería. **Estado** muestra el controlador, el LUID confirmado y cualquier intento previo rechazado. Si ANGLE no acepta selección directa, se conserva el backend GPU habitual y su respaldo raster. **GPU de Windows** abre la preferencia por aplicación para el backend habitual. [Selección por LUID de ANGLE](https://chromium.googlesource.com/angle/angle/%2B/2ecfc5a1c29357c6e16555298771cc4d68f20d90/extensions/EGL_ANGLE_platform_angle_d3d_luid.txt)
+
+En el laboratorio, Rendimiento abrió la GTX 1650. Una compilación con un LUID dedicado inválido rechazó ese intento y siguió con la Intel UHD. Se retiró el cambio temporal de prueba.
 
 ### Materiales e imágenes
 
