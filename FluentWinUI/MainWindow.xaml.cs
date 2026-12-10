@@ -1,3 +1,4 @@
+using FluentWinUI.Hosting;
 using Microsoft.UI.Xaml;
 
 // To learn more about WinUI, the WinUI project structure,
@@ -12,7 +13,11 @@ namespace FluentWinUI
     /// </summary>
     public sealed partial class MainWindow : Window
     {
-        public MainWindow()
+        private readonly HomePage _page;
+
+        public MainWindow() : this(FluentRenderBackend.Auto) { }
+
+        internal MainWindow(FluentRenderBackend backend)
         {
             InitializeComponent();
 
@@ -20,8 +25,28 @@ namespace FluentWinUI
             SetTitleBar(AppTitleBar);
 
             AppWindow.SetIcon("Assets/AppIcon.ico");
+            this.UseDesktopAcrylic();
 
-            RootFrame.Content = new HomePage();
+            _page = new HomePage { RenderBackend = backend };
+            RootFrame.Content = _page;
+        }
+
+        internal async Task WriteRenderReportAndCloseAsync()
+        {
+            try
+            {
+                await Task.Delay(2000);
+                string path = Path.Combine(Path.GetTempPath(), $"FluentWinUI-render-{Environment.ProcessId}.txt");
+                await File.WriteAllTextAsync(path, await _page.MeasureRenderingAsync());
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Could not write the render report: {0}", exception.Message);
+            }
+            finally
+            {
+                Close();
+            }
         }
     }
 }

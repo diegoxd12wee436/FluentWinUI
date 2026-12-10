@@ -1,4 +1,5 @@
 ﻿using Microsoft.UI.Xaml;
+using FluentWinUI.Hosting;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
@@ -38,8 +39,15 @@ namespace FluentWinUI
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
-            _window = new MainWindow();
-            _window.Activate();
+            var options = Environment.GetCommandLineArgs().Skip(1)
+                .Concat(args.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.Ordinal);
+            var backend = options.Contains("--raster") ? FluentRenderBackend.Raster :
+                options.Contains("--gpu") ? FluentRenderBackend.Gpu : FluentRenderBackend.Auto;
+            var window = new MainWindow(backend);
+            _window = window;
+            window.Activate();
+            if (options.Contains("--report-render"))
+                _ = window.WriteRenderReportAndCloseAsync();
         }
     }
 }

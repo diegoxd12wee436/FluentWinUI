@@ -1,5 +1,8 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using FluentWinUI.Skia;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using SkiaSharp;
 using SkiaSharp.Views.Windows;
@@ -8,13 +11,20 @@ namespace FluentWinUI.Hosting;
 
 internal sealed partial class FluentSurface
 {
+    private const long GpuResourceCacheLimit = 48 * 1024 * 1024;
+    private const uint GlRenderer = 0x1F01;
     private readonly DispatcherQueueHandler _drawQueuedFrame;
     private SkiaRenderer? _renderer;
+    private SKSwapChainPanel? _gpuTarget;
+    private SKXamlCanvas? _rasterTarget;
+    private GRContext? _gpuContext;
     private float _layoutWidth;
     private float _layoutHeight;
     private bool _layoutDirty = true;
     private bool _frameQueued;
     private bool _listeningForFrames;
+    private bool _hasVisibleBlur;
+    private bool _gpuIsSoftware;
 
     private void RequestFrame()
     {
@@ -27,25 +37,181 @@ internal sealed partial class FluentSurface
     private void DrawQueuedFrame()
     {
         _frameQueued = false;
-        if (_renderer is not null)
-            Invalidate();
+        if (_renderer is null)
+            return;
+
+        ArrangeScene();
+        if (_layoutWidth <= 0 || _layoutHeight <= 0)
+        {
+            ListenForAnimationFrames(false);
+            return;
+        }
+
+        bool useGpu = GpuInitializationError is null &&
+            (_renderBackend == FluentRenderBackend.Gpu ||
+             (_renderBackend == FluentRenderBackend.Auto && _hasVisibleBlur));
+        if (useGpu && DrawGpuFrame())
+            return;
+
+        if (_rasterTarget is null)
+        {
+            DetachTarget();
+            var target = new SKXamlCanvas { IsHitTestVisible = false };
+            _rasterTarget = target;
+            target.PaintSurface += PaintRasterScene;
+            Children.Add(target);
+        }
+        else
+        {
+            _rasterTarget.Invalidate();
+        }
     }
 
-    private void PaintScene(object? sender, SKPaintSurfaceEventArgs e)
+    private bool DrawGpuFrame()
     {
-        var canvas = e.Surface.Canvas;
-        canvas.Clear(SKColors.Transparent);
+        try
+        {
+            if (_gpuTarget is null)
+            {
+                DetachTarget();
+                var target = new SKSwapChainPanel
+                {
+                    DrawInBackground = false,
+                    EnableRenderLoop = false,
+                    IsHitTestVisible = false
+                };
+                _gpuTarget = target;
+                target.PaintSurface += PaintGpuScene;
+                Children.Add(target);
+            }
+            else
+            {
+                _gpuTarget.Invalidate();
+            }
+
+            return true;
+        }
+        catch (Exception e) when (IsGpuStartupFailure(e))
+        {
+            GpuInitializationError = e.GetBaseException().Message;
+            Trace.TraceWarning("FluentWinUI GPU surface fell back to raster: {0}", GpuInitializationError);
+            DetachTarget();
+            return false;
+        }
+    }
+
+    private static bool IsGpuStartupFailure(Exception error)
+    {
+        // Driver failures thrown asynchronously by the vendor control's Loaded event cannot be intercepted here.
+        return error.GetBaseException() is DllNotFoundException or EntryPointNotFoundException or
+            BadImageFormatException or PlatformNotSupportedException or COMException;
+    }
+
+    private void DetachTarget()
+    {
+        if (_rasterTarget is { } raster)
+        {
+            _rasterTarget = null;
+            raster.PaintSurface -= PaintRasterScene;
+            Children.Remove(raster);
+        }
+
+        if (_gpuTarget is { } gpu)
+        {
+            _gpuTarget = null;
+            gpu.PaintSurface -= PaintGpuScene;
+            Children.Remove(gpu);
+        }
+
+        _gpuContext = null;
+        ActualRenderBackend = null;
+        GpuCacheBytes = 0;
+        GpuRendererName = null;
+        _gpuIsSoftware = false;
+    }
+
+    private void PaintRasterScene(object? sender, SKPaintSurfaceEventArgs e)
+    {
+        if (!ReferenceEquals(sender, _rasterTarget))
+            return;
+
+        float scale = (float)(XamlRoot?.RasterizationScale ?? 1);
+        PaintScene(e.Surface.Canvas, FluentRenderBackend.Raster, SKColors.Transparent, scale, scale);
+    }
+
+    private void PaintGpuScene(object? sender, SKPaintGLSurfaceEventArgs e)
+    {
+        if (sender is not SKSwapChainPanel target || !ReferenceEquals(target, _gpuTarget))
+            return;
+
+        var context = target.GRContext;
+        if (!ReferenceEquals(context, _gpuContext))
+        {
+            context.SetResourceCacheLimit(GpuResourceCacheLimit);
+            GpuRendererName = TryReadGpuRendererName();
+            _gpuIsSoftware = IsSoftwareRenderer(GpuRendererName);
+            _gpuContext = context;
+        }
+
+        if (_renderBackend == FluentRenderBackend.Auto && _gpuIsSoftware)
+        {
+            GpuInitializationError = $"El backend automático usó raster porque ANGLE eligió {GpuRendererName}.";
+            RequestFrame();
+            return;
+        }
+
+        SKColor background = ActualTheme == ElementTheme.Light ? new SKColor(248, 248, 248) : new SKColor(32, 32, 32);
+        PaintScene(e.Surface.Canvas, FluentRenderBackend.Gpu, background,
+            target.CompositionScaleX, target.CompositionScaleY);
+        context.GetResourceCacheUsage(out _, out long cacheBytes);
+        GpuCacheBytes = cacheBytes;
+    }
+
+    private static string? TryReadGpuRendererName()
+    {
+        // PaintSurface runs while the ANGLE GL context is current.
+        try
+        {
+            return Marshal.PtrToStringUTF8(GetGlString(GlRenderer));
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsSoftwareRenderer(string? renderer) =>
+        renderer is not null && (renderer.Contains("Basic Render Driver", StringComparison.OrdinalIgnoreCase) ||
+            renderer.Contains("WARP", StringComparison.OrdinalIgnoreCase) ||
+            renderer.Contains("SwiftShader", StringComparison.OrdinalIgnoreCase) ||
+            renderer.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase));
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
+    [DllImport("libGLESv2.dll", EntryPoint = "glGetString", ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    private static extern nint GetGlString(uint name);
+
+    private void PaintScene(SKCanvas canvas, FluentRenderBackend backend, SKColor clearColor, float scaleX, float scaleY)
+    {
         if (_renderer is null)
             return;
 
         ArrangeScene();
         _scene.AdvanceAnimations();
         ListenForAnimationFrames(_scene.HasActiveAnimations);
-        float scale = (float)(XamlRoot?.RasterizationScale ?? 1);
-        canvas.Save();
-        canvas.Scale(scale);
-        _renderer.Draw(canvas, _scene);
-        canvas.Restore();
+        canvas.Clear(clearColor);
+        int saveCount = canvas.Save();
+        try
+        {
+            canvas.Scale(scaleX, scaleY);
+            _renderer.Draw(canvas, _scene);
+        }
+        finally
+        {
+            canvas.RestoreToCount(saveCount);
+        }
+
+        ActualRenderBackend = backend;
+        RenderedFrameCount++;
     }
 
     private void ListenForAnimationFrames(bool listen)
@@ -70,9 +236,37 @@ internal sealed partial class FluentSurface
         if (_layoutDirty || _layoutWidth != width || _layoutHeight != height)
         {
             _scene.Arrange(width, height, _renderer);
+            _hasVisibleBlur = HasVisibleBackdrop(width, height);
             _layoutWidth = width;
             _layoutHeight = height;
             _layoutDirty = false;
         }
+    }
+
+    private bool HasVisibleBackdrop(float width, float height)
+    {
+        foreach (ref readonly var box in _scene.Boxes)
+        {
+            if (!box.Node.Style.Backdrop.HasBlur)
+                continue;
+
+            var bounds = box.Bounds;
+            float left = Math.Max(bounds.X, 0);
+            float top = Math.Max(bounds.Y, 0);
+            float right = Math.Min(bounds.Right, width);
+            float bottom = Math.Min(bounds.Bottom, height);
+            if (box.ClipBounds is { } clip)
+            {
+                left = Math.Max(left, clip.X);
+                top = Math.Max(top, clip.Y);
+                right = Math.Min(right, clip.Right);
+                bottom = Math.Min(bottom, clip.Bottom);
+            }
+
+            if (right > left && bottom > top)
+                return true;
+        }
+
+        return false;
     }
 }

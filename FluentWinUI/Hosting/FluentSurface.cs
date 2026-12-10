@@ -1,33 +1,66 @@
 using FluentWinUI.Core;
 using FluentWinUI.Skia;
-using SkiaSharp.Views.Windows;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace FluentWinUI.Hosting;
 
-internal sealed partial class FluentSurface : SKXamlCanvas, IFluentParent
+internal sealed partial class FluentSurface : Grid, IFluentParent
 {
     private readonly RenderScene _scene = new();
+    private FluentRenderBackend _renderBackend;
 
     public FluentSurface()
     {
         _drawQueuedFrame = DrawQueuedFrame;
-        PaintSurface += PaintScene;
+        Background = new SolidColorBrush(Colors.Transparent);
         RegisterPointerHandlers();
-        Loaded += (_, _) =>
+        Loaded += OnSurfaceLoaded;
+        Unloaded += OnSurfaceUnloaded;
+        SizeChanged += (_, _) => RequestFrame();
+        ActualThemeChanged += (_, _) => RequestFrame();
+    }
+
+    internal FluentRenderBackend RenderBackend
+    {
+        get => _renderBackend;
+        set
         {
-            _renderer ??= new SkiaRenderer();
-            _layoutDirty = true;
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+            if (_renderBackend == value)
+                return;
+
+            _renderBackend = value;
+            GpuInitializationError = null;
             RequestFrame();
-        };
-        Unloaded += (_, _) =>
-        {
-            _activePointer = null;
-            _scene.CancelPointer();
-            _scene.FinishAnimations();
-            ListenForAnimationFrames(false);
-            _renderer?.Dispose();
-            _renderer = null;
-        };
+        }
+    }
+
+    internal FluentRenderBackend? ActualRenderBackend { get; private set; }
+    internal long RenderedFrameCount { get; private set; }
+    internal long GpuCacheBytes { get; private set; }
+    internal string? GpuRendererName { get; private set; }
+    internal string? GpuInitializationError { get; private set; }
+
+    private void OnSurfaceLoaded(object sender, RoutedEventArgs e)
+    {
+        _renderer ??= new SkiaRenderer();
+        _layoutDirty = true;
+        RequestFrame();
+    }
+
+    private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
+    {
+        _activePointer = null;
+        _scene.CancelPointer();
+        _scene.FinishAnimations();
+        ListenForAnimationFrames(false);
+        DetachTarget();
+        _renderer?.Dispose();
+        _renderer = null;
     }
 
     public void Add(RenderNode node)

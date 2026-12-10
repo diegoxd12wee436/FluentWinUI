@@ -9,5 +9,17 @@ public partial class FluentWindow : Window, IFluentParent
 
     public FluentWindow() => Content = _surface;
 
+    public FluentRenderBackend RenderBackend
+    {
+        get => _surface.RenderBackend;
+        set => _surface.RenderBackend = value;
+    }
+
+    public FluentRenderBackend? ActualRenderBackend => _surface.ActualRenderBackend;
+    public long RenderedFrameCount => _surface.RenderedFrameCount;
+    public long GpuCacheBytes => _surface.GpuCacheBytes;
+    public string? GpuRendererName => _surface.GpuRendererName;
+    public string? GpuInitializationError => _surface.GpuInitializationError;
+
     public void Add(RenderNode node) => _surface.Add(node);
 }
