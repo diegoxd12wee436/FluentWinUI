@@ -20,19 +20,18 @@ public readonly record struct AnimationCurve
     }
 
     public static AnimationCurve Linear => default;
-    public static AnimationCurve Ease { get; } = CubicBezier(.25f, .1f, .25f, 1);
-    public static AnimationCurve EaseIn { get; } = CubicBezier(.42f, 0, 1, 1);
-    public static AnimationCurve EaseOut { get; } = CubicBezier(0, 0, .58f, 1);
-    public static AnimationCurve EaseInOut { get; } = CubicBezier(.42f, 0, .58f, 1);
+    public static AnimationCurve Ease { get; } = CubicBezier(.25, .1, .25, 1);
+    public static AnimationCurve EaseIn { get; } = CubicBezier(.42, 0, 1, 1);
+    public static AnimationCurve EaseOut { get; } = CubicBezier(0, 0, .58, 1);
+    public static AnimationCurve EaseInOut { get; } = CubicBezier(.42, 0, .58, 1);
     public static AnimationCurve Spring { get; } = new(CurveKind.Spring);
 
-    public static AnimationCurve CubicBezier(float x1, float y1, float x2, float y2)
+    public static AnimationCurve CubicBezier(double x1, double y1, double x2, double y2)
     {
         ValidateBezierCoordinate(x1, nameof(x1), 0, 1);
         ValidateBezierCoordinate(x2, nameof(x2), 0, 1);
-        ValidateBezierCoordinate(y1, nameof(y1), float.MinValue, float.MaxValue);
-        ValidateBezierCoordinate(y2, nameof(y2), float.MinValue, float.MaxValue);
-        return new(CurveKind.Bezier, x1, y1, x2, y2);
+        return new(CurveKind.Bezier, (float)x1, FluentNumber.Finite(y1, nameof(y1)),
+            (float)x2, FluentNumber.Finite(y2, nameof(y2)));
     }
 
     internal float Evaluate(float progress)
@@ -73,9 +72,9 @@ public readonly record struct AnimationCurve
         return t * (3 * inverse * inverse * p1 + t * (3 * inverse * p2 + t));
     }
 
-    private static void ValidateBezierCoordinate(float value, string name, float min, float max)
+    private static void ValidateBezierCoordinate(double value, string name, float min, float max)
     {
-        if (!float.IsFinite(value) || value < min || value > max)
+        if (!double.IsFinite(value) || value < min || value > max)
             throw new ArgumentOutOfRangeException(name);
     }
 }

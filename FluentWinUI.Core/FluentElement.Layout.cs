@@ -11,79 +11,69 @@ public sealed partial class FluentElement
 {
     private ElementLayout _layout = new(LayoutMode.Vertical, null, null, 8, default, 160);
 
-    public FluentElement VStack(float? gap = null) => SetLayout(LayoutMode.Vertical, gap);
+    public FluentElement VStack(double? gap = null) => SetLayout(LayoutMode.Vertical, gap);
 
     /// <summary>Arranges children in one row. Children without a width share the remaining space.</summary>
-    public FluentElement HStack(float? gap = null) => SetLayout(LayoutMode.Horizontal, gap);
+    public FluentElement HStack(double? gap = null) => SetLayout(LayoutMode.Horizontal, gap);
 
     /// <summary>Fits as many columns as the available width allows.</summary>
-    public FluentElement Grid(float minColumnWidth = 160, float? gap = null)
+    public FluentElement Grid(double minColumnWidth = 160, double? gap = null)
     {
-        RequirePositiveFinite(minColumnWidth, nameof(minColumnWidth));
+        float columnWidth = FluentNumber.Positive(minColumnWidth, nameof(minColumnWidth));
         SetLayout(LayoutMode.Grid, gap);
-        _layout = _layout with { MinColumnWidth = minColumnWidth };
+        _layout = _layout with { MinColumnWidth = columnWidth };
         return this;
     }
 
     /// <summary>Arranges children at the same origin in their order of insertion.</summary>
     public FluentElement Overlay() => SetLayout(LayoutMode.Overlay, null);
 
-    public FluentElement Size(float width, float height)
+    public FluentElement Size(double width, double height)
     {
-        RequireLayoutDimension(width, nameof(width));
-        RequireLayoutDimension(height, nameof(height));
-        _layout = _layout with { Width = width, Height = height };
+        _layout = _layout with
+        {
+            Width = FluentNumber.NonNegative(width, nameof(width)), Height = FluentNumber.NonNegative(height, nameof(height))
+        };
         return this;
     }
 
-    public FluentElement Width(float width)
+    public FluentElement Width(double width)
     {
-        RequireLayoutDimension(width, nameof(width));
-        _layout = _layout with { Width = width };
+        _layout = _layout with { Width = FluentNumber.NonNegative(width, nameof(width)) };
         return this;
     }
 
-    public FluentElement Height(float height)
+    public FluentElement Height(double height)
     {
-        RequireLayoutDimension(height, nameof(height));
-        _layout = _layout with { Height = height };
+        _layout = _layout with { Height = FluentNumber.NonNegative(height, nameof(height)) };
         return this;
     }
 
-    public FluentElement Gap(float gap)
+    public FluentElement Gap(double gap)
     {
-        RequireLayoutDimension(gap, nameof(gap));
-        _layout = _layout with { Gap = gap };
+        _layout = _layout with { Gap = FluentNumber.NonNegative(gap, nameof(gap)) };
         return this;
     }
 
-    public FluentElement Padding(float all) => Padding(all, all);
+    public FluentElement Padding(double all) => Padding(all, all);
 
-    public FluentElement Padding(float horizontal, float vertical) =>
+    public FluentElement Padding(double horizontal, double vertical) =>
         Padding(horizontal, vertical, horizontal, vertical);
 
-    public FluentElement Padding(float left, float top, float right, float bottom)
+    public FluentElement Padding(double left, double top, double right, double bottom)
     {
-        RequireLayoutDimension(left, nameof(left));
-        RequireLayoutDimension(top, nameof(top));
-        RequireLayoutDimension(right, nameof(right));
-        RequireLayoutDimension(bottom, nameof(bottom));
-        _layout = _layout with { Padding = new LayoutPadding(left, top, right, bottom) };
+        var padding = new LayoutPadding(FluentNumber.NonNegative(left, nameof(left)), FluentNumber.NonNegative(top, nameof(top)),
+            FluentNumber.NonNegative(right, nameof(right)), FluentNumber.NonNegative(bottom, nameof(bottom)));
+        _layout = _layout with { Padding = padding };
         return this;
     }
 
-    private FluentElement SetLayout(LayoutMode mode, float? gap)
+    private FluentElement SetLayout(LayoutMode mode, double? gap)
     {
-        if (gap is float value)
+        if (gap is double value)
             Gap(value);
 
         _layout = _layout with { Mode = mode };
         return this;
-    }
-
-    private static void RequireLayoutDimension(float value, string name)
-    {
-        if (!float.IsFinite(value) || value < 0)
-            throw new ArgumentOutOfRangeException(name);
     }
 }

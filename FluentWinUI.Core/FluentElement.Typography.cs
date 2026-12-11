@@ -5,10 +5,10 @@ public sealed partial class FluentElement
     private TextStyle _typography = new();
     private TextAlignment _textAlignment;
 
-    public FluentElement Font(string family, float? size = null)
+    public FluentElement Font(string family, double? size = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(family);
-        if (size is float value)
+        if (size is double value)
             FontSize(value);
 
         _typography = _typography with { Family = family, FontPath = null, FaceIndex = 0 };
@@ -16,22 +16,21 @@ public sealed partial class FluentElement
     }
 
     /// <summary>Loads a font file. Relative paths are resolved from the application directory.</summary>
-    public FluentElement FontFile(string path, float? size = null, int faceIndex = 0)
+    public FluentElement FontFile(string path, double? size = null, int faceIndex = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentOutOfRangeException.ThrowIfNegative(faceIndex);
         string fullPath = Path.GetFullPath(path, AppContext.BaseDirectory);
-        if (size is float value)
+        if (size is double value)
             FontSize(value);
 
         _typography = _typography with { FontPath = fullPath, FaceIndex = faceIndex };
         return this;
     }
 
-    public FluentElement FontSize(float size)
+    public FluentElement FontSize(double size)
     {
-        RequirePositiveFinite(size, nameof(size));
-        _typography = _typography with { Size = size };
+        _typography = _typography with { Size = FluentNumber.Positive(size, nameof(size)) };
         return this;
     }
 
@@ -53,21 +52,16 @@ public sealed partial class FluentElement
         return this;
     }
 
-    public FluentElement LineHeight(float? height)
+    public FluentElement LineHeight(double? height)
     {
-        if (height is float value)
-            RequirePositiveFinite(value, nameof(height));
-
-        _typography = _typography with { LineHeight = height };
+        float? lineHeight = height is double value ? FluentNumber.Positive(value, nameof(height)) : null;
+        _typography = _typography with { LineHeight = lineHeight };
         return this;
     }
 
-    public FluentElement LetterSpacing(float spacing)
+    public FluentElement LetterSpacing(double spacing)
     {
-        if (!float.IsFinite(spacing))
-            throw new ArgumentOutOfRangeException(nameof(spacing));
-
-        _typography = _typography with { LetterSpacing = spacing };
+        _typography = _typography with { LetterSpacing = FluentNumber.Finite(spacing, nameof(spacing)) };
         return this;
     }
 
@@ -78,11 +72,5 @@ public sealed partial class FluentElement
 
         _textAlignment = alignment;
         return this;
-    }
-
-    private static void RequirePositiveFinite(float value, string name)
-    {
-        if (!float.IsFinite(value) || value <= 0)
-            throw new ArgumentOutOfRangeException(name);
     }
 }

@@ -1,5 +1,6 @@
 using FluentWinUI.Core;
 using SkiaSharp;
+using System.Numerics;
 
 namespace FluentWinUI.Skia;
 
@@ -23,77 +24,105 @@ public readonly struct ShapeDrawingContext
     public bool IsPressed => _context.IsPressed;
     public bool IsFocused => _context.IsFocused;
 
-    public ShapeDrawingContext Line(float x1, float y1, float x2, float y2, float width = 1) =>
+    public ShapeDrawingContext Line(double x1, double y1, double x2, double y2, double width = 1) =>
         Line(x1, y1, x2, y2, null, width);
 
-    public ShapeDrawingContext Line(float x1, float y1, float x2, float y2, string? color, float width = 1)
+    public ShapeDrawingContext Line(double x1, double y1, double x2, double y2, string? color, double width = 1)
     {
-        _context.Canvas.DrawLine(x1, y1, x2, y2, Stroke(color, width));
+        _context.Canvas.DrawLine(FluentNumber.Finite(x1, nameof(x1)), FluentNumber.Finite(y1, nameof(y1)),
+            FluentNumber.Finite(x2, nameof(x2)), FluentNumber.Finite(y2, nameof(y2)), Stroke(color, width));
         return this;
     }
 
-    public ShapeDrawingContext Circle(float x, float y, float radius, string? fill = null)
+    public ShapeDrawingContext Circle(double x, double y, double radius, string? fill = null)
     {
-        _context.Canvas.DrawCircle(x, y, radius, Fill(fill));
+        _context.Canvas.DrawCircle(FluentNumber.Finite(x, nameof(x)), FluentNumber.Finite(y, nameof(y)),
+            FluentNumber.NonNegative(radius, nameof(radius)), Fill(fill));
         return this;
     }
 
-    public ShapeDrawingContext OutlineCircle(float x, float y, float radius, float width = 1) =>
+    public ShapeDrawingContext OutlineCircle(double x, double y, double radius, double width = 1) =>
         OutlineCircle(x, y, radius, null, width);
 
-    public ShapeDrawingContext OutlineCircle(float x, float y, float radius, string? color, float width = 1)
+    public ShapeDrawingContext OutlineCircle(double x, double y, double radius, string? color, double width = 1)
     {
-        _context.Canvas.DrawCircle(x, y, radius, Stroke(color, width));
+        _context.Canvas.DrawCircle(FluentNumber.Finite(x, nameof(x)), FluentNumber.Finite(y, nameof(y)),
+            FluentNumber.NonNegative(radius, nameof(radius)), Stroke(color, width));
         return this;
     }
 
-    public ShapeDrawingContext Rectangle(float x, float y, float width, float height, string? fill = null, float radius = 0)
+    public ShapeDrawingContext Rectangle(double x, double y, double width, double height, string? fill = null, double radius = 0)
     {
-        _context.Canvas.DrawRoundRect(SKRect.Create(x, y, width, height), radius, radius, Fill(fill));
+        float corner = FluentNumber.NonNegative(radius, nameof(radius));
+        _context.Canvas.DrawRoundRect(Rect(x, y, width, height), corner, corner, Fill(fill));
         return this;
     }
 
-    public ShapeDrawingContext OutlineRectangle(float x, float y, float width, float height,
-        float strokeWidth = 1, float radius = 0) => OutlineRectangle(x, y, width, height, null, strokeWidth, radius);
+    public ShapeDrawingContext OutlineRectangle(double x, double y, double width, double height,
+        double strokeWidth = 1, double radius = 0) => OutlineRectangle(x, y, width, height, null, strokeWidth, radius);
 
-    public ShapeDrawingContext OutlineRectangle(float x, float y, float width, float height, string? color,
-        float strokeWidth = 1, float radius = 0)
+    public ShapeDrawingContext OutlineRectangle(double x, double y, double width, double height, string? color,
+        double strokeWidth = 1, double radius = 0)
     {
-        _context.Canvas.DrawRoundRect(SKRect.Create(x, y, width, height), radius, radius, Stroke(color, strokeWidth));
+        float corner = FluentNumber.NonNegative(radius, nameof(radius));
+        _context.Canvas.DrawRoundRect(Rect(x, y, width, height), corner, corner, Stroke(color, strokeWidth));
         return this;
     }
 
-    public ShapeDrawingContext Polygon(params ReadOnlySpan<(float X, float Y)> points) => Polygon(null, points);
+    public ShapeDrawingContext Polygon(params ReadOnlySpan<(double X, double Y)> points) => Polygon(null, points);
 
-    public ShapeDrawingContext Polygon(string? fill, params ReadOnlySpan<(float X, float Y)> points)
+    public ShapeDrawingContext Polygon(string? fill, params ReadOnlySpan<(double X, double Y)> points)
     {
         DrawPath(points, Fill(fill), closed: true);
         return this;
     }
 
-    public ShapeDrawingContext Polyline(float width, params ReadOnlySpan<(float X, float Y)> points) =>
+    public ShapeDrawingContext Polygon(ReadOnlySpan<(float X, float Y)> points) => Polygon(null, points);
+
+    public ShapeDrawingContext Polygon(string? fill, ReadOnlySpan<(float X, float Y)> points)
+    {
+        DrawPath(points, Fill(fill), closed: true);
+        return this;
+    }
+
+    public ShapeDrawingContext Polyline(double width, params ReadOnlySpan<(double X, double Y)> points) =>
         Polyline(null, width, points);
 
-    public ShapeDrawingContext Polyline(string? color, float width, params ReadOnlySpan<(float X, float Y)> points)
+    public ShapeDrawingContext Polyline(string? color, double width, params ReadOnlySpan<(double X, double Y)> points)
     {
         DrawPath(points, Stroke(color, width), closed: false);
         return this;
     }
 
-    private void DrawPath(ReadOnlySpan<(float X, float Y)> points, SKPaint paint, bool closed)
+    public ShapeDrawingContext Polyline(double width, ReadOnlySpan<(float X, float Y)> points) =>
+        Polyline(null, width, points);
+
+    public ShapeDrawingContext Polyline(string? color, double width, ReadOnlySpan<(float X, float Y)> points)
+    {
+        DrawPath(points, Stroke(color, width), closed: false);
+        return this;
+    }
+
+    private static SKRect Rect(double x, double y, double width, double height) =>
+        SKRect.Create(FluentNumber.Finite(x, nameof(x)), FluentNumber.Finite(y, nameof(y)),
+            FluentNumber.NonNegative(width, nameof(width)), FluentNumber.NonNegative(height, nameof(height)));
+
+    private void DrawPath<T>(ReadOnlySpan<(T X, T Y)> points, SKPaint paint, bool closed) where T : IFloatingPointIeee754<T>
     {
         if (points.Length < (closed ? 3 : 2))
             throw new ArgumentException(closed ? "A polygon needs at least three points." : "A polyline needs at least two points.",
                 nameof(points));
 
         using var builder = new SKPathBuilder();
-        builder.MoveTo(points[0].X, points[0].Y);
+        builder.MoveTo(Coordinate(points[0].X), Coordinate(points[0].Y));
         foreach (var (x, y) in points[1..])
-            builder.LineTo(x, y);
+            builder.LineTo(Coordinate(x), Coordinate(y));
         if (closed)
             builder.Close();
         using var path = builder.Detach();
         _context.Canvas.DrawPath(path, paint);
+
+        static float Coordinate(T value) => FluentNumber.Finite(double.CreateChecked(value), nameof(points));
     }
 
     private SKPaint Fill(string? color)
@@ -103,14 +132,12 @@ public readonly struct ShapeDrawingContext
         return _paint;
     }
 
-    private SKPaint Stroke(string? color, float width)
+    private SKPaint Stroke(string? color, double width)
     {
-        if (!float.IsFinite(width) || width <= 0)
-            throw new ArgumentOutOfRangeException(nameof(width));
-
+        float strokeWidth = FluentNumber.Positive(width, nameof(width));
         SetColor(color);
         _paint.Style = SKPaintStyle.Stroke;
-        _paint.StrokeWidth = width;
+        _paint.StrokeWidth = strokeWidth;
         return _paint;
     }
 

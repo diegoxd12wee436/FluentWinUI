@@ -56,18 +56,21 @@ public sealed partial class FluentElement
     }
 
     /// <summary>Sets the toggle track size in DIPs. Optional values override the variant's geometry.</summary>
-    public FluentElement ToggleSize(float width, float height, float? radius = null, float? thumbInset = null)
+    public FluentElement ToggleSize(double width, double height, double? radius = null, double? thumbInset = null)
     {
-        if (!float.IsFinite(height) || height <= 0)
-            throw new ArgumentOutOfRangeException(nameof(height));
-        if (!float.IsFinite(width) || width <= height)
+        float trackHeight = FluentNumber.Positive(height, nameof(height));
+        float trackWidth = FluentNumber.Positive(width, nameof(width));
+        if (trackWidth <= trackHeight)
             throw new ArgumentOutOfRangeException(nameof(width), "The track must be wider than it is tall.");
-        if (radius is float corner)
-            RequireNonNegative(corner, nameof(radius));
-        if (thumbInset is float inset && (!float.IsFinite(inset) || inset < 0 || inset >= height / 2))
+        if (thumbInset >= height / 2)
             throw new ArgumentOutOfRangeException(nameof(thumbInset));
 
-        _toggleAppearance = _toggleAppearance with { Width = width, Height = height, Radius = radius, ThumbInset = thumbInset };
+        _toggleAppearance = _toggleAppearance with
+        {
+            Width = trackWidth, Height = trackHeight,
+            Radius = radius is double corner ? FluentNumber.NonNegative(corner, nameof(radius)) : null,
+            ThumbInset = thumbInset is double inset ? FluentNumber.NonNegative(inset, nameof(thumbInset)) : null
+        };
         return this;
     }
 

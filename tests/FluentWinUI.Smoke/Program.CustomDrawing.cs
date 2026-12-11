@@ -27,12 +27,14 @@ internal static partial class Program
             .HitTest(point => Math.Pow(point.X - 20, 2) + Math.Pow(point.Y - 20, 2) <= 100)
             .OnPointer(events.Add).OnClick(() => clicks++).Apply(overlay);
         overlay.Apply(scene);
+        (float X, float Y)[] existingPoints = [(2, 21), (28, 21)];
         FluentElement.Design("after").Size(32, 24).Shapes("#FFFFFF", draw => draw
             .Rectangle(0, 0, 32, 24, "#0000FF")
-            .Line(2, 3, 29, 3, 2)
-            .Circle(7, 14, 3, "#00FF00")
-            .Polygon("#FF0000", (20, 8), (28, 20), (14, 20))).Apply(scene);
-        Shape[] fixedShapes = [Line(2, 4, 27, 4, 2), Circle(20, 14, 4)];
+            .Line(2.25, 3, 29, 3, 1.75)
+            .Circle(7, 14, 3.5, "#00FF00")
+            .Polygon("#FF0000", (20.25, 8), (28, 20), (14, 20))
+            .Polyline("#00FFFF", 1.5, existingPoints)).Apply(scene);
+        Shape[] fixedShapes = [Line(2, 4.25, 27, 4.25, 1.75), Circle(20, 14, 4.25)];
         FluentElement.Design("fixed").Size(32, 20).Shapes("#FF00FF", fixedShapes).Apply(scene);
         fixedShapes[0] = Line(2, 8, 27, 8, 2);
 
@@ -52,7 +54,8 @@ internal static partial class Program
             Pixel(shape.Right + 1, shape.Y + 2) == SKColors.Black, "Custom drawing is clipped to its bounds.");
         Require(Pixel(after.X + 5, after.Y + 5) == SKColors.Blue, "Custom transforms and saves do not leak.");
         Require(Pixel(after.X + 12, after.Y + 3) == SKColors.White &&
-            Pixel(after.X + 7, after.Y + 14) == SKColors.Lime && Pixel(after.X + 20, after.Y + 15) == SKColors.Red,
+            Pixel(after.X + 7, after.Y + 14) == SKColors.Lime && Pixel(after.X + 20, after.Y + 15) == SKColors.Red &&
+            Pixel(after.X + 12, after.Y + 21) == SKColors.Cyan,
             "Fluent lines, circles and polygons draw in local coordinates without sharing paint styles.");
         Require(Pixel(fixedBox.X + 12, fixedBox.Y + 4) == SKColors.Magenta &&
             Pixel(fixedBox.X + 20, fixedBox.Y + 14) == SKColors.Magenta,

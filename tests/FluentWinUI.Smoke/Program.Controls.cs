@@ -62,6 +62,42 @@ internal static partial class Program
         scene.FinishAnimations();
         Require(scene.GetVisualState(scene.Boxes[0].Node).Hover == 1, "Hovering card content also elevates the card.");
         Require(!scene.HasActiveAnimations, "Control animations can return to idle.");
+        CheckFractionalButton(renderer);
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
+    }
+
+    private static void CheckFractionalButton(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        int clicks = 0;
+        var button = FluentElement.Button("fractional").Text("Guardar").Size(139.5, 44.5).Padding(2.5, 1.25)
+            .FontSize(14.5).Border("#8DC4FF", .75).BorderRadius(5.5).Hover(scale: 1.05)
+            .Animate(AnimationCurve.CubicBezier(.42, 0, .58, 1)).OnClick(() => clicks++);
+        button.Apply(scene);
+        scene.Arrange(300, 170, renderer);
+        var box = scene.Boxes[0];
+        Require(box.Bounds.Width == 139.5 && box.Node.Style.Radius == 5.5 &&
+            Math.Abs(box.Node.Style.HoverScale - 1.05) < .000001,
+            "Ordinary decimal literals reach layout, styling and hover scale.");
+
+        var (x, y) = Center(box);
+        Require(scene.PressPointer(x, y), "The button with fractional styles takes pointer input.");
+        scene.ReleasePointer(x, y)?.Invoke();
+        scene.ClearFocus();
+        Require(scene.MoveFocus(false) && scene.Focused == box.Node && scene.Activate(box.Node) && clicks == 2,
+            "The same button can be activated by pointer and through keyboard focus.");
+
+        foreach (double scale in new[] { double.NaN, double.PositiveInfinity, 1e100, 1e-300, 0, -1 })
+        {
+            try
+            {
+                button.Hover(scale: scale);
+                throw new InvalidOperationException($"Invalid hover scale was accepted: {scale}.");
+            }
+            catch (ArgumentOutOfRangeException error) when (error.ParamName == "scale")
+            {
+                // Invalid values must be rejected before reaching the renderer.
+            }
+        }
     }
 }
