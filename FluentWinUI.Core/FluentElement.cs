@@ -73,6 +73,28 @@ public sealed partial class FluentElement : IFluentParent
         return this;
     }
 
+    /// <summary>Adds one or more configured children in order and returns this parent.</summary>
+    /// <remarks>Each child's current configuration is captured, as with Apply.</remarks>
+    public FluentElement Child(params ReadOnlySpan<FluentElement> children)
+    {
+        int previousCount = _children.Count;
+        try
+        {
+            foreach (var child in children)
+            {
+                ArgumentNullException.ThrowIfNull(child, nameof(children));
+                child.Apply(this);
+            }
+        }
+        catch
+        {
+            _children.RemoveRange(previousCount, _children.Count - previousCount);
+            throw;
+        }
+
+        return this;
+    }
+
     public void Apply(IFluentParent parent)
     {
         ArgumentNullException.ThrowIfNull(parent);

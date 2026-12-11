@@ -8,6 +8,7 @@ internal static partial class Program
 {
     private static void CheckLayout()
     {
+        CheckChildComposition();
         using var renderer = new SkiaRenderer();
         var scene = new RenderScene();
         var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
@@ -59,6 +60,36 @@ internal static partial class Program
 
         CheckAncestorClip(renderer);
         Console.WriteLine("Grid, stack alignment, reflow, hit testing and ancestor clip passed.");
+    }
+
+    private static void CheckChildComposition()
+    {
+        var scene = new RenderScene();
+        int clicks = 0;
+        var row = FluentElement.Panel("row").HStack(8).Child(
+            FluentElement.Button("first").Text("Primero").OnClick(() => clicks++),
+            FluentElement.Panel("section").Child(FluentElement.Design("label").Text("Segundo")));
+
+        try
+        {
+            row.Child(FluentElement.Design("partial"), FluentElement.Design("first"));
+            throw new Exception("Child accepted a duplicate sibling ID.");
+        }
+        catch (InvalidOperationException)
+        {
+            // A failed batch must leave the existing children in place.
+        }
+
+        row.Apply(scene);
+        scene.Arrange(360, 160);
+        var boxes = scene.Boxes;
+        Require(boxes.Length == 4 && boxes[0].Node.Id == "row" && boxes[1].Node.Id == "first" &&
+            boxes[2].Node.Id == "section" && boxes[3].Node.Id == "label", "Child preserves order and mounts nested controls.");
+        Require(boxes[1].Bounds.Right < boxes[2].Bounds.X, "Child respects the parent layout.");
+        var (x, y) = Center(boxes[1]);
+        Require(scene.PressPointer(x, y), "A button mounted using Child takes input.");
+        scene.ReleasePointer(x, y)?.Invoke();
+        Require(clicks == 1, "Child preserves the button callback.");
     }
 
     private static void CheckAncestorClip(SkiaRenderer renderer)
