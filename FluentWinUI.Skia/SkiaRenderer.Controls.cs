@@ -33,19 +33,26 @@ public sealed partial class SkiaRenderer
                 ToggleVariant.Contrast => (48f, 25f, 12f, 4f, true),
                 _ => (44f, 22f, 11f, 3f, false)
             };
-            width = MathF.Min(width, rect.Width - 16);
-            height = MathF.Min(height, rect.Height - 6);
+            var appearance = toggle.ToggleAppearance;
+            width = MathF.Min(appearance.Width ?? width, rect.Width - 16);
+            height = MathF.Min(appearance.Height ?? height, rect.Height - 6);
+            radius = appearance.Radius ?? radius;
+            inset = appearance.ThumbInset ?? inset;
+            if (appearance.Height is not null && inset * 2 >= height)
+                inset = MathF.Max(0, height / 2 - .5f);
             if (width <= height || height <= inset * 2)
                 return;
             var track = SKRect.Create(rect.Right - width - 9, rect.MidY - height / 2, width, height);
             float t = scene.GetTogglePosition(node);
-            var trackColor = t > .5f ? new SKColor(86, 193, 227) : new SKColor(62, 78, 98);
+            var trackColor = t > .5f
+                ? ToSkia(appearance.On ?? new UiColor(86, 193, 227))
+                : ToSkia(appearance.Off ?? new UiColor(62, 78, 98));
             DrawFill(canvas, track, radius, trackColor);
             if (outlined)
                 DrawBorder(canvas, track, radius, new ElementBorder(new UiColor(220, 240, 252), 1));
             float knob = height - inset * 2;
             var thumb = SKRect.Create(track.Left + inset + (width - height) * t, track.Top + inset, knob, knob);
-            DrawFill(canvas, thumb, MathF.Min(knob / 2, radius), SKColors.White);
+            DrawFill(canvas, thumb, MathF.Min(knob / 2, radius), ToSkia(appearance.Thumb ?? new UiColor(255, 255, 255)));
             label.Right = track.Left - 6;
         }
         else if (node.Control is { Kind: ControlKind.Slider } slider && rect.Width > 24)

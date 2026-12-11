@@ -90,6 +90,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         }
 
         DrawEffects(canvas, rect, style, state, imageDeviceBounds);
+        if (box.Node.Drawing is Action<SkiaDrawingContext> draw)
+            DrawCustom(canvas, rect, box.Node, scene, draw);
         var content = box.ContentBounds;
         var labelBounds = SKRect.Create(content.X, content.Y, content.Width, content.Height);
         DrawControl(canvas, rect, box.Node, scene, ref labelBounds);
@@ -99,6 +101,23 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             DrawBorder(canvas, rect, style.Radius, new ElementBorder(new UiColor(192, 229, 255), 2));
         if (scaled)
             canvas.Restore();
+    }
+
+    private static void DrawCustom(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene,
+        Action<SkiaDrawingContext> draw)
+    {
+        int saved = canvas.Save();
+        try
+        {
+            canvas.ClipRect(rect);
+            canvas.Translate(rect.Left, rect.Top);
+            draw(new SkiaDrawingContext(canvas, rect.Width, rect.Height,
+                scene.Hovered == node, scene.Pressed == node, scene.Focused == node));
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
+        }
     }
 
     private static SKColor GetBackground(ElementStyle style, ElementVisualState state)

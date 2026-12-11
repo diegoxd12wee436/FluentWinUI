@@ -29,4 +29,7 @@ public partial class FluentWindow : Window, IFluentParent
     public string? GpuInitializationError => _surface.GpuInitializationError;
 
     public void Add(RenderNode node) => _surface.Add(node);
+
+    /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
+    public void InvalidateDrawing() => _surface.RequestFrame();
 }

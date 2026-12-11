@@ -3,18 +3,22 @@ namespace FluentWinUI.Core;
 public enum ToggleVariant { Classic, Compact, Pill, Square, Outline, Soft, Bold, Minimal, Segmented, Contrast }
 public enum ControlKind { Toggle, Slider }
 
+internal readonly record struct ToggleAppearance(UiColor? On, UiColor? Off, UiColor? Thumb,
+    float? Width, float? Height, float? Radius, float? ThumbInset);
+
 public sealed partial class FluentElement
 {
     private Func<ElementControl>? _controlFactory;
     private Action<double>? _valueChanged;
     private ToggleVariant _variant;
+    private ToggleAppearance _toggleAppearance;
     private UiColor? _rippleColor;
 
     public static FluentElement Toggle(string id, bool isOn = false)
     {
         var element = Button(id);
         element._controlFactory = () => new(ControlKind.Toggle, element._variant, 0, 1, 1,
-            isOn ? 1 : 0, element._valueChanged);
+            isOn ? 1 : 0, element._valueChanged) { ToggleAppearance = element._toggleAppearance };
         return element;
     }
 
@@ -37,6 +41,33 @@ public sealed partial class FluentElement
         if (!Enum.IsDefined(variant))
             throw new ArgumentOutOfRangeException(nameof(variant));
         _variant = variant;
+        return this;
+    }
+
+    /// <summary>Overrides the toggle track colors and optionally its thumb color.</summary>
+    public FluentElement ToggleColors(string on, string off, string? thumb = null)
+    {
+        _toggleAppearance = _toggleAppearance with
+        {
+            On = UiColor.Parse(on), Off = UiColor.Parse(off),
+            Thumb = thumb is null ? _toggleAppearance.Thumb : UiColor.Parse(thumb)
+        };
+        return this;
+    }
+
+    /// <summary>Sets the toggle track size in DIPs. Optional values override the variant's geometry.</summary>
+    public FluentElement ToggleSize(float width, float height, float? radius = null, float? thumbInset = null)
+    {
+        if (!float.IsFinite(height) || height <= 0)
+            throw new ArgumentOutOfRangeException(nameof(height));
+        if (!float.IsFinite(width) || width <= height)
+            throw new ArgumentOutOfRangeException(nameof(width), "The track must be wider than it is tall.");
+        if (radius is float corner)
+            RequireNonNegative(corner, nameof(radius));
+        if (thumbInset is float inset && (!float.IsFinite(inset) || inset < 0 || inset >= height / 2))
+            throw new ArgumentOutOfRangeException(nameof(thumbInset));
+
+        _toggleAppearance = _toggleAppearance with { Width = width, Height = height, Radius = radius, ThumbInset = thumbInset };
         return this;
     }
 
@@ -82,6 +113,7 @@ public sealed class ElementControl
     public double Maximum { get; }
     public double Step { get; }
     public double Value { get; private set; }
+    internal ToggleAppearance ToggleAppearance { get; init; }
 
     internal bool SetValue(double value)
     {

@@ -4,7 +4,10 @@ public sealed partial class RenderScene
 {
     private RenderNode? _hovered;
     private RenderNode? _pressed;
-    private (float X, float Y)? _pointerPosition;
+    private (float X, float Y) _lastPointerPosition;
+    private bool _pointerInScene;
+    private LayoutBox? _customHover;
+    private LayoutBox? _customCapture;
 
     public RenderNode? Hovered => _hovered;
     public RenderNode? Pressed => _pressed;
@@ -23,49 +26,58 @@ public sealed partial class RenderScene
 
     public bool MovePointer(float x, float y)
     {
-        _pointerPosition = (x, y);
+        RememberPointer(x, y);
+        bool sliding = false;
         if (_pressed is { Control.Kind: ControlKind.Slider } slider)
         {
             AdjustPointerSlider(slider, x);
-            return true;
+            if (_customCapture is null)
+                return true;
+            sliding = true;
         }
         var hit = HitTest(x, y);
-        if (hit == _hovered)
-            return false;
-
-        UpdatePointerState(hit, _pressed);
-        return true;
+        bool changed = hit?.Node != _hovered;
+        UpdatePointerTargets(hit, _pressed);
+        var target = _customCapture ?? _customHover;
+        if (_pressed is null || _customCapture is not null)
+            changed |= NotifyPointer(target, ElementPointerEventKind.Moved, target?.Node == hit?.Node);
+        return changed || sliding;
     }
 
     public bool LeavePointer()
     {
         bool changed = _hovered is not null;
-        UpdatePointerState(null, _pressed);
-        _pointerPosition = null;
+        _pointerInScene = false;
+        UpdatePointerTargets(null, _pressed);
         return changed;
     }
 
     public bool PressPointer(float x, float y)
     {
-        _pointerPosition = (x, y);
+        RememberPointer(x, y);
         var hit = HitTest(x, y);
-        UpdatePointerState(hit, hit);
-        if (hit is not null)
+        _customCapture = hit?.Node.PointerHandler is null ? null : hit;
+        UpdatePointerTargets(hit, hit?.Node);
+        if (hit is { } target)
         {
-            FocusNode(hit);
-            StartRipple(hit, x, y);
-            AdjustPointerSlider(hit, x);
+            FocusNode(target.Node);
+            StartRipple(target.Node, x, y);
+            AdjustPointerSlider(target.Node, x);
+            NotifyPointer(_customCapture, ElementPointerEventKind.Pressed, true);
         }
         return hit is not null;
     }
 
     public Action? ReleasePointer(float x, float y)
     {
-        _pointerPosition = (x, y);
+        RememberPointer(x, y);
         var hit = HitTest(x, y);
         var pressed = _pressed;
-        UpdatePointerState(hit, null);
-        return pressed is not null && pressed == hit
+        var capture = _customCapture;
+        _customCapture = null;
+        UpdatePointerTargets(hit, null);
+        NotifyPointer(capture, ElementPointerEventKind.Released, capture?.Node == hit?.Node);
+        return pressed is not null && pressed == hit?.Node
             ? pressed.Control is null ? pressed.Click : () => ActivateControl(pressed)
             : null;
     }
@@ -73,12 +85,68 @@ public sealed partial class RenderScene
     public bool CancelPointer()
     {
         bool changed = _pressed is not null || _hovered is not null;
-        UpdatePointerState(null, null);
-        _pointerPosition = null;
+        var capture = _customCapture;
+        _customCapture = null;
+        _pointerInScene = false;
+        UpdatePointerTargets(null, null);
+        NotifyPointer(capture, ElementPointerEventKind.Canceled, false);
         return changed;
     }
 
-    private RenderNode? HitTest(float x, float y)
+    private void RememberPointer(float x, float y)
+    {
+        _lastPointerPosition = (x, y);
+        _pointerInScene = true;
+    }
+
+    private void UpdatePointerTargets(LayoutBox? hit, RenderNode? pressed)
+    {
+        var previous = _customHover;
+        _customHover = hit?.Node.PointerHandler is null ? null : hit;
+        UpdatePointerState(hit?.Node, pressed);
+        if (previous?.Node == _customHover?.Node)
+            return;
+
+        NotifyPointer(previous, ElementPointerEventKind.Exited, false);
+        NotifyPointer(_customHover, ElementPointerEventKind.Entered, true);
+    }
+
+    private bool NotifyPointer(LayoutBox? target, ElementPointerEventKind kind, bool isOver)
+    {
+        if (target is not { } box || box.Node.PointerHandler is not { } handler)
+            return false;
+
+        var (x, y) = _lastPointerPosition;
+        handler(new ElementPointerEvent(kind, LocalPoint(box.Bounds, x, y), isOver));
+        return true;
+    }
+
+    private void RefreshPointerAfterLayout()
+    {
+        var (x, y) = _lastPointerPosition;
+        var hit = _pointerInScene ? HitTest(x, y) : null;
+        LayoutBox? canceled = null;
+        if (_customCapture is { } capture)
+        {
+            _customCapture = null;
+            foreach (var box in _boxes)
+            {
+                if (box.Node != capture.Node)
+                    continue;
+                var visible = box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
+                if (visible.Width > 0 && visible.Height > 0)
+                    _customCapture = box;
+                break;
+            }
+            if (_customCapture is null)
+                canceled = capture;
+        }
+
+        UpdatePointerTargets(hit, canceled is null ? _pressed : null);
+        NotifyPointer(canceled, ElementPointerEventKind.Canceled, false);
+    }
+
+    private LayoutBox? HitTest(float x, float y)
     {
         if (!_viewport.Contains(x, y))
             return null;
@@ -94,13 +162,17 @@ public sealed partial class RenderScene
                 continue;
             }
             if (box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true) &&
-                (node.Click is not null || node.Style.HoverBackground is not null || node.Style.HoverScale != 1 ||
-                 node.Style.HoverElevation > 0 || node.IsButton))
+                (node.PointerHandler is not null || node.Click is not null || node.Style.HoverBackground is not null ||
+                 node.Style.HoverScale != 1 || node.Style.HoverElevation > 0 || node.IsButton) &&
+                (node.ContainsPoint?.Invoke(LocalPoint(box.Bounds, x, y)) ?? true))
             {
-                return box.Node;
+                return box;
             }
         }
 
         return null;
     }
+
+    private static ElementPointerPosition LocalPoint(UiRect bounds, float x, float y) =>
+        new(x - bounds.X, y - bounds.Y, bounds.Width, bounds.Height);
 }

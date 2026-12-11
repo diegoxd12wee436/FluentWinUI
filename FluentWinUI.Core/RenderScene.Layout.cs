@@ -71,8 +71,8 @@ public sealed partial class RenderScene
         else
             ArrangeVertical(_roots, new(Padding, Padding, Math.Max(0, width - 2 * Padding), 0), Gap,
                 textMeasurer, null);
-        if (_pointerPosition is { } position)
-            UpdatePointerState(HitTest(position.X, position.Y), _pressed);
+        if (_pointerInScene || _customCapture is not null)
+            RefreshPointerAfterLayout();
     }
 
     private UiRect ArrangeNode(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,

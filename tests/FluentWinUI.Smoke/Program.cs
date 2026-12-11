@@ -12,6 +12,7 @@ internal static partial class Program
         {
             CheckPointerAndRaster();
             CheckDpiScales();
+            CheckCustomDrawing();
             CheckTransitions();
             CheckTypography();
             CheckEffects();

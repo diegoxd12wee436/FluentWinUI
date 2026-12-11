@@ -1,0 +1,70 @@
+using FluentWinUI.Core;
+using SkiaSharp;
+
+namespace FluentWinUI.Skia;
+
+/// <summary>The local drawing area in DIPs and the element's interaction state.</summary>
+public readonly record struct SkiaDrawingContext(
+    SKCanvas Canvas, float Width, float Height, bool IsHovered, bool IsPressed, bool IsFocused);
+
+public static class SkiaDrawingExtensions
+{
+    /// <summary>Draws fixed shapes in order using one shared hex color.</summary>
+    /// <example>
+    /// <code>
+    /// using FluentWinUI.Core;
+    /// using FluentWinUI.Skia;
+    /// using static FluentWinUI.Skia.Shape;
+    ///
+    /// FluentElement.Design("marker").Size(90, 30)
+    ///     .Shapes("#9AE9CB", Line(8, 15, 62, 15, 2), Circle(70, 15, 5))
+    ///     .Apply(parent);
+    /// </code>
+    /// </example>
+    public static FluentElement Shapes(this FluentElement element, string color, params ReadOnlySpan<Shape> shapes)
+    {
+        foreach (var shape in shapes)
+            ArgumentNullException.ThrowIfNull(shape, nameof(shapes));
+
+        var fixedShapes = shapes.ToArray();
+        return element.Shapes(color, draw =>
+        {
+            foreach (var shape in fixedShapes)
+                shape.Draw(draw);
+        });
+    }
+
+    /// <summary>Draws shapes in local DIPs with access to the element size and interaction state.</summary>
+    public static FluentElement Shapes(this FluentElement element, string color, Action<ShapeDrawingContext> draw) =>
+        DrawShapes(element, UiColor.Parse(color), draw);
+
+    /// <summary>Draws basic shapes. Shapes without an explicit color use white.</summary>
+    public static FluentElement DrawShapes(this FluentElement element, Action<ShapeDrawingContext> draw) =>
+        DrawShapes(element, new UiColor(255, 255, 255), draw);
+
+    private static FluentElement DrawShapes(FluentElement element, UiColor color, Action<ShapeDrawingContext> draw)
+    {
+        ArgumentNullException.ThrowIfNull(draw);
+        return element.Draw(context =>
+        {
+            using var paint = new SKPaint
+            {
+                IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round
+            };
+            draw(new ShapeDrawingContext(context, paint, color));
+        });
+    }
+
+    /// <summary>
+    /// Draws on the element after its background and before its text and children.
+    /// The canvas is clipped to the element, with (0, 0) at its top-left corner in DIPs.
+    /// Use the borrowed canvas only during this callback. Do not dispose it or restore its caller's state.
+    /// </summary>
+    public static FluentElement Draw(this FluentElement element, Action<SkiaDrawingContext> draw)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(draw);
+        element.Drawing = draw;
+        return element;
+    }
+}

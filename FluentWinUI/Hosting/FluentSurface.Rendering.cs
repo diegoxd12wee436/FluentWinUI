@@ -41,7 +41,7 @@ internal sealed partial class FluentSurface
         RequestFrame();
     }
 
-    private void RequestFrame()
+    internal void RequestFrame()
     {
         if (_renderer is null || _frameQueued)
             return;

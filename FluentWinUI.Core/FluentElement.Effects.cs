@@ -64,6 +64,10 @@ public sealed partial class FluentElement
         return this;
     }
 
+    /// <summary>A tinted glass preset with a light border. Its settings can be customized after applying it.</summary>
+    public FluentElement Glass(float blurAmount = 16, string tint = "#662C4354") =>
+        Acrylic(blurAmount, tint).Border("#889CC6E3").BorderRadius(12);
+
     private static void RequireNonNegative(float value, string name)
     {
         RequireFinite(value, name);

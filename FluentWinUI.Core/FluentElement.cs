@@ -46,6 +46,14 @@ public sealed partial class FluentElement : IFluentParent
         return this;
     }
 
+    /// <summary>Applies a reusable style here. Later fluent calls can override its settings.</summary>
+    public FluentElement Style(Action<FluentElement> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        configure(this);
+        return this;
+    }
+
     public FluentElement OnClick(Action click)
     {
         ArgumentNullException.ThrowIfNull(click);
@@ -70,7 +78,10 @@ public sealed partial class FluentElement : IFluentParent
             VirtualList = _virtualList,
             IsCard = _isCard,
             Control = _controlFactory?.Invoke(),
-            RippleColor = _rippleColor
+            RippleColor = _rippleColor,
+            Drawing = Drawing,
+            ContainsPoint = _containsPoint,
+            PointerHandler = _pointerHandler
         };
 
     void IFluentParent.Add(RenderNode node)

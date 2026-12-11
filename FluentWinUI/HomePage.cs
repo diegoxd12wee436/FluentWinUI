@@ -9,23 +9,30 @@ public sealed partial class HomePage : FluentPage
     private const float GalleryRowHeight = 38;
     private bool _showingConfirmation;
     private bool _measuringIdle;
+    private LauncherWindow? _launcher;
 
     protected override void Compose()
     {
         var page = FluentElement.Panel("control-gallery").VStack(12).Padding(14)
             .Background("#101B2A").Border("#2B4051").BorderRadius(16);
 
+        var heading = FluentElement.Panel("gallery-header").HStack(12);
         FluentElement.Design("title").Text("Galería de controles").FontSize(26).Bold()
-            .TextColor("#F1F6FB").Height(34).Apply(page);
+            .TextColor("#F1F6FB").Height(34).Apply(heading);
+        FluentElement.Button("open-launcher").Text("Abrir launcher").Size(148, 34)
+            .Background("#245FC2").TextColor("#F1F6FB").BorderRadius(8)
+            .Hover(bg: "#2767C9").OnClick(OpenLauncher).Apply(heading);
+        heading.Apply(page);
         AddButtonSamples(page);
 
         var samples = FluentElement.Panel("materials").HStack(12);
         AddMaterialSample(samples, "blur", "Blur", 8, acrylic: false);
-        AddMaterialSample(samples, "acrylic", "Acrylic", 18, acrylic: true);
+        AddMaterialSample(samples, "acrylic", "Vidrio · Acrylic", 18, acrylic: true);
         samples.Apply(page);
 
         var widgets = FluentElement.Panel("widgets").HStack(10);
         FluentElement.Toggle("toggle").Text("Activar").Variant(ToggleVariant.Outline)
+            .ToggleColors("#4ABF9F", "#304B63").ToggleSize(58, 22)
             .Ripple().Apply(widgets);
         FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad").Apply(widgets);
         FluentElement.Button("toast").Text("Notificación").Ripple().OnClick(() =>
@@ -34,7 +41,10 @@ public sealed partial class HomePage : FluentPage
                 ShowMessage("Notificación", "Windows no pudo mostrar la notificación.");
         }).Apply(widgets);
         widgets.Apply(page);
-        AddVirtualList(page);
+        var examples = FluentElement.Panel("interactive-examples").HStack(12);
+        AddVirtualList(examples);
+        AddCustomDrawing(examples);
+        examples.Apply(page);
 
         var diagnostics = FluentElement.Panel("diagnostics").HStack(8);
         AddDiagnosticButton(diagnostics, "profile-auto", "Auto", () => SelectProfile(FluentRenderProfile.Auto));
@@ -45,6 +55,16 @@ public sealed partial class HomePage : FluentPage
         AddDiagnosticButton(diagnostics, "render-status", "Estado", ShowDiagnostics);
         diagnostics.Apply(page);
         page.Apply(this);
+    }
+
+    private void OpenLauncher()
+    {
+        if (_launcher is null)
+        {
+            _launcher = new LauncherWindow();
+            _launcher.Closed += (_, _) => _launcher = null;
+        }
+        _launcher.Activate();
     }
 
     private void SelectProfile(FluentRenderProfile profile)
@@ -63,21 +83,21 @@ public sealed partial class HomePage : FluentPage
     {
         var buttons = FluentElement.Panel("button-samples").HStack(10);
 
-        FluentElement.Button("save").Text("Guardar").FontSize(14).FontWeight(TextWeight.SemiBold)
+        FluentElement.Button("save").Style(ButtonStyle).Text("Guardar")
             .Background("#245FC2").BorderRadius(10).Shadow("#4D123B84", offsetY: 2, blur: 6)
-            .Hover(bg: "#2767C9", scale: 1.025f).Animate(AnimationCurve.EaseOut, 145).Ripple()
+            .Hover(bg: "#2767C9", scale: 1.025f).Animate(AnimationCurve.EaseOut, 145)
             .OnClick(() => ShowMessage("Guardar", "El botón sólido recibió el clic."))
             .Apply(buttons);
 
-        FluentElement.Button("preview").Text("Vista previa").FontSize(14).FontWeight(TextWeight.SemiBold)
+        FluentElement.Button("preview").Style(ButtonStyle).Text("Vista previa")
             .Background("#102236").TextColor("#CBEAF8").Border("#6BA9CC").BorderRadius(8)
-            .Hover(bg: "#173C52").Animate(AnimationCurve.EaseInOut, 170).Ripple()
+            .Hover(bg: "#173C52").Animate(AnimationCurve.EaseInOut, 170)
             .OnClick(() => ShowMessage("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible."))
             .Apply(buttons);
 
-        FluentElement.Button("reset").Text("Restaurar").FontSize(14).FontWeight(TextWeight.SemiBold)
+        FluentElement.Button("reset").Style(ButtonStyle).Text("Restaurar")
             .Gradient("#714337", "#513346", 28).TextColor("#FFF2E8").BorderRadius(22).Glow("#36D98567", 7)
-            .Hover(bg: "#22FFAD81", scale: 1.04f).Animate(AnimationCurve.Spring, 190).Ripple()
+            .Hover(bg: "#22FFAD81", scale: 1.04f).Animate(AnimationCurve.Spring, 190)
             .OnClick(() =>
             {
                 RenderBackend = FluentRenderBackend.Auto;
@@ -86,6 +106,8 @@ public sealed partial class HomePage : FluentPage
             .Apply(buttons);
 
         buttons.Apply(parent);
+
+        static void ButtonStyle(FluentElement button) => button.FontSize(14).FontWeight(TextWeight.SemiBold).Ripple();
     }
 
     private static void AddMaterialSample(FluentElement parent, string id, string title, float amount, bool acrylic)
@@ -108,14 +130,13 @@ public sealed partial class HomePage : FluentPage
         stripes.Apply(preview);
 
         var centered = FluentElement.Panel("inset").Padding(16, 21);
-        var glass = FluentElement.Panel("glass").Height(62).Padding(10).BorderRadius(10)
-            .Border("#9CC6E3EE");
+        var glass = FluentElement.Panel("glass").Height(62).Padding(10);
         if (acrylic)
-            glass.Acrylic(amount, "#98233247");
+            glass.Glass(amount, "#98233247");
         else
-            glass.Blur(amount);
+            glass.Blur(amount).Border("#9CC6E3EE");
 
-        glass.Apply(centered);
+        glass.BorderRadius(10).Apply(centered);
         centered.Apply(preview);
         preview.Apply(card);
         card.Apply(parent);

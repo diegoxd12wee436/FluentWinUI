@@ -55,7 +55,7 @@ public sealed partial class RenderScene
             if (!ScrollTo(viewport.Node, _virtualLists[viewport.Node].Offset + delta))
                 return false;
 
-            _pointerPosition = (x, y);
+            RememberPointer(x, y);
             return true;
         }
 

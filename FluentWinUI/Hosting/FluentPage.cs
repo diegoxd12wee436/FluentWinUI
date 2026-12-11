@@ -37,6 +37,9 @@ public abstract partial class FluentPage : Page, IFluentParent
 
     public void Add(RenderNode node) => _surface.Add(node);
 
+    /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
+    public void InvalidateDrawing() => _surface.RequestFrame();
+
     internal void SetBackground(FluentElement background, BackdropMaterial material) =>
         _surface.SetPageBackground(background, material);
 
