@@ -11,11 +11,14 @@ internal static partial class Program
         try
         {
             CheckPointerAndRaster();
+            CheckDpiScales();
+            CheckCustomDrawing();
             CheckTransitions();
             CheckTypography();
             CheckEffects();
             CheckLayout();
             CheckVirtualLists();
+            CheckGpuCardsAndControls();
             CheckImageFiles();
             if (args.Contains("--benchmark", StringComparer.Ordinal))
                 BenchmarkEffects();

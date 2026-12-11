@@ -4,6 +4,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.Windows.System.Power;
 
 namespace FluentWinUI.Hosting;
 
@@ -11,12 +12,27 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 {
     private readonly RenderScene _scene = new();
     private FluentRenderBackend _renderBackend;
+    private XamlRoot? _observedXamlRoot;
+    private double _rasterizationScale;
 
     public FluentSurface()
     {
         _drawQueuedFrame = DrawQueuedFrame;
         Background = new SolidColorBrush(Colors.Transparent);
+        IsTabStop = true;
         RegisterPointerHandlers();
+        KeyDown += OnFluentKeyDown;
+        GotFocus += (_, _) =>
+        {
+            if (_scene.Focused is null && FocusState == FocusState.Keyboard)
+                _scene.MoveFocus(false);
+            RequestFrame();
+        };
+        LostFocus += (_, _) =>
+        {
+            _scene.ClearFocus();
+            RequestFrame();
+        };
         Loaded += OnSurfaceLoaded;
         Unloaded += OnSurfaceUnloaded;
         SizeChanged += (_, _) => RequestFrame();
@@ -34,7 +50,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
                 return;
 
             _renderBackend = value;
-            GpuInitializationError = null;
+            ResetGpuSelection();
             RequestFrame();
         }
     }
@@ -47,21 +63,51 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceLoaded(object sender, RoutedEventArgs e)
     {
-        _renderer ??= new SkiaRenderer();
+        if (_renderer is null)
+        {
+            _renderer = new SkiaRenderer();
+            PowerManager.EnergySaverStatusChanged += OnEnergySaverChanged;
+        }
+        ApplyPowerProfile();
+        ObserveXamlRoot(XamlRoot);
         _layoutDirty = true;
         RequestFrame();
     }
 
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
     {
+        ObserveXamlRoot(null);
+        if (_renderer is not null)
+            PowerManager.EnergySaverStatusChanged -= OnEnergySaverChanged;
         _activePointer = null;
         _scrollGesture = null;
         _scene.CancelPointer();
         _scene.FinishAnimations();
         ListenForAnimationFrames(false);
-        DetachTarget();
+        ResetGpuSelection();
         _renderer?.Dispose();
         _renderer = null;
+    }
+
+    private void ObserveXamlRoot(XamlRoot? root)
+    {
+        if (ReferenceEquals(_observedXamlRoot, root))
+            return;
+
+        if (_observedXamlRoot is not null)
+            _observedXamlRoot.Changed -= OnXamlRootChanged;
+        _observedXamlRoot = root;
+        _rasterizationScale = root?.RasterizationScale ?? 1;
+        if (root is not null)
+            root.Changed += OnXamlRootChanged;
+    }
+
+    private void OnXamlRootChanged(XamlRoot root, XamlRootChangedEventArgs args)
+    {
+        if (_rasterizationScale == root.RasterizationScale)
+            return;
+        _rasterizationScale = root.RasterizationScale;
+        RequestFrame();
     }
 
     public void Add(RenderNode node)

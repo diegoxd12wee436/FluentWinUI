@@ -16,10 +16,20 @@ public partial class FluentWindow : Window, IFluentParent
     }
 
     public FluentRenderBackend? ActualRenderBackend => _surface.ActualRenderBackend;
+    public FluentRenderProfile RenderProfile
+    {
+        get => _surface.RenderProfile;
+        set => _surface.RenderProfile = value;
+    }
+    public bool IsBatterySaving => _surface.IsBatterySaving;
     public long RenderedFrameCount => _surface.RenderedFrameCount;
     public long GpuCacheBytes => _surface.GpuCacheBytes;
     public string? GpuRendererName => _surface.GpuRendererName;
+    public string? GpuSelectionDetail => _surface.GpuSelectionDetail;
     public string? GpuInitializationError => _surface.GpuInitializationError;
 
     public void Add(RenderNode node) => _surface.Add(node);
+
+    /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
+    public void InvalidateDrawing() => _surface.RequestFrame();
 }

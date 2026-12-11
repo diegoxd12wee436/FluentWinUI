@@ -23,6 +23,7 @@ public readonly record struct LayoutBox(RenderNode Node, UiRect Bounds, float Co
 {
     public UiRect ContentBounds { get; init; } = new(Bounds.X, Bounds.Y, Bounds.Width, ContentHeight);
     public UiRect? ClipBounds { get; init; }
+    public RenderNode? GpuCard { get; init; }
 }
 
 public sealed partial class RenderScene
@@ -34,9 +35,30 @@ public sealed partial class RenderScene
 
     public ReadOnlySpan<LayoutBox> Boxes => CollectionsMarshal.AsSpan(_boxes);
 
+    public bool HasVisibleGpuCard()
+    {
+        foreach (ref readonly var box in Boxes)
+        {
+            if (!box.Node.IsCard)
+                continue;
+            var bounds = box.Bounds.Intersect(_viewport);
+            if (box.ClipBounds is { } clip)
+                bounds = bounds.Intersect(clip);
+            if (bounds.Width > 0 && bounds.Height > 0)
+                return true;
+        }
+        return false;
+    }
+
     public void Arrange(float width, float height) => Arrange(width, height, null);
 
-    public void Arrange(float width, float height, ITextMeasurer? textMeasurer)
+    public void Arrange(float width, float height, ITextMeasurer? textMeasurer) =>
+        Arrange(width, height, textMeasurer, fillBackground: false);
+
+    public void ArrangeBackground(float width, float height, ITextMeasurer? textMeasurer) =>
+        Arrange(width, height, textMeasurer, fillBackground: true);
+
+    private void Arrange(float width, float height, ITextMeasurer? textMeasurer, bool fillBackground)
     {
         width = float.IsFinite(width) ? Math.Max(0, width) : 0;
         height = float.IsFinite(height) ? Math.Max(0, height) : 0;
@@ -44,10 +66,13 @@ public sealed partial class RenderScene
         _boxes.Clear();
         _scrollViewports.Clear();
         _scrollbarPaintOrder.Clear();
-        ArrangeVertical(_roots, new(Padding, Padding, Math.Max(0, width - 2 * Padding), 0), Gap,
-            textMeasurer, null);
-        if (_pointerPosition is { } position)
-            UpdatePointerState(HitTest(position.X, position.Y), _pressed);
+        if (fillBackground && _roots.Count == 1)
+            ArrangeNode(_roots[0], _viewport, textMeasurer, _viewport, fillWidth: true, height);
+        else
+            ArrangeVertical(_roots, new(Padding, Padding, Math.Max(0, width - 2 * Padding), 0), Gap,
+                textMeasurer, null);
+        if (_pointerInScene || _customCapture is not null)
+            RefreshPointerAfterLayout();
     }
 
     private UiRect ArrangeNode(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,
@@ -111,6 +136,11 @@ public sealed partial class RenderScene
             ContentBounds = new UiRect(innerX, innerY, innerWidth, labelHeight),
             ClipBounds = clip
         };
+        if (node.IsCard)
+        {
+            for (int i = index; i < _boxes.Count; i++)
+                _boxes[i] = _boxes[i] with { GpuCard = node };
+        }
         return bounds;
     }
 

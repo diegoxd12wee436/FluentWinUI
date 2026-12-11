@@ -1,0 +1,139 @@
+namespace FluentWinUI.Core;
+
+public enum ToggleVariant { Classic, Compact, Pill, Square, Outline, Soft, Bold, Minimal, Segmented, Contrast }
+public enum ControlKind { Toggle, Slider }
+
+internal readonly record struct ToggleAppearance(UiColor? On, UiColor? Off, UiColor? Thumb,
+    float? Width, float? Height, float? Radius, float? ThumbInset);
+
+public sealed partial class FluentElement
+{
+    private Func<ElementControl>? _controlFactory;
+    private Action<double>? _valueChanged;
+    private ToggleVariant _variant;
+    private ToggleAppearance _toggleAppearance;
+    private UiColor? _rippleColor;
+
+    public static FluentElement Toggle(string id, bool isOn = false)
+    {
+        var element = Button(id);
+        element._controlFactory = () => new(ControlKind.Toggle, element._variant, 0, 1, 1,
+            isOn ? 1 : 0, element._valueChanged) { ToggleAppearance = element._toggleAppearance };
+        return element;
+    }
+
+    public static FluentElement Slider(string id, double minimum, double maximum, double step, double value)
+    {
+        if (!double.IsFinite(minimum) || !double.IsFinite(maximum - minimum) || maximum <= minimum)
+            throw new ArgumentOutOfRangeException(nameof(maximum));
+        if (!double.IsFinite(step) || step <= 0 || !double.IsFinite((maximum - minimum) / step))
+            throw new ArgumentOutOfRangeException(nameof(step));
+        if (!double.IsFinite(value))
+            throw new ArgumentOutOfRangeException(nameof(value));
+        var element = Button(id);
+        element._controlFactory = () => new(ControlKind.Slider, default, minimum, maximum, step, value,
+            element._valueChanged);
+        return element;
+    }
+
+    public FluentElement Variant(ToggleVariant variant)
+    {
+        if (!Enum.IsDefined(variant))
+            throw new ArgumentOutOfRangeException(nameof(variant));
+        _variant = variant;
+        return this;
+    }
+
+    /// <summary>Overrides the toggle track colors and optionally its thumb color.</summary>
+    public FluentElement ToggleColors(string on, string off, string? thumb = null)
+    {
+        _toggleAppearance = _toggleAppearance with
+        {
+            On = UiColor.Parse(on), Off = UiColor.Parse(off),
+            Thumb = thumb is null ? _toggleAppearance.Thumb : UiColor.Parse(thumb)
+        };
+        return this;
+    }
+
+    /// <summary>Sets the toggle track size in DIPs. Optional values override the variant's geometry.</summary>
+    public FluentElement ToggleSize(double width, double height, double? radius = null, double? thumbInset = null)
+    {
+        float trackHeight = FluentNumber.Positive(height, nameof(height));
+        float trackWidth = FluentNumber.Positive(width, nameof(width));
+        if (trackWidth <= trackHeight)
+            throw new ArgumentOutOfRangeException(nameof(width), "The track must be wider than it is tall.");
+        if (thumbInset >= height / 2)
+            throw new ArgumentOutOfRangeException(nameof(thumbInset));
+
+        _toggleAppearance = _toggleAppearance with
+        {
+            Width = trackWidth, Height = trackHeight,
+            Radius = radius is double corner ? FluentNumber.NonNegative(corner, nameof(radius)) : null,
+            ThumbInset = thumbInset is double inset ? FluentNumber.NonNegative(inset, nameof(thumbInset)) : null
+        };
+        return this;
+    }
+
+    public FluentElement OnValueChanged(Action<double> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        _valueChanged = handler;
+        return this;
+    }
+
+    public FluentElement OnToggled(Action<bool> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return OnValueChanged(value => handler(value != 0));
+    }
+
+    public FluentElement Ripple(string color = "#42FFFFFF")
+    {
+        _rippleColor = UiColor.Parse(color);
+        return this;
+    }
+}
+
+public sealed class ElementControl
+{
+    private readonly Action<double>? _changed;
+
+    internal ElementControl(ControlKind kind, ToggleVariant variant, double minimum, double maximum, double step,
+        double value, Action<double>? changed)
+    {
+        Kind = kind;
+        Variant = variant;
+        Minimum = minimum;
+        Maximum = maximum;
+        Step = step;
+        Value = Snap(value);
+        _changed = changed;
+    }
+
+    public ControlKind Kind { get; }
+    public ToggleVariant Variant { get; }
+    public double Minimum { get; }
+    public double Maximum { get; }
+    public double Step { get; }
+    public double Value { get; private set; }
+    internal ToggleAppearance ToggleAppearance { get; init; }
+
+    internal bool SetValue(double value)
+    {
+        value = Snap(value);
+        if (value == Value)
+            return false;
+        Value = value;
+        _changed?.Invoke(value);
+        return true;
+    }
+
+    private double Snap(double value)
+    {
+        if (value <= Minimum)
+            return Minimum;
+        if (value >= Maximum)
+            return Maximum;
+        return Math.Clamp(Minimum + Math.Round((value - Minimum) / Step) * Step, Minimum, Maximum);
+    }
+}

@@ -11,6 +11,7 @@ public sealed partial class FluentElement : IFluentParent
     private readonly List<RenderNode> _children = [];
     private string _text = "";
     private bool _isButton;
+    private bool _isCard;
     private Action? _click;
 
     private FluentElement(string id)
@@ -24,6 +25,13 @@ public sealed partial class FluentElement : IFluentParent
 
     public static FluentElement Button(string id) => Design(id).AsButton();
     public static FluentElement Panel(string id) => Design(id);
+    public static FluentElement Card(string id)
+    {
+        var card = Panel(id).Padding(16).Background("#172535").BorderRadius(12)
+            .Elevation(2).Animate(AnimationCurve.EaseOut);
+        card._isCard = true;
+        return card;
+    }
 
     public FluentElement AsButton()
     {
@@ -35,6 +43,14 @@ public sealed partial class FluentElement : IFluentParent
     {
         ArgumentNullException.ThrowIfNull(text);
         _text = text;
+        return this;
+    }
+
+    /// <summary>Applies a reusable style here. Later fluent calls can override its settings.</summary>
+    public FluentElement Style(Action<FluentElement> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        configure(this);
         return this;
     }
 
@@ -59,7 +75,13 @@ public sealed partial class FluentElement : IFluentParent
         {
             Transition = _transition,
             Layout = _layout,
-            VirtualList = _virtualList
+            VirtualList = _virtualList,
+            IsCard = _isCard,
+            Control = _controlFactory?.Invoke(),
+            RippleColor = _rippleColor,
+            Drawing = Drawing,
+            ContainsPoint = _containsPoint,
+            PointerHandler = _pointerHandler
         };
 
     void IFluentParent.Add(RenderNode node)

@@ -22,28 +22,18 @@ public sealed partial class FluentElement
         return this;
     }
 
-    public FluentElement BorderRadius(float radius)
+    public FluentElement BorderRadius(double radius)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(radius);
-        if (!float.IsFinite(radius))
-            throw new ArgumentOutOfRangeException(nameof(radius));
-
-        _radius = radius;
+        _radius = FluentNumber.NonNegative(radius, nameof(radius));
         return this;
     }
 
-    public FluentElement Hover(string? bg = null, float? scale = null)
+    public FluentElement Hover(string? bg = null, double? scale = null)
     {
+        var hoverScale = scale is double factor ? FluentNumber.Positive(factor, nameof(scale)) : _hoverScale;
         if (bg is not null)
             _hover = UiColor.Parse(bg);
-        if (scale is float factor)
-        {
-            if (!float.IsFinite(factor) || factor <= 0)
-                throw new ArgumentOutOfRangeException(nameof(scale));
-
-            _hoverScale = factor;
-        }
-
+        _hoverScale = hoverScale;
         return this;
     }
 
@@ -71,6 +61,7 @@ public sealed partial class FluentElement
             Border = _border,
             Shadow = _shadow,
             Backdrop = _backdrop,
+            HoverElevation = _hoverElevation,
             Image = _image
         };
     }

@@ -1,6 +1,5 @@
 using FluentWinUI.Core;
 using FluentWinUI.Hosting;
-using Microsoft.UI.Xaml.Controls;
 
 namespace FluentWinUI;
 
@@ -10,51 +9,95 @@ public sealed partial class HomePage : FluentPage
     private const float GalleryRowHeight = 38;
     private bool _showingConfirmation;
     private bool _measuringIdle;
+    private LauncherWindow? _launcher;
 
     protected override void Compose()
     {
         var page = FluentElement.Panel("control-gallery").VStack(12).Padding(14)
             .Background("#101B2A").Border("#2B4051").BorderRadius(16);
 
+        var heading = FluentElement.Panel("gallery-header").HStack(12);
         FluentElement.Design("title").Text("Galería de controles").FontSize(26).Bold()
-            .TextColor("#F1F6FB").Height(34).Apply(page);
+            .TextColor("#F1F6FB").Height(34).Apply(heading);
+        FluentElement.Button("open-launcher").Text("Abrir launcher").Size(148, 34)
+            .Background("#245FC2").TextColor("#F1F6FB").BorderRadius(8)
+            .Hover(bg: "#2767C9").OnClick(OpenLauncher).Apply(heading);
+        heading.Apply(page);
         AddButtonSamples(page);
 
         var samples = FluentElement.Panel("materials").HStack(12);
         AddMaterialSample(samples, "blur", "Blur", 8, acrylic: false);
-        AddMaterialSample(samples, "acrylic", "Acrylic", 18, acrylic: true);
+        AddMaterialSample(samples, "acrylic", "Vidrio · Acrylic", 18, acrylic: true);
         samples.Apply(page);
 
-        AddVirtualList(page);
+        var widgets = FluentElement.Panel("widgets").HStack(10);
+        FluentElement.Toggle("toggle").Text("Activar").Variant(ToggleVariant.Outline)
+            .ToggleColors("#4ABF9F", "#304B63").ToggleSize(58, 22)
+            .Ripple().Apply(widgets);
+        FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad").Apply(widgets);
+        FluentElement.Button("toast").Text("Notificación").Ripple().OnClick(() =>
+        {
+            if (!FluentNotification.Show("FluentWinUI", "Pulsa para abrir la galería.", "open-gallery"))
+                ShowMessage("Notificación", "Windows no pudo mostrar la notificación.");
+        }).Apply(widgets);
+        widgets.Apply(page);
+        var examples = FluentElement.Panel("interactive-examples").HStack(12);
+        AddVirtualList(examples);
+        AddCustomDrawing(examples);
+        examples.Apply(page);
 
         var diagnostics = FluentElement.Panel("diagnostics").HStack(8);
-        AddDiagnosticButton(diagnostics, "backend-auto", "Auto", () => RenderBackend = FluentRenderBackend.Auto);
+        AddDiagnosticButton(diagnostics, "profile-auto", "Auto", () => SelectProfile(FluentRenderProfile.Auto));
+        AddDiagnosticButton(diagnostics, "profile-performance", "Rendimiento", () => SelectProfile(FluentRenderProfile.Performance));
+        AddDiagnosticButton(diagnostics, "profile-saving", "Ahorro", () => SelectProfile(FluentRenderProfile.BatterySaver));
         AddDiagnosticButton(diagnostics, "backend-raster", "Raster", () => RenderBackend = FluentRenderBackend.Raster);
-        AddDiagnosticButton(diagnostics, "backend-gpu", "GPU", () => RenderBackend = FluentRenderBackend.Gpu);
+        AddDiagnosticButton(diagnostics, "gpu-settings", "GPU de Windows", OpenGraphicsSettings);
         AddDiagnosticButton(diagnostics, "render-status", "Estado", ShowDiagnostics);
         diagnostics.Apply(page);
         page.Apply(this);
+    }
+
+    private void OpenLauncher()
+    {
+        if (_launcher is null)
+        {
+            _launcher = new LauncherWindow();
+            _launcher.Closed += (_, _) => _launcher = null;
+        }
+        _launcher.Activate();
+    }
+
+    private void SelectProfile(FluentRenderProfile profile)
+    {
+        RenderProfile = profile;
+        RenderBackend = FluentRenderBackend.Auto;
+    }
+
+    private async void OpenGraphicsSettings()
+    {
+        if (!await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:display-advancedgraphics")))
+            ShowMessage("GPU de Windows", "Abre Configuración → Sistema → Pantalla → Gráficos.");
     }
 
     private void AddButtonSamples(FluentElement parent)
     {
         var buttons = FluentElement.Panel("button-samples").HStack(10);
 
-        FluentElement.Button("save").Text("Guardar").FontSize(14).FontWeight(TextWeight.SemiBold)
+        FluentElement.Button("save").Style(ButtonStyle).Text("Guardar")
             .Background("#245FC2").BorderRadius(10).Shadow("#4D123B84", offsetY: 2, blur: 6)
-            .Hover(bg: "#2767C9", scale: 1.025f).Animate(AnimationCurve.EaseOut, 145)
+            .Hover(bg: "#2767C9", scale: 1.025).Animate(AnimationCurve.EaseOut, 145)
             .OnClick(() => ShowMessage("Guardar", "El botón sólido recibió el clic."))
             .Apply(buttons);
 
-        FluentElement.Button("preview").Text("Vista previa").FontSize(14).FontWeight(TextWeight.SemiBold)
+        FluentElement.Button("preview").Style(ButtonStyle).Text("Vista previa")
             .Background("#102236").TextColor("#CBEAF8").Border("#6BA9CC").BorderRadius(8)
             .Hover(bg: "#173C52").Animate(AnimationCurve.EaseInOut, 170)
             .OnClick(() => ShowMessage("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible."))
             .Apply(buttons);
 
-        FluentElement.Button("reset").Text("Restaurar").FontSize(14).FontWeight(TextWeight.SemiBold)
+        FluentElement.Button("reset").Style(ButtonStyle).Text("Restaurar")
             .Gradient("#714337", "#513346", 28).TextColor("#FFF2E8").BorderRadius(22).Glow("#36D98567", 7)
-            .Hover(bg: "#22FFAD81", scale: 1.04f).Animate(AnimationCurve.Spring, 190)
+            .Hover(bg: "#22FFAD81", scale: 1.04).Animate(AnimationCurve.Spring, 190)
             .OnClick(() =>
             {
                 RenderBackend = FluentRenderBackend.Auto;
@@ -63,11 +106,13 @@ public sealed partial class HomePage : FluentPage
             .Apply(buttons);
 
         buttons.Apply(parent);
+
+        static void ButtonStyle(FluentElement button) => button.FontSize(14).FontWeight(TextWeight.SemiBold).Ripple();
     }
 
     private static void AddMaterialSample(FluentElement parent, string id, string title, float amount, bool acrylic)
     {
-        var card = FluentElement.Panel(id).VStack(5).Padding(10)
+        var card = (acrylic ? FluentElement.Card(id).HoverElevation(6) : FluentElement.Panel(id)).VStack(5).Padding(10)
             .Background("#172535").Border("#365164").BorderRadius(14);
         FluentElement.Design("caption").Text($"{title} · {amount:0} DIP").Height(22)
             .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor("#F1F6FB").Apply(card);
@@ -85,14 +130,13 @@ public sealed partial class HomePage : FluentPage
         stripes.Apply(preview);
 
         var centered = FluentElement.Panel("inset").Padding(16, 21);
-        var glass = FluentElement.Panel("glass").Height(62).Padding(10).BorderRadius(10)
-            .Border("#9CC6E3EE");
+        var glass = FluentElement.Panel("glass").Height(62).Padding(10);
         if (acrylic)
-            glass.Acrylic(amount, "#98233247");
+            glass.Glass(amount, "#98233247");
         else
-            glass.Blur(amount);
+            glass.Blur(amount).Border("#9CC6E3EE");
 
-        glass.Apply(centered);
+        glass.BorderRadius(10).Apply(centered);
         centered.Apply(preview);
         preview.Apply(card);
         card.Apply(parent);
@@ -105,7 +149,7 @@ public sealed partial class HomePage : FluentPage
             .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor("#D3E6F2").Apply(list);
 
         FluentElement.VirtualList("activity", GalleryRowCount, GalleryRowHeight, CreateActivityRow)
-            .Height(152).Background("#142337").Border("#365164").BorderRadius(8).Apply(list);
+            .Height(108).Background("#142337").Border("#365164").BorderRadius(8).Apply(list);
         list.Apply(parent);
     }
 
@@ -145,6 +189,7 @@ public sealed partial class HomePage : FluentPage
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         string report =
             $"Backend solicitado: {RenderBackend}\nBackend activo: {ActualRenderBackend?.ToString() ?? "Sin dibujar"}" +
+            $"\nPerfil: {RenderProfile}\nAhorro activo: {(IsBatterySaving ? "Sí" : "No")}" +
             $"\nCuadros nuevos en 500 ms: {RenderedFrameCount - start}" +
             $"\nRAM privada del proceso: {process.PrivateMemorySize64 / 1048576d:F1} MiB" +
             $"\nCaché de GPU de Skia: {GpuCacheBytes / 1048576d:F2} MiB";
@@ -152,6 +197,8 @@ public sealed partial class HomePage : FluentPage
             report += $"\nInicio de GPU: {error}";
         if (GpuRendererName is string renderer)
             report += $"\nControlador: {renderer}";
+        if (GpuSelectionDetail is string selection)
+            report += $"\nSelección GPU: {selection}";
 
         return report;
     }
@@ -164,13 +211,7 @@ public sealed partial class HomePage : FluentPage
         _showingConfirmation = true;
         try
         {
-            await new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                Title = title,
-                Content = content,
-                CloseButtonText = "Cerrar"
-            }.ShowAsync();
+            await FluentDialog.ShowAsync(this, title, content);
         }
         finally
         {

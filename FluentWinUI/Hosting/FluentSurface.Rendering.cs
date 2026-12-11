@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using FluentWinUI.Core;
 using FluentWinUI.Skia;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -11,22 +12,36 @@ namespace FluentWinUI.Hosting;
 
 internal sealed partial class FluentSurface
 {
-    private const long GpuResourceCacheLimit = 48 * 1024 * 1024;
     private const uint GlRenderer = 0x1F01;
     private readonly DispatcherQueueHandler _drawQueuedFrame;
     private SkiaRenderer? _renderer;
     private SKSwapChainPanel? _gpuTarget;
     private SKXamlCanvas? _rasterTarget;
     private GRContext? _gpuContext;
+    private long _activeGpuCacheLimit;
+    private long _lastAnimationFrame;
     private float _layoutWidth;
     private float _layoutHeight;
     private bool _layoutDirty = true;
     private bool _frameQueued;
     private bool _listeningForFrames;
     private bool _hasVisibleBlur;
+    private bool _hasVisibleCards;
     private bool _gpuIsSoftware;
+    private RenderScene? _pageBackground;
+    private BackdropMaterial _pageMaterial;
 
-    private void RequestFrame()
+    internal void SetPageBackground(FluentElement background, BackdropMaterial material)
+    {
+        var scene = new RenderScene();
+        background.Apply(scene);
+        _pageBackground = scene;
+        _pageMaterial = material;
+        _layoutDirty = true;
+        RequestFrame();
+    }
+
+    internal void RequestFrame()
     {
         if (_renderer is null || _frameQueued)
             return;
@@ -49,9 +64,15 @@ internal sealed partial class FluentSurface
 
         bool useGpu = GpuInitializationError is null &&
             (_renderBackend == FluentRenderBackend.Gpu ||
-             (_renderBackend == FluentRenderBackend.Auto && _hasVisibleBlur));
-        if (useGpu && DrawGpuFrame())
-            return;
+             (_renderBackend == FluentRenderBackend.Auto &&
+                (_renderProfile == FluentRenderProfile.Performance || _hasVisibleBlur || _hasVisibleCards)));
+        if (useGpu)
+        {
+            if (_renderProfile == FluentRenderProfile.Performance && DrawSelectedGpuFrame())
+                return;
+            if (DrawGpuFrame())
+                return;
+        }
 
         if (_rasterTarget is null)
         {
@@ -109,6 +130,7 @@ internal sealed partial class FluentSurface
 
     private void DetachTarget()
     {
+        DetachSelectedGpuTarget();
         if (_rasterTarget is { } raster)
         {
             _rasterTarget = null;
@@ -124,6 +146,8 @@ internal sealed partial class FluentSurface
         }
 
         _gpuContext = null;
+        _activeGpuCacheLimit = 0;
+        _scene.SetHardwareCardsEnabled(false);
         ActualRenderBackend = null;
         GpuCacheBytes = 0;
         GpuRendererName = null;
@@ -145,9 +169,17 @@ internal sealed partial class FluentSurface
             return;
 
         var context = target.GRContext;
+        if (context is null || context.IsAbandoned)
+        {
+            _scene.SetHardwareCardsEnabled(false);
+            GpuInitializationError = "El contexto gráfico de Skia dejó de estar disponible.";
+            RequestFrame();
+            return;
+        }
+
         if (!ReferenceEquals(context, _gpuContext))
         {
-            context.SetResourceCacheLimit(GpuResourceCacheLimit);
+            _activeGpuCacheLimit = 0;
             GpuRendererName = TryReadGpuRendererName();
             _gpuIsSoftware = IsSoftwareRenderer(GpuRendererName);
             _gpuContext = context;
@@ -160,9 +192,23 @@ internal sealed partial class FluentSurface
             return;
         }
 
+        _scene.SetHardwareCardsEnabled(!_gpuIsSoftware && !string.IsNullOrEmpty(GpuRendererName));
+        PaintGpuCanvas(e.Surface.Canvas, context, target.CompositionScaleX, target.CompositionScaleY);
+    }
+
+    private void PaintGpuCanvas(SKCanvas canvas, GRContext context, float scaleX, float scaleY)
+    {
+        long cacheLimit = GpuResourceCacheLimit;
+        if (_activeGpuCacheLimit != cacheLimit)
+        {
+            context.SetResourceCacheLimit(cacheLimit);
+            _activeGpuCacheLimit = cacheLimit;
+        }
+
+        if (_selectedGpu is not null)
+            _scene.SetHardwareCardsEnabled(true);
         SKColor background = ActualTheme == ElementTheme.Light ? new SKColor(248, 248, 248) : new SKColor(32, 32, 32);
-        PaintScene(e.Surface.Canvas, FluentRenderBackend.Gpu, background,
-            target.CompositionScaleX, target.CompositionScaleY);
+        PaintScene(canvas, FluentRenderBackend.Gpu, background, scaleX, scaleY);
         context.GetResourceCacheUsage(out _, out long cacheBytes);
         GpuCacheBytes = cacheBytes;
     }
@@ -203,6 +249,11 @@ internal sealed partial class FluentSurface
         try
         {
             canvas.Scale(scaleX, scaleY);
+            if (_pageBackground is not null)
+            {
+                _renderer.Draw(canvas, _pageBackground);
+                _renderer.DrawPageBackdrop(canvas, _layoutWidth, _layoutHeight, _pageMaterial);
+            }
             _renderer.Draw(canvas, _scene);
         }
         finally
@@ -222,12 +273,26 @@ internal sealed partial class FluentSurface
         if (listen)
             CompositionTarget.Rendering += OnAnimationFrame;
         else
+        {
             CompositionTarget.Rendering -= OnAnimationFrame;
+            _lastAnimationFrame = 0;
+        }
 
         _listeningForFrames = listen;
     }
 
-    private void OnAnimationFrame(object? sender, object args) => RequestFrame();
+    private void OnAnimationFrame(object? sender, object args)
+    {
+        if (IsBatterySaving)
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (Stopwatch.GetElapsedTime(_lastAnimationFrame, now) < TimeSpan.FromMilliseconds(32))
+                return;
+            _lastAnimationFrame = now;
+        }
+
+        RequestFrame();
+    }
 
     private void ArrangeScene()
     {
@@ -236,7 +301,9 @@ internal sealed partial class FluentSurface
         if (_layoutDirty || _layoutWidth != width || _layoutHeight != height)
         {
             _scene.Arrange(width, height, _renderer);
-            _hasVisibleBlur = HasVisibleBackdrop(width, height);
+            _pageBackground?.ArrangeBackground(width, height, _renderer);
+            _hasVisibleBlur = _pageMaterial.HasBlur || HasVisibleBackdrop(width, height);
+            _hasVisibleCards = _scene.HasVisibleGpuCard();
             _layoutWidth = width;
             _layoutHeight = height;
             _layoutDirty = false;

@@ -1,0 +1,138 @@
+namespace FluentWinUI.Core;
+
+public sealed partial class RenderScene
+{
+    private const double RippleDuration = 320;
+    private const double ToggleDuration = 150;
+    private readonly Dictionary<RenderNode, (float From, long Start)> _toggleAnimations = [];
+    private (RenderNode Node, float X, float Y, long Start)? _ripple;
+    public RenderNode? Focused { get; private set; }
+
+    public bool IsAvailable(RenderNode node)
+    {
+        if (HardwareCardsEnabled)
+            return true;
+        foreach (var box in _boxes)
+            if (box.Node == node)
+                return box.GpuCard is null;
+        return false;
+    }
+
+    public bool IsInteractive(LayoutBox box)
+    {
+        if ((!HardwareCardsEnabled && box.GpuCard is not null) || !box.Node.IsButton)
+            return false;
+        var visible = box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
+        return visible.Width > 0 && visible.Height > 0;
+    }
+
+    public bool TryGetInteractiveBox(RenderNode node, out LayoutBox box)
+    {
+        foreach (var candidate in _boxes)
+        {
+            if (candidate.Node == node && IsInteractive(candidate))
+            {
+                box = candidate;
+                return true;
+            }
+        }
+        box = default;
+        return false;
+    }
+
+    public bool FocusNode(RenderNode node)
+    {
+        if (!TryGetInteractiveBox(node, out _))
+            return false;
+        Focused = node;
+        return true;
+    }
+
+    public bool MoveFocus(bool reverse)
+    {
+        int start = reverse ? _boxes.Count : -1;
+        for (int i = 0; Focused is not null && i < _boxes.Count; i++)
+        {
+            if (_boxes[i].Node == Focused)
+            {
+                start = i;
+                break;
+            }
+        }
+        int step = reverse ? -1 : 1;
+        for (int i = start + step; i >= 0 && i < _boxes.Count; i += step)
+        {
+            if (IsInteractive(_boxes[i]))
+            {
+                Focused = _boxes[i].Node;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void ClearFocus() => Focused = null;
+
+    public bool Activate(RenderNode node)
+    {
+        if (!TryGetInteractiveBox(node, out var box))
+            return false;
+        StartRipple(node, box.Bounds.X + box.Bounds.Width / 2, box.Bounds.Y + box.Bounds.Height / 2);
+        ActivateControl(node);
+        return true;
+    }
+
+    public bool SetControlValue(RenderNode node, double value) =>
+        double.IsFinite(value) && node.Control is { } control &&
+        TryGetInteractiveBox(node, out _) && SetValue(node, control, value);
+
+    public (float X, float Y, float Progress)? GetRipple(RenderNode node) =>
+        _ripple is { } ripple && ripple.Node == node
+            ? (ripple.X, ripple.Y, Progress(ripple.Start, _frameTime, RippleDuration))
+            : null;
+
+    public float GetTogglePosition(RenderNode node) => GetTogglePosition(node, _frameTime);
+
+    private float GetTogglePosition(RenderNode node, long now)
+    {
+        float target = (float)(node.Control?.Value ?? 0);
+        return _toggleAnimations.TryGetValue(node, out var motion)
+            ? motion.From + (target - motion.From) * AnimationCurve.EaseOut.Evaluate(Progress(motion.Start, now, ToggleDuration))
+            : target;
+    }
+
+    private void StartRipple(RenderNode node, float x, float y)
+    {
+        if (node.RippleColor is not null)
+            _ripple = (node, x, y, _clock.GetTimestamp());
+    }
+
+    private void ActivateControl(RenderNode node)
+    {
+        if (node.Control is { Kind: ControlKind.Toggle } toggle)
+            SetValue(node, toggle, 1 - toggle.Value);
+        node.Click?.Invoke();
+    }
+
+    private bool SetValue(RenderNode node, ElementControl control, double value)
+    {
+        long now = _clock.GetTimestamp();
+        float from = control.Kind == ControlKind.Toggle ? GetTogglePosition(node, now) : 0;
+        if (!control.SetValue(value))
+            return false;
+        if (control.Kind == ControlKind.Toggle)
+            _toggleAnimations[node] = (from, now);
+        return true;
+    }
+
+    private void AdjustPointerSlider(RenderNode node, float x)
+    {
+        if (node.Control is not { Kind: ControlKind.Slider } slider || !TryGetInteractiveBox(node, out var box))
+            return;
+        double fraction = Math.Clamp((x - box.Bounds.X - 12) / Math.Max(1, box.Bounds.Width - 24), 0, 1);
+        SetValue(node, slider, slider.Minimum + fraction * (slider.Maximum - slider.Minimum));
+    }
+
+    private float Progress(long start, long now, double duration) =>
+        (float)Math.Clamp(_clock.GetElapsedTime(start, now).TotalMilliseconds / duration, 0, 1);
+}

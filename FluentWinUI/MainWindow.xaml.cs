@@ -15,9 +15,9 @@ namespace FluentWinUI
     {
         private readonly HomePage _page;
 
-        public MainWindow() : this(FluentRenderBackend.Auto) { }
+        public MainWindow() : this(FluentRenderBackend.Auto, FluentRenderProfile.Auto) { }
 
-        internal MainWindow(FluentRenderBackend backend)
+        internal MainWindow(FluentRenderBackend backend, FluentRenderProfile profile)
         {
             InitializeComponent();
 
@@ -25,10 +25,28 @@ namespace FluentWinUI
             SetTitleBar(AppTitleBar);
 
             AppWindow.SetIcon("Assets/AppIcon.ico");
-            this.UseDesktopAcrylic();
+            FluentEffect.AcrylicWindow(this);
 
-            _page = new HomePage { RenderBackend = backend };
+            _page = new HomePage { RenderBackend = backend, RenderProfile = profile };
             RootFrame.Content = _page;
+        }
+
+        internal void HandleNotification(string action)
+        {
+            if (action != "open-gallery")
+                return;
+            Activate();
+            if (_page.IsLoaded)
+                _ = FluentDialog.ShowAsync(_page, "FluentWinUI", "Abriste la galería desde la notificación.");
+            else
+            {
+                void ShowWhenLoaded(object sender, RoutedEventArgs args)
+                {
+                    _page.Loaded -= ShowWhenLoaded;
+                    _ = FluentDialog.ShowAsync(_page, "FluentWinUI", "Abriste la galería desde la notificación.");
+                }
+                _page.Loaded += ShowWhenLoaded;
+            }
         }
 
         internal async Task WriteRenderReportAndCloseAsync()

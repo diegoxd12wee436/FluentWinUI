@@ -55,7 +55,7 @@ public sealed partial class RenderScene
             if (!ScrollTo(viewport.Node, _virtualLists[viewport.Node].Offset + delta))
                 return false;
 
-            _pointerPosition = (x, y);
+            RememberPointer(x, y);
             return true;
         }
 
@@ -64,7 +64,7 @@ public sealed partial class RenderScene
 
     public bool CanScrollAt(VirtualScrollViewport viewport, float x, float y)
     {
-        if (!viewport.Bounds.Contains(x, y))
+        if (!viewport.Bounds.Contains(x, y) || !IsAvailable(viewport.Node))
             return false;
 
         for (int i = viewport.PaintAfterBoxIndex + 1; i < _boxes.Count; i++)
@@ -82,7 +82,7 @@ public sealed partial class RenderScene
     public bool ScrollTo(RenderNode list, double offset)
     {
         ArgumentNullException.ThrowIfNull(list);
-        if (double.IsNaN(offset) || !_virtualLists.TryGetValue(list, out var state))
+        if (double.IsNaN(offset) || !IsAvailable(list) || !_virtualLists.TryGetValue(list, out var state))
             return false;
 
         offset = Math.Clamp(offset, 0, state.MaximumOffset);
@@ -166,6 +166,11 @@ public sealed partial class RenderScene
             _pressed = null;
 
         _transitions.Remove(node);
+        _toggleAnimations.Remove(node);
+        if (_ripple?.Node == node)
+            _ripple = null;
+        if (Focused == node)
+            ClearFocus();
         if (_virtualLists.Remove(node, out var state))
         {
             foreach (var row in state.Rows.Values)

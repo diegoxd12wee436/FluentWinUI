@@ -27,6 +27,7 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     public ElementBorder Border { get; init; }
     public ElementShadow Shadow { get; init; }
     public BackdropMaterial Backdrop { get; init; }
+    public float HoverElevation { get; init; }
     public ElementImage? Image { get; init; }
 }
 

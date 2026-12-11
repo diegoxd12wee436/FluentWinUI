@@ -16,7 +16,11 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         {
             DrawClippedBox(canvas, scene, boxes[i]);
             while (nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == i)
-                DrawScrollbar(canvas, scrollbars[nextScrollbar++]);
+            {
+                var viewport = scrollbars[nextScrollbar++];
+                if (scene.IsAvailable(viewport.Node))
+                    DrawScrollbar(canvas, viewport);
+            }
         }
     }
 
@@ -33,9 +37,31 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             canvas.ClipRect(SKRect.Create(clip.X, clip.Y, clip.Width, clip.Height));
         }
 
-        DrawBox(canvas, box, scene.GetVisualState(box.Node));
+        if (box.GpuCard is null || scene.HardwareCardsEnabled)
+            DrawBox(canvas, box, scene);
+        else if (box.GpuCard == box.Node)
+            DrawUnavailableCard(canvas, box);
         if (box.ClipBounds is not null)
             canvas.Restore();
+    }
+
+    private void DrawUnavailableCard(SKCanvas canvas, in LayoutBox box)
+    {
+        var bounds = box.Bounds;
+        var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        DrawFill(canvas, rect, box.Node.Style.Radius, new SKColor(28, 40, 53));
+        const string notice = "GPU no disponible";
+        var run = GetTextRun(notice, new TextStyle());
+        var line = run.Lines[0];
+        if (line.Blob is not null)
+        {
+            canvas.Save();
+            canvas.ClipRect(rect);
+            _paint.Color = SKColors.White;
+            canvas.DrawText(line.Blob, rect.MidX - line.Width / 2,
+                rect.MidY - run.Measurement.Height / 2 + run.Baseline, _paint);
+            canvas.Restore();
+        }
     }
 
     private void DrawScrollbar(SKCanvas canvas, VirtualScrollViewport viewport)
@@ -48,8 +74,9 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DrawFill(canvas, indicator, 2.5f, new SKColor(140, 164, 184, 200));
     }
 
-    private void DrawBox(SKCanvas canvas, in LayoutBox box, ElementVisualState state)
+    private void DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene)
     {
+        var state = scene.GetVisualState(box.Node);
         var style = box.Node.Style;
         var bounds = box.Bounds;
         var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
@@ -63,11 +90,34 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         }
 
         DrawEffects(canvas, rect, style, state, imageDeviceBounds);
+        if (box.Node.Drawing is Action<SkiaDrawingContext> draw)
+            DrawCustom(canvas, rect, box.Node, scene, draw);
         var content = box.ContentBounds;
-        if (content.Width > 0 && content.Height > 0)
-            DrawLabel(canvas, box, SKRect.Create(content.X, content.Y, content.Width, content.Height));
+        var labelBounds = SKRect.Create(content.X, content.Y, content.Width, content.Height);
+        DrawControl(canvas, rect, box.Node, scene, ref labelBounds);
+        if (labelBounds.Width > 0 && labelBounds.Height > 0)
+            DrawLabel(canvas, box, labelBounds);
+        if (scene.Focused == box.Node)
+            DrawBorder(canvas, rect, style.Radius, new ElementBorder(new UiColor(192, 229, 255), 2));
         if (scaled)
             canvas.Restore();
+    }
+
+    private static void DrawCustom(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene,
+        Action<SkiaDrawingContext> draw)
+    {
+        int saved = canvas.Save();
+        try
+        {
+            canvas.ClipRect(rect);
+            canvas.Translate(rect.Left, rect.Top);
+            draw(new SkiaDrawingContext(canvas, rect.Width, rect.Height,
+                scene.Hovered == node, scene.Pressed == node, scene.Focused == node));
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
+        }
     }
 
     private static SKColor GetBackground(ElementStyle style, ElementVisualState state)

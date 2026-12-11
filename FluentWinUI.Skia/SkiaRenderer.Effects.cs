@@ -16,7 +16,7 @@ public sealed partial class SkiaRenderer
     private void DrawEffects(SKCanvas canvas, SKRect rect, ElementStyle style, ElementVisualState state,
         SKRect imageDeviceBounds)
     {
-        DrawShadow(canvas, rect, style);
+        DrawShadow(canvas, rect, style, state);
         DrawBackdrop(canvas, rect, style);
 
         if (style.Gradient is { } gradient)
@@ -38,6 +38,9 @@ public sealed partial class SkiaRenderer
         if (style.Border is { Width: > 0, Color.Alpha: > 0 } border)
             DrawBorder(canvas, rect, style.Radius, border);
     }
+
+    public void DrawPageBackdrop(SKCanvas canvas, float width, float height, BackdropMaterial material) =>
+        DrawBackdrop(canvas, SKRect.Create(0, 0, width, height), new ElementStyle { Backdrop = material });
 
     private void DrawBackdrop(SKCanvas canvas, SKRect rect, ElementStyle style)
     {
@@ -70,9 +73,17 @@ public sealed partial class SkiaRenderer
         DrawFill(canvas, rect, style.Radius, ToSkia(material.Tint));
     }
 
-    private void DrawShadow(SKCanvas canvas, SKRect rect, ElementStyle style)
+    private void DrawShadow(SKCanvas canvas, SKRect rect, ElementStyle style, ElementVisualState state)
     {
         var shadow = style.Shadow;
+        if (style.HoverElevation > 0 && state.Hover > 0)
+        {
+            float amount = Math.Clamp(state.Hover, 0, 1);
+            // Quantize sigma to avoid loading a different resource every animation frame.
+            float blur = MathF.Round(shadow.BlurAmount + (style.HoverElevation * 3 - shadow.BlurAmount) * amount);
+            shadow = shadow with { OffsetY = shadow.OffsetY + (style.HoverElevation * 2 - shadow.OffsetY) * amount,
+                BlurAmount = blur };
+        }
         if (shadow.Color.Alpha == 0)
             return;
 

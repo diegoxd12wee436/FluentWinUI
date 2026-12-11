@@ -15,12 +15,18 @@ public sealed class RenderNode
     public string Id { get; }
     public string Text { get; }
     public bool IsButton { get; }
+    public bool IsCard { get; internal init; }
+    public ElementControl? Control { get; internal init; }
+    public UiColor? RippleColor { get; internal init; }
     public ElementStyle Style { get; }
     internal Action? Click { get; }
     internal RenderNode[] Children { get; }
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
     internal ElementLayout Layout { get; init; }
     internal VirtualListDefinition? VirtualList { get; init; }
+    internal Delegate? Drawing { get; init; }
+    internal Func<ElementPointerPosition, bool>? ContainsPoint { get; init; }
+    internal Action<ElementPointerEvent>? PointerHandler { get; init; }
 
     internal static void AddChild(List<RenderNode> siblings, RenderNode node)
     {

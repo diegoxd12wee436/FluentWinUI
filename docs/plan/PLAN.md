@@ -142,6 +142,25 @@ Los archivos gráficos conservarán identificadores independientes del dispositi
 5. **Blur GPU a escala reducida.** Probar `CaptureScale = 0.5` como punto de partida y comparar calidad, latencia y memoria frente a resolución completa.
 6. **Windows Composition.** Investigar si una capa con superficie propia puede animar opacidad y transformación sin redibujar sus nodos en la CPU. Medir el costo de mantener esa superficie y sus texturas.
 
+### Perfiles de renderizado
+
+`RenderProfile` se puede configurar en una `FluentPage` o `FluentWindow`.
+
+- `Auto` usa GPU al ver desenfoque o una card y sigue el estado de Ahorro de energía de Windows.
+- `Performance` enumera las GPU físicas con DXGI, identifica la integrada con DXCore e intenta la dedicada antes que la integrada. ANGLE abre cada candidato por LUID y FluentWinUI confirma el LUID del dispositivo D3D11 activo. El mismo renderer Skia dibuja el blur y el glassmorphism en ambos adaptadores.
+- `BatterySaver` conserva el blur y el glassmorphism de Skia, reduce el límite de caché de 48 a 24 MiB y limita los repintados de animación a unos 30 Hz. La entrada sigue solicitando cuadros al instante.
+
+**Rendimiento** cambia el adaptador desde la galería. **Estado** muestra el controlador, el LUID confirmado y cualquier intento previo rechazado. Si ANGLE no acepta selección directa, se conserva el backend GPU habitual y su respaldo raster. **GPU de Windows** abre la preferencia por aplicación para el backend habitual. [Selección por LUID de ANGLE](https://chromium.googlesource.com/angle/angle/%2B/2ecfc5a1c29357c6e16555298771cc4d68f20d90/extensions/EGL_ANGLE_platform_angle_d3d_luid.txt)
+
+En el laboratorio, Rendimiento abrió la GTX 1650. Una compilación con un LUID dedicado inválido rechazó ese intento y siguió con la Intel UHD. Se retiró el cambio temporal de prueba.
+
+### Validación de DPI
+
+- La app declara `PerMonitorV2`. El layout y el puntero trabajan en DIPs. El host pide otro cuadro cuando cambia `XamlRoot.RasterizationScale`, incluso si las dimensiones lógicas permanecen iguales. El panel GPU de Rendimiento recrea su superficie al cambiar la escala de composición.
+- El smoke de Skia en raster pasó a 125 %, 150 % y 200 %. Comprueba píxeles interiores de glifos, activación del mismo botón y desplazamiento de la lista tras convertir píxeles a coordenadas lógicas. Se ejecuta con `dotnet run --project tests/FluentWinUI.Smoke/FluentWinUI.Smoke.csproj -c Release`.
+- En WinUI Release x64, **Guardar** abrió su diálogo y la rueda desplazó la lista virtualizada tanto en Raster como en GPU (perfil Auto, Intel UHD) a 125 % y 150 %. `GetDpiForWindow` confirmó 120 y 144 DPI en la misma ventana. En la revisión visual, las etiquetas de los controles examinados se mantuvieron legibles y completas. El árbol de UI Automation expuso **Guardar**, **Activar** e **Intensidad** en ambas escalas. Se restauró el 125 % original de Windows al terminar.
+- Pendiente repetir la revisión visual, **Guardar** y la rueda a 200 % en Raster y GPU. El selector estándar del monitor de esta prueba llegó a 175 %. También queda comprobar con Narrador los anuncios y la activación del botón, el toggle y el slider, y repetir al mover la ventana entre pantallas de escalas distintas. Windows detectó un solo monitor activo.
+
 ### Materiales e imágenes
 
 `Blur(blurAmount)` filtra lo dibujado detrás del elemento en la escena. `Acrylic(blurAmount, tint)` añade un tinte. El importe es sigma gaussiana en unidades lógicas. Un fondo completamente opaco sobre el efecto lo cubre. El laboratorio muestra sigma 0, 6 y 18 sobre la misma escena. `Gradient`, `Border`, `Shadow` y `Glow` completan el primer grupo de acabados. El renderer limita el área del blur al elemento y reutiliza los filtros.
