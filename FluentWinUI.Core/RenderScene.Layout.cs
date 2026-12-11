@@ -200,6 +200,9 @@ public sealed partial class RenderScene
         int first = (selected - middle + nodes.Length) % nodes.Length;
         float width = area.Width * layout.Strip.ItemWidthRatio;
         double centerX = area.X + (area.Width - width) / 2d;
+        double offset = layout.Strip.Offset?.Invoke() ?? 0;
+        if (double.IsFinite(offset))
+            centerX += Math.Clamp(offset, -area.Width, area.Width);
         double stride = (double)width + layout.Gap;
         float height = 0;
 

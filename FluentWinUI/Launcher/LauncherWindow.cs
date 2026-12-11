@@ -15,6 +15,7 @@ internal sealed class LauncherWindow : FluentWindow
     private const float FeatureHeight = 250;
     private readonly LauncherArtwork _artwork = new();
     private LauncherScene _journalSelection = LauncherScene.Signal;
+    private double _journalDragOffset;
     private bool _expeditionPrepared;
     private bool _dialogOpen;
 
@@ -89,7 +90,7 @@ internal sealed class LauncherWindow : FluentWindow
     private FluentElement Journal() =>
         FluentElement.Panel("journal").VStack(8).Child(
             LauncherControls.Label("journal-title", "Bitácora de expediciones", 19, 28, bold: true),
-            FluentElement.Panel("entries").CenteredStrip(() => (int)_journalSelection, itemWidthRatio: .52)
+            FluentElement.Panel("entries").CenteredStrip(() => (int)_journalSelection, () => _journalDragOffset, itemWidthRatio: .52)
                 .Height(164).Padding(11).Background("#172126").Border("#35464B").BorderRadius(13).Child(
                 Entry("La puerta de cobre", LauncherScene.Copper,
                     "Los exploradores encontraron un arco intacto al borde del barranco. Sigue las balizas ámbar para localizarlo."),
@@ -98,9 +99,75 @@ internal sealed class LauncherWindow : FluentWindow
                 Entry("Refugio al anochecer", LauncherScene.Outpost,
                     "El puesto del oeste ya tiene luz y suministros. Es el último refugio antes de cruzar la cantera.")));
 
-    private FluentElement Entry(string title, LauncherScene scene, string description) =>
-        LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene),
-            () => ActivateEntryAsync(title, scene, description));
+    private FluentElement Entry(string title, LauncherScene scene, string description)
+    {
+        float startX = 0;
+        float startY = 0;
+        bool pressed = false;
+        bool dragging = false;
+        bool suppressClick = false;
+
+        return LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene), ActivateAsync)
+            .OnPointer(TrackPointer);
+
+        Task ActivateAsync()
+        {
+            if (!suppressClick)
+                return ActivateEntryAsync(title, scene, description);
+
+            suppressClick = false;
+            return Task.CompletedTask;
+        }
+
+        void TrackPointer(ElementPointerEvent input)
+        {
+            if (input.Kind == ElementPointerEventKind.Pressed)
+            {
+                startX = input.SceneX;
+                startY = input.SceneY;
+                pressed = true;
+                suppressClick = false;
+                return;
+            }
+
+            if (!pressed)
+                return;
+
+            float distance = input.SceneX - startX;
+            if (input.Kind == ElementPointerEventKind.Moved)
+            {
+                dragging |= Math.Abs(distance) > Math.Max(8, Math.Abs(input.SceneY - startY));
+                if (dragging)
+                {
+                    float limit = input.Position.Width * .45f;
+                    _journalDragOffset = Math.Clamp(distance, -limit, limit);
+                    InvalidateSceneLayout();
+                }
+                return;
+            }
+
+            if (input.Kind is not (ElementPointerEventKind.Released or ElementPointerEventKind.Canceled))
+                return;
+
+            pressed = false;
+            if (!dragging)
+                return;
+
+            dragging = false;
+            _journalDragOffset = 0;
+            if (input.Kind == ElementPointerEventKind.Released)
+            {
+                suppressClick = input.IsOver;
+                if (Math.Abs(distance) >= Math.Clamp(input.Position.Width * .2f, 16, 56))
+                {
+                    int count = Enum.GetValues<LauncherScene>().Length;
+                    int direction = distance < 0 ? 1 : -1;
+                    _journalSelection = (LauncherScene)(((int)_journalSelection + direction + count) % count);
+                }
+            }
+            InvalidateSceneLayout();
+        }
+    }
 
     private Task ActivateEntryAsync(string title, LauncherScene scene, string description)
     {

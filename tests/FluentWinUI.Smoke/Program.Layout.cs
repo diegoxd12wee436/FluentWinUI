@@ -67,10 +67,12 @@ internal static partial class Program
     {
         var scene = new RenderScene();
         int selection = 1;
-        FluentElement.Panel("strip").CenteredStrip(() => selection, itemWidthRatio: .52).Height(64).Padding(8)
+        double offset = 0;
+        ElementPointerEvent pointer = default;
+        FluentElement.Panel("strip").CenteredStrip(() => selection, () => offset, itemWidthRatio: .52).Height(64).Padding(8)
             .Child(
                 FluentElement.Button("previous").Height(48).OnClick(() => selection = 0),
-                FluentElement.Button("featured").Height(48),
+                FluentElement.Button("featured").Height(48).OnPointer(input => pointer = input),
                 FluentElement.Button("next").Height(48)).Apply(scene);
 
         scene.Arrange(360, 160, renderer);
@@ -81,6 +83,17 @@ internal static partial class Program
         RequireNear(Center(center).X, strip.X + strip.Width / 2, "Selected card is centered");
         Require(left.ClipBounds is { } clip && left.Bounds.X < clip.X && right.Bounds.Right > clip.Right,
             "Both neighbors extend beyond the clipped track.");
+        var (x, centerY) = Center(center);
+        Require(scene.PressPointer(x, centerY), "The featured card captures the pointer.");
+        offset = 24;
+        scene.Arrange(360, 160, renderer);
+        RequireNear(Center(FindBox(scene, "featured")).X, x + 24, "The strip follows the drag offset");
+        scene.MovePointer(x + 24, centerY);
+        RequireNear(pointer.SceneX, x + 24, "Scene coordinates remain stable as the card moves");
+        RequireNear(pointer.Position.X, center.Bounds.Width / 2, "Local coordinates track the card's new position");
+        scene.CancelPointer();
+        offset = 0;
+        scene.Arrange(360, 160, renderer);
         var y = Center(left).Y;
         Require(!scene.PressPointer(strip.X + 4, y), "Clipped artwork cannot receive clicks outside the track.");
         Require(scene.PressPointer(strip.X + 12, y), "The visible portion of a neighbor takes clicks.");

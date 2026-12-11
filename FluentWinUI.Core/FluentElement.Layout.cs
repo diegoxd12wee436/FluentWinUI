@@ -7,7 +7,7 @@ internal readonly record struct LayoutPadding(float Left, float Top, float Right
 internal readonly record struct ElementLayout(
     LayoutMode Mode, float? Width, float? Height, float Gap, LayoutPadding Padding, float MinColumnWidth)
 {
-    public (Func<int> Selection, float ItemWidthRatio) Strip { get; init; }
+    public (Func<int> Selection, float ItemWidthRatio, Func<double>? Offset) Strip { get; init; }
 }
 
 public sealed partial class FluentElement
@@ -33,7 +33,12 @@ public sealed partial class FluentElement
 
     /// <summary>Centers the selected child in a clipped horizontal strip with cyclic ordering.</summary>
     /// <remarks>Invalidate the scene layout after changing the selected index.</remarks>
-    public FluentElement CenteredStrip(Func<int> selection, double itemWidthRatio = .5, double gap = 12)
+    public FluentElement CenteredStrip(Func<int> selection, double itemWidthRatio = .5, double gap = 12) =>
+        CenteredStrip(selection, offset: null, itemWidthRatio, gap);
+
+    /// <summary>Centers the selected child with an optional horizontal offset in layout units.</summary>
+    /// <remarks>Invalidate the scene layout after changing the selected index or offset.</remarks>
+    public FluentElement CenteredStrip(Func<int> selection, Func<double>? offset, double itemWidthRatio = .5, double gap = 12)
     {
         ArgumentNullException.ThrowIfNull(selection);
         float ratio = FluentNumber.Positive(itemWidthRatio, nameof(itemWidthRatio));
@@ -41,7 +46,7 @@ public sealed partial class FluentElement
             throw new ArgumentOutOfRangeException(nameof(itemWidthRatio));
 
         SetLayout(LayoutMode.CenteredStrip, gap);
-        _layout = _layout with { Strip = (selection, ratio) };
+        _layout = _layout with { Strip = (selection, ratio, offset) };
         return this;
     }
 

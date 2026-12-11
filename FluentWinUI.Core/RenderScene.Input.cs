@@ -117,7 +117,7 @@ public sealed partial class RenderScene
             return false;
 
         var (x, y) = _lastPointerPosition;
-        handler(new ElementPointerEvent(kind, LocalPoint(box.Bounds, x, y), isOver));
+        handler(new ElementPointerEvent(kind, LocalPoint(box.Bounds, x, y), isOver) { SceneX = x, SceneY = y });
         return true;
     }
 

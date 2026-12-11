@@ -11,7 +11,14 @@ public enum ElementPointerEventKind { Entered, Moved, Exited, Pressed, Released,
 
 /// <summary>A pointer event. IsOver indicates whether this element is the topmost hit.</summary>
 public readonly record struct ElementPointerEvent(
-    ElementPointerEventKind Kind, ElementPointerPosition Position, bool IsOver);
+    ElementPointerEventKind Kind, ElementPointerPosition Position, bool IsOver)
+{
+    /// <summary>Horizontal position in scene coordinates, independent of element movement.</summary>
+    public float SceneX { get; internal init; }
+
+    /// <summary>Vertical position in scene coordinates, independent of element movement.</summary>
+    public float SceneY { get; internal init; }
+}
 
 public sealed partial class FluentElement
 {
