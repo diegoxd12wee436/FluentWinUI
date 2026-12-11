@@ -13,6 +13,7 @@ public sealed partial class FluentElement : IFluentParent
     private bool _isButton;
     private bool _isCard;
     private Action? _click;
+    private Func<Task>? _clickAsync;
 
     private FluentElement(string id)
     {
@@ -58,6 +59,17 @@ public sealed partial class FluentElement : IFluentParent
     {
         ArgumentNullException.ThrowIfNull(click);
         _click = click;
+        _clickAsync = null;
+        return this;
+    }
+
+    /// <summary>Runs one asynchronous activation at a time per mounted element.</summary>
+    /// <remarks>Further activations are ignored until the task finishes. Cancellation also releases the element.</remarks>
+    public FluentElement OnClickAsync(Func<Task> click)
+    {
+        ArgumentNullException.ThrowIfNull(click);
+        _clickAsync = click;
+        _click = null;
         return this;
     }
 
@@ -71,7 +83,7 @@ public sealed partial class FluentElement : IFluentParent
     }
 
     internal RenderNode CreateNode() =>
-        new(_id, _text, _isButton, ResolveStyle(), _click, _children.ToArray())
+        new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } click ? GuardAsyncClick(click) : _click, _children.ToArray())
         {
             Transition = _transition,
             Layout = _layout,
@@ -83,6 +95,31 @@ public sealed partial class FluentElement : IFluentParent
             ContainsPoint = _containsPoint,
             PointerHandler = _pointerHandler
         };
+
+    private static Action GuardAsyncClick(Func<Task> click)
+    {
+        int running = 0;
+        return Invoke;
+
+        async void Invoke()
+        {
+            if (Interlocked.CompareExchange(ref running, 1, 0) != 0)
+                return;
+
+            try
+            {
+                await click();
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancellation ends this activation without preventing a later one.
+            }
+            finally
+            {
+                Volatile.Write(ref running, 0);
+            }
+        }
+    }
 
     void IFluentParent.Add(RenderNode node)
     {

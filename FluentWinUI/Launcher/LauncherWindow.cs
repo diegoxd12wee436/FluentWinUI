@@ -99,8 +99,8 @@ internal sealed class LauncherWindow : FluentWindow
         LauncherControls.Label("hero-title", "Umbral de cobre", 34, 50, bold: true).Apply(copy);
         LauncherControls.Label("hero-description", "Cruza las islas de la cantera\ny descubre qué hay tras la puerta.",
             14, 49, LauncherControls.Subtitle).LineHeight(20).Apply(copy);
-        LauncherControls.ActionButton("prepare", "Preparar partida", () => _ = PrepareExpeditionAsync(), primary: true)
-            .Size(166, 40).Apply(copy);
+        LauncherControls.ActionButton("prepare", "Preparar partida", primary: true)
+            .Size(166, 40).OnClickAsync(PrepareExpeditionAsync).Apply(copy);
         copy.Apply(feature);
         return feature;
     }
@@ -113,7 +113,8 @@ internal sealed class LauncherWindow : FluentWindow
         LauncherControls.Label("pilot-name", "Nora Vela", 20, 31, bold: true).TextAlign(TextAlignment.Center).Apply(profile);
         LauncherControls.Label("pilot-role", "Exploradora local", 13, 24, LauncherControls.Subtitle)
             .TextAlign(TextAlignment.Center).Apply(profile);
-        LauncherControls.ActionButton("open-profile", "Ver perfil", () => _ = OpenProfileAsync()).Height(36).Apply(profile);
+        LauncherControls.ActionButton("open-profile", "Ver perfil").Height(36)
+            .OnClickAsync(OpenProfileAsync).Apply(profile);
         return profile;
     }
 

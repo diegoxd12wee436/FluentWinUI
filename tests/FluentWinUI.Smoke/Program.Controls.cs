@@ -63,7 +63,46 @@ internal static partial class Program
         Require(scene.GetVisualState(scene.Boxes[0].Node).Hover == 1, "Hovering card content also elevates the card.");
         Require(!scene.HasActiveAnimations, "Control animations can return to idle.");
         CheckFractionalButton(renderer);
+        CheckAsyncClick(renderer);
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
+    }
+
+    private static void CheckAsyncClick(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        var pending = new TaskCompletionSource();
+        int opens = 0;
+        FluentElement.Button("prepare").Text("Preparar partida").OnClickAsync(() =>
+        {
+            opens++;
+            return pending.Task;
+        }).Apply(scene);
+        scene.Arrange(300, 170, renderer);
+        var box = scene.Boxes[0];
+        var (x, y) = Center(box);
+
+        Click();
+        Click();
+        scene.Activate(box.Node);
+        Require(opens == 1, "A double click and another activation start only one pending dialog.");
+
+        pending.SetResult();
+        Require(opens == 1, "The second click is discarded instead of running after the dialog closes.");
+        pending = new TaskCompletionSource();
+        Click();
+        Require(opens == 2, "A click can reopen the dialog after it closes.");
+        pending.SetCanceled();
+        pending = new TaskCompletionSource();
+        scene.Activate(box.Node);
+        Require(opens == 3, "Cancellation allows the button to be activated again.");
+        pending.SetResult();
+        Console.WriteLine("Async button double click, reactivation, and cancellation passed.");
+
+        void Click()
+        {
+            Require(scene.PressPointer(x, y), "The async button takes pointer input.");
+            scene.ReleasePointer(x, y)?.Invoke();
+        }
     }
 
     private static void CheckFractionalButton(SkiaRenderer renderer)

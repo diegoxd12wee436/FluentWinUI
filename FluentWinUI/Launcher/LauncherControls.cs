@@ -21,11 +21,11 @@ internal static class LauncherControls
         string color = Foreground, bool bold = false) =>
         FluentElement.Design(id).Text(text).FontSize(fontSize).Height(height).TextColor(color).Bold(bold);
 
-    internal static FluentElement ActionButton(string id, string text, Action activate, bool primary = false) =>
+    internal static FluentElement ActionButton(string id, string text, bool primary = false) =>
         FluentElement.Button(id).Text(text).FontSize(14).FontWeight(TextWeight.SemiBold)
             .TextColor(primary ? "#10211C" : Foreground).Background(primary ? Accent : "#27373E")
             .Hover(bg: primary ? "#C2F6E4" : "#364C54").BorderRadius(8)
-            .Animate(AnimationCurve.EaseOut, 120).OnClick(activate);
+            .Animate(AnimationCurve.EaseOut, 120);
 
     internal static FluentElement RailButton(string label, LauncherIcon icon, Action activate, bool primary = false)
     {
