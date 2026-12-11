@@ -136,7 +136,7 @@ internal sealed class LauncherWindow : FluentWindow
         {
             var dialog = FluentDialog.Design(title).Text(body).Style(LauncherControls.DialogStyle);
             if (confirm is null)
-                dialog.Size(420, 198).BorderRadius(12).Background("#26343A");
+                dialog.Size(420, 224).BorderRadius(12).Background("#26343A");
             else
                 dialog.Size(460, 224).BorderRadius(18).Background("#1D282E")
                     .PrimaryButton(confirm, background: LauncherControls.Accent, textColor: "#10211C");
