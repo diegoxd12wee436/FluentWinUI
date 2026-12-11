@@ -5,7 +5,7 @@ internal readonly record struct VirtualListDefinition(int ItemCount, float ItemH
     internal double Extent => (double)ItemCount * ItemHeight;
 }
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private VirtualListDefinition? _virtualList;
 

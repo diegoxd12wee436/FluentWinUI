@@ -10,7 +10,7 @@ internal readonly record struct ElementLayout(
     public (Func<int> Selection, float ItemWidthRatio, Func<double>? Offset) Strip { get; init; }
 }
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private ElementLayout _layout = new(LayoutMode.Vertical, null, null, 8, default, 160);
 

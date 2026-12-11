@@ -1,6 +1,6 @@
 namespace FluentWinUI.Core;
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private LinearGradient? _gradient;
     private ElementBorder _border;

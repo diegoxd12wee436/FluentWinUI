@@ -21,6 +21,7 @@ public readonly record struct UiColor(byte Red, byte Green, byte Blue, byte Alph
 public readonly record struct ElementStyle(UiColor Background, UiColor Foreground, UiColor? HoverBackground, float Radius)
 {
     public float HoverScale { get; init; } = 1;
+    public bool HasCustomForeground { get; init; }
     public TextStyle Typography { get; init; } = new();
     public TextAlignment TextAlignment { get; init; }
     public LinearGradient? Gradient { get; init; }

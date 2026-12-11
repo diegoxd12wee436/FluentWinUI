@@ -94,13 +94,17 @@ public sealed partial class RenderScene
         float innerY = Position((double)slot.Y + padding.Top);
         float innerWidth = Coordinate((double)width - padding.Left - padding.Right);
 
-        float minimumHeight = node.IsButton ? 44 : node.Text.Length > 0 ? 32 : 0;
+        float minimumHeight = node.TextBox is { } editor ? editor.AcceptsReturn ? 104 : 64
+            : node.IsButton ? 44 : node.Text.Length > 0 ? 32 : 0;
         float labelHeight = Math.Max(minimumHeight, Coordinate(text.Height + (node.IsButton ? 12d : 0)));
         if (icon is { } labelIcon)
             labelHeight = Math.Max(labelHeight, labelIcon.Size);
         float? fixedHeight = rowHeight ?? layout.Height;
         if (fixedHeight is float heightLimit)
-            labelHeight = Math.Min(labelHeight, Coordinate((double)heightLimit - padding.Top - padding.Bottom));
+        {
+            float available = Coordinate((double)heightLimit - padding.Top - padding.Bottom);
+            labelHeight = node.TextBox is null ? Math.Min(labelHeight, available) : available;
+        }
 
         float childY = Position((double)innerY + labelHeight);
         float childHeight = 0;

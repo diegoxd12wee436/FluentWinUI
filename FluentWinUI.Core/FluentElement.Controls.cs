@@ -6,7 +6,7 @@ public enum ControlKind { Toggle, Slider }
 internal readonly record struct ToggleAppearance(UiColor? On, UiColor? Off, UiColor? Thumb,
     float? Width, float? Height, float? Radius, float? ThumbInset);
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private Func<ElementControl>? _controlFactory;
     private Action<double>? _valueChanged;

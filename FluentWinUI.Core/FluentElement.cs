@@ -5,7 +5,7 @@ public interface IFluentParent
     void Add(RenderNode node);
 }
 
-public sealed partial class FluentElement : IFluentParent
+public partial class FluentElement : IFluentParent
 {
     private readonly string _id;
     private readonly List<RenderNode> _children = [];
@@ -15,7 +15,7 @@ public sealed partial class FluentElement : IFluentParent
     private Action? _click;
     private Func<Task>? _clickAsync;
 
-    private FluentElement(string id)
+    private protected FluentElement(string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         _id = id;
@@ -25,6 +25,7 @@ public sealed partial class FluentElement : IFluentParent
     public static FluentElement Design(string id) => new(id);
 
     public static FluentElement Button(string id) => Design(id).AsButton();
+    public static FluentTextBox TextBox(string id, string label) => new(id, label);
     public static FluentElement Panel(string id) => Design(id);
     public static FluentElement Card(string id)
     {
@@ -112,6 +113,7 @@ public sealed partial class FluentElement : IFluentParent
             VirtualList = _virtualList,
             IsCard = _isCard,
             Control = _controlFactory?.Invoke(),
+            TextBox = this as FluentTextBox,
             RippleColor = _rippleColor,
             Drawing = Drawing,
             ContainsPoint = _containsPoint,

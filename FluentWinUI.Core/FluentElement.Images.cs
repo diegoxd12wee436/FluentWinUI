@@ -5,7 +5,7 @@ public enum ImageFit { Cover, Contain, Stretch }
 public readonly record struct ElementImage(string Path, ImageFit Fit);
 internal readonly record struct ElementIcon(ElementImage Source, float Size, float Gap);
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private ElementImage? _image;
     private ElementIcon? _icon;

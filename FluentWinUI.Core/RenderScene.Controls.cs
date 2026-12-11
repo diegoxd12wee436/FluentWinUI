@@ -20,9 +20,17 @@ public sealed partial class RenderScene
 
     public bool IsInteractive(LayoutBox box)
     {
-        if ((!HardwareCardsEnabled && box.GpuCard is not null) || !box.Node.IsButton)
+        return box.Node.IsButton && IsVisible(box, box.Bounds);
+    }
+
+    public bool IsFocusable(LayoutBox box) =>
+        box.Node.TextBox is not null ? IsVisible(box, box.ContentBounds) : IsInteractive(box);
+
+    private bool IsVisible(LayoutBox box, UiRect bounds)
+    {
+        if (!HardwareCardsEnabled && box.GpuCard is not null)
             return false;
-        var visible = box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
+        var visible = bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
         return visible.Width > 0 && visible.Height > 0;
     }
 
@@ -42,10 +50,14 @@ public sealed partial class RenderScene
 
     public bool FocusNode(RenderNode node)
     {
-        if (!TryGetInteractiveBox(node, out _))
-            return false;
-        Focused = node;
-        return true;
+        foreach (var box in _boxes)
+        {
+            if (box.Node != node || !IsFocusable(box))
+                continue;
+            Focused = node;
+            return true;
+        }
+        return false;
     }
 
     public bool MoveFocus(bool reverse)
@@ -62,7 +74,7 @@ public sealed partial class RenderScene
         int step = reverse ? -1 : 1;
         for (int i = start + step; i >= 0 && i < _boxes.Count; i += step)
         {
-            if (IsInteractive(_boxes[i]))
+            if (IsFocusable(_boxes[i]))
             {
                 Focused = _boxes[i].Node;
                 return true;

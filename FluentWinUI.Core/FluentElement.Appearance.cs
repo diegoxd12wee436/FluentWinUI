@@ -1,6 +1,6 @@
 namespace FluentWinUI.Core;
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private UiColor? _background;
     private UiColor? _foreground;
@@ -55,6 +55,7 @@ public sealed partial class FluentElement
             _radius ?? (_isButton ? 8 : 0))
         {
             HoverScale = _hoverScale,
+            HasCustomForeground = _foreground is not null,
             Typography = _typography,
             TextAlignment = _textAlignment,
             Gradient = _gradient,

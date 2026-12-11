@@ -20,7 +20,7 @@ public readonly record struct ElementPointerEvent(
     public float SceneY { get; internal init; }
 }
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private Func<ElementPointerPosition, bool>? _containsPoint;
     private Action<ElementPointerEvent>? _pointerHandler;
