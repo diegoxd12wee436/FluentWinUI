@@ -1,11 +1,14 @@
 namespace FluentWinUI.Core;
 
-internal enum LayoutMode { Vertical, Horizontal, Grid, Overlay }
+internal enum LayoutMode { Vertical, Horizontal, Grid, Overlay, CenteredStrip }
 
 internal readonly record struct LayoutPadding(float Left, float Top, float Right, float Bottom);
 
 internal readonly record struct ElementLayout(
-    LayoutMode Mode, float? Width, float? Height, float Gap, LayoutPadding Padding, float MinColumnWidth);
+    LayoutMode Mode, float? Width, float? Height, float Gap, LayoutPadding Padding, float MinColumnWidth)
+{
+    public (Func<int> Selection, float ItemWidthRatio) Strip { get; init; }
+}
 
 public sealed partial class FluentElement
 {
@@ -27,6 +30,20 @@ public sealed partial class FluentElement
 
     /// <summary>Arranges children at the same origin in their order of insertion.</summary>
     public FluentElement Overlay() => SetLayout(LayoutMode.Overlay, null);
+
+    /// <summary>Centers the selected child in a clipped horizontal strip with cyclic ordering.</summary>
+    /// <remarks>Invalidate the scene layout after changing the selected index.</remarks>
+    public FluentElement CenteredStrip(Func<int> selection, double itemWidthRatio = .5, double gap = 12)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        float ratio = FluentNumber.Positive(itemWidthRatio, nameof(itemWidthRatio));
+        if (itemWidthRatio > 1)
+            throw new ArgumentOutOfRangeException(nameof(itemWidthRatio));
+
+        SetLayout(LayoutMode.CenteredStrip, gap);
+        _layout = _layout with { Strip = (selection, ratio) };
+        return this;
+    }
 
     public FluentElement Size(double width, double height)
     {

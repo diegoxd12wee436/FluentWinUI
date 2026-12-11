@@ -59,7 +59,38 @@ internal static partial class Program
         RequireNear(rowBox.Bounds.Right - autoBox.Bounds.Right, 12, "An automatic sibling fills the remaining padded width");
 
         CheckAncestorClip(renderer);
+        CheckCenteredStrip(renderer);
         Console.WriteLine("Grid, stack alignment, reflow, hit testing and ancestor clip passed.");
+    }
+
+    private static void CheckCenteredStrip(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        int selection = 1;
+        FluentElement.Panel("strip").CenteredStrip(() => selection, itemWidthRatio: .52).Height(64).Padding(8)
+            .Child(
+                FluentElement.Button("previous").Height(48).OnClick(() => selection = 0),
+                FluentElement.Button("featured").Height(48),
+                FluentElement.Button("next").Height(48)).Apply(scene);
+
+        scene.Arrange(360, 160, renderer);
+        var strip = FindBox(scene, "strip").Bounds;
+        var left = FindBox(scene, "previous");
+        var center = FindBox(scene, "featured");
+        var right = FindBox(scene, "next");
+        RequireNear(Center(center).X, strip.X + strip.Width / 2, "Selected card is centered");
+        Require(left.ClipBounds is { } clip && left.Bounds.X < clip.X && right.Bounds.Right > clip.Right,
+            "Both neighbors extend beyond the clipped track.");
+        var y = Center(left).Y;
+        Require(!scene.PressPointer(strip.X + 4, y), "Clipped artwork cannot receive clicks outside the track.");
+        Require(scene.PressPointer(strip.X + 12, y), "The visible portion of a neighbor takes clicks.");
+        scene.ReleasePointer(strip.X + 12, y)?.Invoke();
+        Require(selection == 0, "The neighboring button changes the selection.");
+
+        scene.Arrange(270, 160, renderer);
+        strip = FindBox(scene, "strip").Bounds;
+        RequireNear(Center(FindBox(scene, "previous")).X, strip.X + strip.Width / 2, "A new selection stays centered after resizing");
+        Require(FindBox(scene, "next").Bounds.X < strip.X, "The preceding neighbor wraps around.");
     }
 
     private static void CheckChildComposition()

@@ -47,18 +47,44 @@ internal sealed class LauncherArtwork : IDisposable
         canvas.DrawRoundRect(new SKRect(.5f, .5f, frame.Right - .5f, frame.Bottom - .5f), 14, 14, paint);
     }
 
-    internal void DrawNews(SkiaDrawingContext context, LauncherScene scene)
+    internal void DrawNews(SkiaDrawingContext context, LauncherScene scene, bool featured)
     {
-        var frame = SKRect.Create(8, 8, Math.Max(0, context.Width - 16), 84);
+        var frame = SKRect.Create(7, 7, Math.Max(0, context.Width - 14), 90);
         if (frame.Width <= 0)
             return;
 
-        using var round = new SKRoundRect(frame, 7, 7);
-        context.Canvas.ClipRoundRect(round, antialias: true);
-        Sky(context.Canvas, frame, scene);
-        float scale = Math.Min(frame.Width / 310, frame.Height / 159);
-        DrawPicture(context.Canvas, _scenes[(int)scene], frame.MidX - ArtWidth * scale / 2,
-            frame.MidY - ArtHeight * scale * .51f, scale);
+        var canvas = context.Canvas;
+        int saved = canvas.Save();
+        using var imageClip = new SKRoundRect(frame, 5, 5);
+        canvas.ClipRoundRect(imageClip, antialias: true);
+        Sky(canvas, frame, scene);
+        float scale = Math.Min(frame.Width / 240,
+            Math.Clamp(frame.Width / 510, frame.Height / 162, frame.Height / 124));
+        DrawPicture(canvas, _scenes[(int)scene], frame.MidX - ArtWidth * scale / 2,
+            frame.MidY - ArtHeight * scale * .54f, scale);
+        if (!featured)
+            canvas.DrawColor(new SKColor(9, 16, 21, context.IsHovered ? (byte)35 : (byte)105), SKBlendMode.SrcOver);
+        canvas.RestoreToCount(saved);
+
+        if (!featured || context.Width < 75)
+            return;
+
+        using var paint = new SKPaint { IsAntialias = true, Color = Accent(scene) };
+        paint.Style = SKPaintStyle.Stroke;
+        var outline = new SKRect(.5f, .5f, context.Width - .5f, context.Height - .5f);
+        canvas.DrawRoundRect(outline, 9, 9, paint);
+
+        float x = context.Width - 33;
+        float y = context.Height - 34;
+        paint.Style = SKPaintStyle.Fill;
+        paint.Color = Accent(scene).WithAlpha(43);
+        canvas.DrawRoundRect(SKRect.Create(x, y, 24, 24), 4, 4, paint);
+        paint.Color = Accent(scene);
+        paint.StrokeWidth = 1.5f;
+        paint.StrokeCap = SKStrokeCap.Round;
+        canvas.DrawLine(x + 8, y + 16, x + 16, y + 8, paint);
+        canvas.DrawLine(x + 11, y + 8, x + 16, y + 8, paint);
+        canvas.DrawLine(x + 16, y + 8, x + 16, y + 13, paint);
     }
 
     internal static void Mark(SkiaDrawingContext context)

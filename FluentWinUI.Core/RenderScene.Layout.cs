@@ -112,7 +112,7 @@ public sealed partial class RenderScene
         {
             var childArea = new UiRect(innerX, childY, innerWidth, 0);
             var childClip = clip;
-            if (layout.Width is not null || fixedHeight is not null)
+            if (layout.Width is not null || fixedHeight is not null || layout.Mode == LayoutMode.CenteredStrip)
             {
                 float contentBottom = fixedHeight is float explicitHeight
                     ? Position((double)slot.Y + explicitHeight - padding.Bottom)
@@ -123,6 +123,7 @@ public sealed partial class RenderScene
             childHeight = layout.Mode switch
             {
                 LayoutMode.Horizontal => ArrangeHorizontal(node.Children, childArea, layout.Gap, textMeasurer, childClip),
+                LayoutMode.CenteredStrip => ArrangeCenteredStrip(node.Children, childArea, layout, textMeasurer, childClip),
                 LayoutMode.Grid => ArrangeGrid(node.Children, childArea, layout, textMeasurer, childClip),
                 LayoutMode.Overlay => ArrangeOverlay(node.Children, childArea, textMeasurer, childClip),
                 _ => ArrangeVertical(node.Children, childArea, layout.Gap, textMeasurer, childClip)
@@ -182,6 +183,28 @@ public sealed partial class RenderScene
             height = Math.Max(height, bounds.Height);
             x += slotWidth + gap;
             remaining -= slotWidth;
+        }
+
+        return height;
+    }
+
+    private float ArrangeCenteredStrip(RenderNode[] nodes, UiRect area, ElementLayout layout,
+        ITextMeasurer? textMeasurer, UiRect? clip)
+    {
+        int middle = nodes.Length / 2;
+        int selected = Math.Clamp(layout.Strip.Selection(), 0, nodes.Length - 1);
+        int first = (selected - middle + nodes.Length) % nodes.Length;
+        float width = area.Width * layout.Strip.ItemWidthRatio;
+        double centerX = area.X + (area.Width - width) / 2d;
+        double stride = (double)width + layout.Gap;
+        float height = 0;
+
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            float x = Position(centerX + (i - middle) * stride);
+            var bounds = ArrangeNode(nodes[(first + i) % nodes.Length], new(x, area.Y, width, 0),
+                textMeasurer, clip, fillWidth: true);
+            height = Math.Max(height, bounds.Height);
         }
 
         return height;

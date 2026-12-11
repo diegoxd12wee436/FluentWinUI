@@ -41,6 +41,12 @@ internal sealed partial class FluentSurface
         RequestFrame();
     }
 
+    internal void InvalidateSceneLayout()
+    {
+        _layoutDirty = true;
+        RequestFrame();
+    }
+
     internal void RequestFrame()
     {
         if (_renderer is null || _frameQueued)

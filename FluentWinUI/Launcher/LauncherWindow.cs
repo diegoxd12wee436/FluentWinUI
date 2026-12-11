@@ -14,6 +14,7 @@ internal sealed class LauncherWindow : FluentWindow
 {
     private const float FeatureHeight = 250;
     private readonly LauncherArtwork _artwork = new();
+    private LauncherScene _journalSelection = LauncherScene.Signal;
     private bool _expeditionPrepared;
     private bool _dialogOpen;
 
@@ -88,7 +89,8 @@ internal sealed class LauncherWindow : FluentWindow
     private FluentElement Journal() =>
         FluentElement.Panel("journal").VStack(8).Child(
             LauncherControls.Label("journal-title", "Bitácora de expediciones", 19, 28, bold: true),
-            FluentElement.Panel("entries").HStack(12).Child(
+            FluentElement.Panel("entries").CenteredStrip(() => (int)_journalSelection, itemWidthRatio: .52)
+                .Height(164).Padding(11).Background("#172126").Border("#35464B").BorderRadius(13).Child(
                 Entry("La puerta de cobre", LauncherScene.Copper,
                     "Los exploradores encontraron un arco intacto al borde del barranco. Sigue las balizas ámbar para localizarlo."),
                 Entry("Señales del abismo", LauncherScene.Signal,
@@ -97,8 +99,18 @@ internal sealed class LauncherWindow : FluentWindow
                     "El puesto del oeste ya tiene luz y suministros. Es el último refugio antes de cruzar la cantera.")));
 
     private FluentElement Entry(string title, LauncherScene scene, string description) =>
-        LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene),
-            () => _ = ShowAsync(title, description));
+        LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene),
+            () => ActivateEntryAsync(title, scene, description));
+
+    private Task ActivateEntryAsync(string title, LauncherScene scene, string description)
+    {
+        if (_journalSelection == scene)
+            return ShowAsync(title, description);
+
+        _journalSelection = scene;
+        InvalidateSceneLayout();
+        return Task.CompletedTask;
+    }
 
     private async Task PrepareExpeditionAsync()
     {

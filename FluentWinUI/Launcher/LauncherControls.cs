@@ -42,11 +42,11 @@ internal static class LauncherControls
             : button.Shapes(color, draw => DrawIcon(draw, icon));
     }
 
-    internal static FluentElement NewsCard(string title, Action<SkiaDrawingContext> illustration, Action activate) =>
-        FluentElement.Button(title).Text(title).Height(142).Padding(6, 100, 6, 6)
+    internal static FluentElement NewsCard(string title, Action<SkiaDrawingContext> illustration, Func<Task> activate) =>
+        FluentElement.Button(title).Text(title).Height(142).Padding(5, 102, 37, 7)
             .TextAlign(TextAlignment.Left).FontSize(15).FontWeight(TextWeight.SemiBold).TextColor(Foreground)
-            .Background("#1D282E").Hover(bg: "#2A3A42").Border("#35464B").BorderRadius(11)
-            .Animate(AnimationCurve.EaseOut, 120).Draw(illustration).OnClick(activate);
+            .Background("#1D282E").Hover(bg: "#2A3A42").Border("#35464B").BorderRadius(9)
+            .Animate(AnimationCurve.EaseOut, 120).Draw(illustration).OnClickAsync(activate);
 
     internal static FluentElement Status(string id, Func<bool> isPrepared) =>
         FluentElement.Design(id).Height(40).Background("#1E2C30").Border("#374B50").BorderRadius(9)

@@ -32,4 +32,7 @@ public partial class FluentWindow : Window, IFluentParent
 
     /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
     public void InvalidateDrawing() => _surface.RequestFrame();
+
+    /// <summary>Requests layout and redraw from the UI thread after changing layout input.</summary>
+    public void InvalidateSceneLayout() => _surface.InvalidateSceneLayout();
 }
