@@ -62,7 +62,8 @@ public sealed partial class FluentElement
             Shadow = _shadow,
             Backdrop = _backdrop,
             HoverElevation = _hoverElevation,
-            Image = _image
+            Image = _image,
+            Icon = _icon
         };
     }
 }

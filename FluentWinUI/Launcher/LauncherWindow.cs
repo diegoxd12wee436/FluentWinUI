@@ -75,7 +75,7 @@ internal sealed class LauncherWindow : FluentWindow
                         LauncherControls.Label("hero-description", "Cruza las islas de la cantera\ny descubre qué hay tras la puerta.",
                             14, 49, LauncherControls.Subtitle).LineHeight(20),
                         LauncherControls.ActionButton("prepare", "Preparar partida", primary: true)
-                            .Size(166, 40).OnClickAsync(PrepareExpeditionAsync)));
+                            .Size(166, 40).Icon("Assets/Play.svg", size: 18).OnClickAsync(PrepareExpeditionAsync)));
 
     private FluentElement Profile() =>
         FluentElement.Panel("pilot-card").Size(196, FeatureHeight).VStack(6).Padding(13)

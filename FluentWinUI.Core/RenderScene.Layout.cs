@@ -84,8 +84,10 @@ public sealed partial class RenderScene
         var layout = node.Layout;
         var padding = layout.Padding;
         var text = MeasureLabel(node, textMeasurer);
+        var icon = node.Style.Icon;
+        double iconWidth = icon is { } glyph ? (double)glyph.Size + (node.Text.Length == 0 ? 0 : glyph.Gap) : 0;
         float desiredWidth = node.IsButton && node.Children.Length == 0 && !fillWidth
-            ? Math.Max(160, Coordinate((double)text.Width + 24 + padding.Left + padding.Right))
+            ? Math.Max(160, Coordinate((double)text.Width + iconWidth + 24 + padding.Left + padding.Right))
             : slot.Width;
         float width = Math.Min(layout.Width ?? desiredWidth, slot.Width);
         float innerX = Position((double)slot.X + padding.Left);
@@ -94,6 +96,8 @@ public sealed partial class RenderScene
 
         float minimumHeight = node.IsButton ? 44 : node.Text.Length > 0 ? 32 : 0;
         float labelHeight = Math.Max(minimumHeight, Coordinate(text.Height + (node.IsButton ? 12d : 0)));
+        if (icon is { } labelIcon)
+            labelHeight = Math.Max(labelHeight, labelIcon.Size);
         float? fixedHeight = rowHeight ?? layout.Height;
         if (fixedHeight is float heightLimit)
             labelHeight = Math.Min(labelHeight, Coordinate((double)heightLimit - padding.Top - padding.Bottom));
