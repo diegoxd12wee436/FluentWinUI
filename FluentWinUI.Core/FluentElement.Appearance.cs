@@ -13,6 +13,7 @@ public partial class FluentElement
     private ThemeColor? _pressedToken;
     private FluentButtonVariant? _buttonVariant;
     private float? _radius;
+    private ElementCornerRadii? _cornerRadii;
     private float _hoverScale = 1;
     private (AnimationCurve Curve, TimeSpan Duration) _transition;
 
@@ -77,6 +78,18 @@ public partial class FluentElement
     public FluentElement BorderRadius(double radius)
     {
         _radius = FluentNumber.NonNegative(radius, nameof(radius));
+        _cornerRadii = null;
+        return this;
+    }
+
+    /// <summary>Sets four corner radii in DIPs, clockwise from the top left.</summary>
+    public FluentElement BorderRadius(double topLeft, double topRight, double bottomRight, double bottomLeft)
+    {
+        _cornerRadii = new(FluentNumber.NonNegative(topLeft, nameof(topLeft)),
+            FluentNumber.NonNegative(topRight, nameof(topRight)),
+            FluentNumber.NonNegative(bottomRight, nameof(bottomRight)),
+            FluentNumber.NonNegative(bottomLeft, nameof(bottomLeft)));
+        _radius = null;
         return this;
     }
 
@@ -139,6 +152,7 @@ public partial class FluentElement
             _hover ?? (!themed && defaultFill ? new UiColor(0, 63, 156) : null),
             _radius ?? (_isButton ? 8 : 0))
         {
+            CornerRadii = _cornerRadii,
             HoverScale = _hoverScale,
             HasCustomForeground = _foreground is not null || _foregroundToken is not null || _paintForeground is not null,
             BackgroundToken = _backgroundToken ?? (themed && defaultFill

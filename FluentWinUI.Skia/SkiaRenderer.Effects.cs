@@ -16,32 +16,33 @@ public sealed partial class SkiaRenderer
     private void DrawEffects(SKCanvas canvas, SKRect rect, ElementStyle style, ElementVisualState state,
         SKRect imageDeviceBounds, TimeSpan elapsed)
     {
+        var corners = style.Corners;
         DrawOuterShadows(canvas, rect, style, state);
         DrawBackdrop(canvas, rect, style);
 
         if (style.HasGradient)
         {
             if (style.GradientFill is { } fill)
-                DrawGradientFill(canvas, rect, style.Radius, fill, elapsed);
+                DrawGradientFill(canvas, rect, corners, fill, elapsed);
             else if (style.Gradient is { } gradient)
-                DrawGradient(canvas, rect, style.Radius, gradient);
+                DrawGradient(canvas, rect, corners, gradient);
             if (style.HoverBackground is { } hover)
             {
                 float strength = Math.Clamp(state.Hover, 0, 1);
-                DrawFill(canvas, rect, style.Radius, ToSkia(hover).WithAlpha((byte)(hover.Alpha * strength)));
+                DrawFill(canvas, rect, corners, ToSkia(hover).WithAlpha((byte)(hover.Alpha * strength)));
             }
             var pressed = style.PressedBackground is { } color ? ToSkia(color) : new SKColor(0, 0, 0, 38);
-            DrawFill(canvas, rect, style.Radius, pressed.WithAlpha((byte)(pressed.Alpha * Math.Clamp(state.Press, 0, 1))));
+            DrawFill(canvas, rect, corners, pressed.WithAlpha((byte)(pressed.Alpha * Math.Clamp(state.Press, 0, 1))));
         }
         else
         {
-            DrawFill(canvas, rect, style.Radius, GetBackground(style, state));
+            DrawFill(canvas, rect, corners, GetBackground(style, state));
         }
 
         DrawImage(canvas, rect, imageDeviceBounds, style, state.Press);
         DrawInsetShadows(canvas, rect, style);
-        if (style.Border is { Width: > 0, Color.Alpha: > 0 } border)
-            DrawBorder(canvas, rect, style.Radius, border);
+        if (style.Border.IsVisible)
+            DrawBorder(canvas, rect, corners, style.Border);
     }
 
     public void DrawPageBackdrop(SKCanvas canvas, float width, float height, BackdropMaterial material) =>
@@ -57,15 +58,7 @@ public sealed partial class SkiaRenderer
             if (filter is not null)
             {
                 canvas.Save();
-                if (style.Radius > 0)
-                {
-                    _roundedClip.SetRect(rect, style.Radius, style.Radius);
-                    canvas.ClipRoundRect(_roundedClip, SKClipOperation.Intersect, antialias: true);
-                }
-                else
-                {
-                    canvas.ClipRect(rect);
-                }
+                ClipOutline(canvas, rect, style.Corners);
 
                 // Replace the sampled backdrop so translucent pixels are not blended over themselves.
                 var layer = new SKCanvasSaveLayerRec { Bounds = rect, Backdrop = filter, Paint = _replaceBackdrop };
@@ -75,21 +68,27 @@ public sealed partial class SkiaRenderer
             }
         }
 
-        DrawFill(canvas, rect, style.Radius, ToSkia(material.Tint));
+        DrawFill(canvas, rect, style.Corners, ToSkia(material.Tint));
     }
 
-    private void DrawGradient(SKCanvas canvas, SKRect rect, float radius, LinearGradient gradient)
+    private void DrawGradient(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, LinearGradient gradient)
     {
         var shader = GetOrCreate(_gradients, gradient, CreateGradient);
         if (shader is null)
             return;
 
         canvas.Save();
+        if (!corners.IsUniform)
+            ClipOutline(canvas, rect, corners);
         canvas.Translate(rect.Left, rect.Top);
         canvas.Scale(rect.Width, rect.Height);
         _effectPaint.Color = SKColors.White;
         _effectPaint.Shader = shader;
-        canvas.DrawRoundRect(SKRect.Create(0, 0, 1, 1), radius / rect.Width, radius / rect.Height, _effectPaint);
+        var unit = SKRect.Create(0, 0, 1, 1);
+        if (corners.IsUniform)
+            canvas.DrawRoundRect(unit, corners.TopLeft / rect.Width, corners.TopLeft / rect.Height, _effectPaint);
+        else
+            canvas.DrawPaint(_effectPaint);
         _effectPaint.Shader = null;
         canvas.Restore();
     }
@@ -105,24 +104,16 @@ public sealed partial class SkiaRenderer
             SKShaderTileMode.Clamp);
     }
 
-    private void DrawBorder(SKCanvas canvas, SKRect rect, float radius, ElementBorder border)
-    {
-        float width = Math.Min(border.Width, Math.Min(rect.Width, rect.Height) / 2);
-        rect.Inflate(-width / 2, -width / 2);
-        _effectPaint.Color = ToSkia(border.Color);
-        _effectPaint.Style = SKPaintStyle.Stroke;
-        _effectPaint.StrokeWidth = width;
-        canvas.DrawRoundRect(rect, Math.Max(0, radius - width / 2), Math.Max(0, radius - width / 2), _effectPaint);
-        _effectPaint.Style = SKPaintStyle.Fill;
-    }
+    private void DrawFill(SKCanvas canvas, SKRect rect, float radius, SKColor color) =>
+        DrawFill(canvas, rect, new ElementCornerRadii(radius), color);
 
-    private void DrawFill(SKCanvas canvas, SKRect rect, float radius, SKColor color)
+    private void DrawFill(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, SKColor color)
     {
         if (color.Alpha == 0)
             return;
 
         _paint.Color = color;
-        canvas.DrawRoundRect(rect, radius, radius, _paint);
+        DrawOutline(canvas, rect, corners, _paint);
     }
 
     private static TValue? GetOrCreate<TKey, TValue>(Dictionary<TKey, TValue> cache, TKey key, Func<TKey, TValue?> create)
@@ -164,5 +155,7 @@ public sealed partial class SkiaRenderer
         _shadowCutPaint.Dispose();
         ClearEffects(_gradients);
         _gradientShaders.Clear();
+        _borderShaders.Clear();
+        ClearEffects(_borderPatterns);
     }
 }

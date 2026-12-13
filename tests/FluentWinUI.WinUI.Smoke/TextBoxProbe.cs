@@ -18,7 +18,7 @@ internal static class TextBoxProbe
         var notesColor = UiColor.Parse("#ECF4F4");
         var notes = FluentElement.TextBox("notes", "Notas de expedición")
             .Multiline().Placeholder("Escribe aquí…").Height(142).Padding(6)
-            .Background("#1D282E").Border("#48636B").BorderRadius(12).TextColor(() => notesColor);
+            .Background("#1D282E").Border("#48636B").BorderRadius(12, 3, 15, 6).TextColor(() => notesColor);
         var name = FluentElement.TextBox("name", "Nombre").Placeholder("Una línea");
         int edits = 0;
         string saved = "";
@@ -40,6 +40,8 @@ internal static class TextBoxProbe
                 await WaitForAsync(() => FindTextBox(surface, "notes") is not null && window.RenderedFrameCount > 0);
                 var editor = FindTextBox(surface, "notes")!;
                 var nameEditor = FindTextBox(surface, "name")!;
+                Require(editor.CornerRadius is { TopLeft: 12, TopRight: 3, BottomRight: 15, BottomLeft: 6 },
+                    "The native editor preserves the four corners in clockwise order.");
                 Require(!nameEditor.AcceptsReturn && editor.AcceptsReturn, "Single and multiline defaults diverged");
                 Require(editor.Text == notes.Text && edits == 1, "Initial text or its notification was lost");
                 editor.Text = "Expedición 🧭\rملاحظات";
@@ -84,7 +86,7 @@ internal static class TextBoxProbe
                 Require(ReferenceEquals(FindTextBox(surface, "notes"), editor) && editor.SelectionStart == 1 && editor.SelectionLength == 3,
                     "Resize and renderer replacement must preserve editor identity and selection");
                 Require(editor.Text == "Selección", "Resize and renderer replacement must preserve text");
-                report = $"PASS. Native paint callbacks. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
+                report = $"PASS. Native paint callbacks and four corner radii. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
             }
             catch (Exception error)
             {

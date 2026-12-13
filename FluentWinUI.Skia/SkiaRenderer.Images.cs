@@ -46,15 +46,7 @@ public sealed partial class SkiaRenderer
             transpose ? image.Width : image.Height);
 
         canvas.Save();
-        if (style.Radius > 0)
-        {
-            _roundedClip.SetRect(rect, style.Radius, style.Radius);
-            canvas.ClipRoundRect(_roundedClip, SKClipOperation.Intersect, antialias: true);
-        }
-        else
-        {
-            canvas.ClipRect(rect);
-        }
+        ClipOutline(canvas, rect, style.Corners);
 
         if (entry.Origin == SKEncodedOrigin.TopLeft)
         {

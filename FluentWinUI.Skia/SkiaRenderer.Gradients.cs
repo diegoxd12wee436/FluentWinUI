@@ -8,7 +8,7 @@ public sealed partial class SkiaRenderer
     private readonly LruCache<(GradientKind Kind, GradientStops Stops), SKShader> _gradientShaders =
         new(MaximumEntriesPerEffect, static shader => shader.Dispose());
 
-    private void DrawGradientFill(SKCanvas canvas, SKRect rect, float cornerRadius, ElementGradient fill, TimeSpan elapsed)
+    private void DrawGradientFill(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, ElementGradient fill, TimeSpan elapsed)
     {
         if (canvas.QuickReject(rect))
             return;
@@ -25,15 +25,7 @@ public sealed partial class SkiaRenderer
         int saved = canvas.Save();
         try
         {
-            if (cornerRadius > 0)
-            {
-                _roundedClip.SetRect(rect, cornerRadius, cornerRadius);
-                canvas.ClipRoundRect(_roundedClip, SKClipOperation.Intersect, antialias: true);
-            }
-            else
-            {
-                canvas.ClipRect(rect);
-            }
+            ClipOutline(canvas, rect, corners);
 
             float angle = fill.AngleAt(elapsed);
             canvas.Translate(rect.Left + rect.Width * fill.CenterX, rect.Top + rect.Height * fill.CenterY);
@@ -66,14 +58,7 @@ public sealed partial class SkiaRenderer
 
     private static SKShader? CreateGradientShader(GradientKind kind, ReadOnlySpan<GradientStop> stops)
     {
-        var colors = new SKColor[stops.Length];
-        var offsets = new float[stops.Length];
-        for (int i = 0; i < stops.Length; i++)
-        {
-            colors[i] = ToSkia(stops[i].Color);
-            offsets[i] = stops[i].Offset;
-        }
-
+        var (colors, offsets) = GetGradientStops(stops);
         return kind switch
         {
             GradientKind.Linear => SKShader.CreateLinearGradient(new(-.5f, 0), new(.5f, 0),
@@ -82,5 +67,17 @@ public sealed partial class SkiaRenderer
             GradientKind.Conic => SKShader.CreateSweepGradient(default, colors, offsets),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
+    }
+
+    private static (SKColor[] Colors, float[] Offsets) GetGradientStops(ReadOnlySpan<GradientStop> stops)
+    {
+        var colors = new SKColor[stops.Length];
+        var offsets = new float[stops.Length];
+        for (int i = 0; i < stops.Length; i++)
+        {
+            colors[i] = ToSkia(stops[i].Color);
+            offsets[i] = stops[i].Offset;
+        }
+        return (colors, offsets);
     }
 }

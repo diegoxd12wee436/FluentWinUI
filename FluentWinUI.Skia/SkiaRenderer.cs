@@ -118,7 +118,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     {
         var bounds = box.Bounds;
         var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
-        DrawFill(canvas, rect, box.Node.Style.Radius, new SKColor(28, 40, 53));
+        DrawFill(canvas, rect, box.Node.Style.Corners, new SKColor(28, 40, 53));
         const string notice = "GPU no disponible";
         var run = GetTextRun(notice, new TextStyle());
         var line = run.Lines[0];
@@ -159,31 +159,34 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 
         DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed);
         if (box.Node.Drawing is Action<SkiaDrawingContext> draw)
-            DrawCustom(canvas, rect, box.Node, scene, style.Foreground, draw);
+            DrawCustom(canvas, rect, box.Node, scene, style, draw);
         var content = box.ContentBounds;
         var labelBounds = SKRect.Create(content.X, content.Y, content.Width, content.Height);
         DrawControl(canvas, rect, box.Node, scene, ref labelBounds);
         if (labelBounds.Width > 0 && labelBounds.Height > 0)
             DrawLabel(canvas, box, labelBounds, style);
         if (scene.Focused == box.Node)
-            DrawBorder(canvas, rect, style.Radius, new ElementBorder(style.FocusColor ?? new UiColor(192, 229, 255), 2));
+            DrawBorder(canvas, rect, style.Corners, new ElementBorder(style.FocusColor ?? new UiColor(192, 229, 255), 2));
         if (scaled)
             canvas.Restore();
     }
 
-    private static void DrawCustom(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene, UiColor foreground,
+    private void DrawCustom(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene, ElementStyle style,
         Action<SkiaDrawingContext> draw)
     {
         int saved = canvas.Save();
         try
         {
-            canvas.ClipRect(rect);
+            if (style.CornerRadii is { } corners)
+                ClipOutline(canvas, rect, corners);
+            else
+                canvas.ClipRect(rect);
             canvas.Translate(rect.Left, rect.Top);
             draw(new SkiaDrawingContext(canvas, rect.Width, rect.Height,
                 scene.Hovered == node, scene.Pressed == node, scene.Focused == node)
             {
                 Palette = scene.Palette,
-                Foreground = foreground
+                Foreground = style.Foreground
             });
         }
         finally

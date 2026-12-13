@@ -20,6 +20,8 @@ public readonly record struct UiColor(byte Red, byte Green, byte Blue, byte Alph
 
 public readonly record struct ElementStyle(UiColor Background, UiColor Foreground, UiColor? HoverBackground, float Radius)
 {
+    public ElementCornerRadii? CornerRadii { get; init; }
+    public ElementCornerRadii Corners => CornerRadii ?? new(Radius);
     public float HoverScale { get; init; } = 1;
     public bool HasCustomForeground { get; init; }
     public TextStyle Typography { get; init; } = new();
@@ -63,7 +65,12 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
 }
 
 public readonly record struct LinearGradient(UiColor Start, UiColor End, float Angle);
-public readonly record struct ElementBorder(UiColor Color, float Width);
+public readonly record struct ElementBorder(UiColor Color, float Width)
+{
+    public BorderLineStyle LineStyle { get; init; }
+    public ElementGradient? Gradient { get; init; }
+    public bool IsVisible => Width > 0 && (Gradient is not null || Color.Alpha > 0);
+}
 public readonly record struct ElementShadow(UiColor Color, float OffsetX, float OffsetY, float BlurAmount)
 {
     public bool IsInset { get; init; }

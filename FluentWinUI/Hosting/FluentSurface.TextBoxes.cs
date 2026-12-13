@@ -164,7 +164,8 @@ internal sealed partial class FluentSurface
             AutomationProperties.SetName(Control, field.Label);
             ScrollViewer.SetVerticalScrollBarVisibility(Control,
                 field.AcceptsReturn ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
-            Control.CornerRadius = new CornerRadius(style.Radius);
+            var corners = style.Corners;
+            Control.CornerRadius = new CornerRadius(corners.TopLeft, corners.TopRight, corners.BottomRight, corners.BottomLeft);
 
             Control.TextChanged += OnNativeTextChanged;
             _field.TextChanged += OnFieldTextChanged;

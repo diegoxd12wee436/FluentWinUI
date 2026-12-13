@@ -35,20 +35,20 @@ public sealed partial class SkiaRenderer
             };
         }
 
-        DrawShadowLayer(canvas, rect, style.Radius, shadow, cache: hover is 0 or 1);
+        DrawShadowLayer(canvas, rect, style.Corners, shadow, cache: hover is 0 or 1);
         foreach (ref readonly var layer in style.AdditionalShadows)
             if (!layer.IsInset)
-                DrawShadowLayer(canvas, rect, style.Radius, layer, cache: true);
+                DrawShadowLayer(canvas, rect, style.Corners, layer, cache: true);
     }
 
     private void DrawInsetShadows(SKCanvas canvas, SKRect rect, ElementStyle style)
     {
         foreach (ref readonly var layer in style.AdditionalShadows)
             if (layer.IsInset)
-                DrawShadowLayer(canvas, rect, style.Radius, layer, cache: true);
+                DrawShadowLayer(canvas, rect, style.Corners, layer, cache: true);
     }
 
-    private void DrawShadowLayer(SKCanvas canvas, SKRect rect, float radius, ElementShadow shadow, bool cache)
+    private void DrawShadowLayer(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, ElementShadow shadow, bool cache)
     {
         if (shadow.Color.Alpha == 0 || shadow is { IsInset: true, OffsetX: 0, OffsetY: 0, BlurAmount: 0 })
             return;
@@ -64,7 +64,7 @@ public sealed partial class SkiaRenderer
             return;
 
         if (cache && (shadow.IsInset || shadow.BlurAmount > 0) &&
-            GetBakedShadow(rect, radius, shadow, canvas.TotalMatrix) is { } baked)
+            GetBakedShadow(rect, corners, shadow, canvas.TotalMatrix) is { } baked)
         {
             var target = baked.Bounds;
             target.Offset(rect.Left, rect.Top);
@@ -75,7 +75,7 @@ public sealed partial class SkiaRenderer
         if (!shadow.IsInset)
         {
             rect.Offset(shadow.OffsetX, shadow.OffsetY);
-            DrawOuterShadowShape(canvas, rect, radius, shadow);
+            DrawOuterShadowShape(canvas, rect, corners, shadow);
             return;
         }
 
@@ -83,7 +83,7 @@ public sealed partial class SkiaRenderer
         int saved = canvas.SaveLayer(rect, null);
         try
         {
-            DrawInsetShadowShape(canvas, rect, radius, shadow);
+            DrawInsetShadowShape(canvas, rect, corners, shadow);
         }
         finally
         {
@@ -91,12 +91,12 @@ public sealed partial class SkiaRenderer
         }
     }
 
-    private BakedShadow? GetBakedShadow(SKRect rect, float radius, ElementShadow shadow, SKMatrix matrix)
+    private BakedShadow? GetBakedShadow(SKRect rect, ElementCornerRadii corners, ElementShadow shadow, SKMatrix matrix)
     {
         double scaleX = Math.Sqrt((double)matrix.ScaleX * matrix.ScaleX + (double)matrix.SkewY * matrix.SkewY);
         double scaleY = Math.Sqrt((double)matrix.ScaleY * matrix.ScaleY + (double)matrix.SkewX * matrix.SkewX);
         float scale = (float)Math.Max(.125, Math.Round(Math.Max(scaleX, scaleY) * 8) / 8);
-        var key = new ShadowKey(rect.Width, rect.Height, radius, scale, shadow);
+        var key = new ShadowKey(rect.Width, rect.Height, corners, scale, shadow);
         if (_shadowImages.TryGetValue(key, out var baked))
             return baked;
 
@@ -118,9 +118,9 @@ public sealed partial class SkiaRenderer
         float pad = (float)padding;
         var shape = SKRect.Create(pad, pad, rect.Width, rect.Height);
         if (shadow.IsInset)
-            DrawInsetShadowShape(source, shape, radius, shadow);
+            DrawInsetShadowShape(source, shape, corners, shadow);
         else
-            DrawOuterShadowShape(source, shape, radius, shadow);
+            DrawOuterShadowShape(source, shape, corners, shadow);
 
         float x = shadow.IsInset ? 0 : shadow.OffsetX;
         float y = shadow.IsInset ? 0 : shadow.OffsetY;
@@ -131,22 +131,22 @@ public sealed partial class SkiaRenderer
         return baked;
     }
 
-    private void DrawOuterShadowShape(SKCanvas canvas, SKRect rect, float radius, ElementShadow shadow)
+    private void DrawOuterShadowShape(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, ElementShadow shadow)
     {
         _shadowPaint.Color = ToSkia(shadow.Color);
         _shadowPaint.MaskFilter = GetShadowFilter(shadow.BlurAmount);
-        canvas.DrawRoundRect(rect, radius, radius, _shadowPaint);
+        DrawOutline(canvas, rect, corners, _shadowPaint);
         _shadowPaint.MaskFilter = null;
     }
 
-    private void DrawInsetShadowShape(SKCanvas canvas, SKRect rect, float radius, ElementShadow shadow)
+    private void DrawInsetShadowShape(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, ElementShadow shadow)
     {
         _shadowPaint.Color = ToSkia(shadow.Color);
-        canvas.DrawRoundRect(rect, radius, radius, _shadowPaint);
+        DrawOutline(canvas, rect, corners, _shadowPaint);
 
         rect.Offset(shadow.OffsetX, shadow.OffsetY);
         _shadowCutPaint.MaskFilter = GetShadowFilter(shadow.BlurAmount);
-        canvas.DrawRoundRect(rect, radius, radius, _shadowCutPaint);
+        DrawOutline(canvas, rect, corners, _shadowCutPaint);
         _shadowCutPaint.MaskFilter = null;
     }
 
@@ -154,6 +154,7 @@ public sealed partial class SkiaRenderer
         ? GetOrCreate(_shadowFilters, sigma, static amount => SKMaskFilter.CreateBlur(SKBlurStyle.Normal, amount))
         : null;
 
-    private readonly record struct ShadowKey(float Width, float Height, float Radius, float Scale, ElementShadow Shadow);
+    private readonly record struct ShadowKey(float Width, float Height, ElementCornerRadii Corners, float Scale,
+        ElementShadow Shadow);
     private readonly record struct BakedShadow(SKImage Image, SKRect Bounds, long Bytes);
 }

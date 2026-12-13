@@ -66,6 +66,11 @@ public sealed class FluentTextBox : FluentElement
     public new FluentTextBox Background(Func<UiColor> color) { base.Background(color); return this; }
     public new FluentTextBox Border(string color, double width = 1) { base.Border(color, width); return this; }
     public new FluentTextBox BorderRadius(double radius) { base.BorderRadius(radius); return this; }
+    public new FluentTextBox BorderRadius(double topLeft, double topRight, double bottomRight, double bottomLeft)
+    {
+        base.BorderRadius(topLeft, topRight, bottomRight, bottomLeft);
+        return this;
+    }
     public new FluentTextBox TextColor(string color) { base.TextColor(color); return this; }
     public new FluentTextBox TextColor(Func<UiColor> color) { base.TextColor(color); return this; }
     public new FluentTextBox Font(string family, double? size = null) { base.Font(family, size); return this; }

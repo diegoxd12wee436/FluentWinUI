@@ -46,7 +46,8 @@ public sealed partial class SkiaRenderer
             if (size > 0)
             {
                 var target = SKRect.Create(x, rect.MidY - size / 2, size, size);
-                if (DrawImage(canvas, target, canvas.TotalMatrix.MapRect(target), style with { Image = icon.Source, Radius = 0 }, 0))
+                var iconStyle = style with { Image = icon.Source, Radius = 0, CornerRadii = null };
+                if (DrawImage(canvas, target, canvas.TotalMatrix.MapRect(target), iconStyle, 0))
                 {
                     rect.Left = x + reserve;
                     rect.Right = x + width;

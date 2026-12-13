@@ -99,6 +99,17 @@ FluentElement.Panel("card").BorderRadius(14).Background(ThemeColor.SurfaceRaised
 
 El renderer reutiliza imágenes de sombras estáticas en una caché de hasta 16 MiB. Si la sombra supera el presupuesto, se dibuja directamente. El smoke Release verificó las capas, los recortes y la caché. A 100 % y 200 % se registraron 0 bytes administrados en 256 repintados en caliente, en la mejor de tres muestras de cada escala. La tarjeta de la galería se comprobó en Release x64 con identidad de paquete, en Raster y GPU.
 
+### Radios por esquina y bordes
+
+`BorderRadius` acepta cuatro radios en DIPs, en sentido horario desde la esquina superior izquierda. `Border` admite color hexadecimal o token semántico, y los patrones `Solid`, `Dashed` y `Dotted`. `GradientBorder` añade un degradado lineal al contorno con cualquiera de estos patrones.
+
+```csharp
+FluentElement.Panel("card").BorderRadius(18, 7, 18, 7)
+    .GradientBorder(2, 30, BorderLineStyle.Dashed, ("#58747F", 0), ("#5FAC99", 1));
+```
+
+Los smoke tests verificaron los contornos asimétricos, los patrones y el muestreo del degradado a 100 % y 200 %. En ambas escalas se registraron 0 bytes administrados en 256 repintados en caliente, en la mejor de tres muestras. El smoke WinUI verificó también los cuatro valores de esquina del TextBox nativo. El botón «Vista previa» y la tarjeta «Radial y cónico» se revisaron en la galería Release x64 empaquetada, con Raster y GPU.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -124,10 +135,9 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Incorporar radios por esquina y bordes avanzados.
-2. Incorporar puntos de quiebre por contenedor y completar el layout.
-3. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
-4. Medir CPU, GPU y memoria durante scroll en una escena grande.
+1. Completar el layout con mínimos, máximos y alineación, puntos de quiebre por contenedor, desplazamiento general y filas de Grid.
+2. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
+3. Medir CPU, GPU y memoria durante scroll en una escena grande.
 
 ## Compilar y probar
 

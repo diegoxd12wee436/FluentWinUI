@@ -10,8 +10,7 @@ public sealed partial class SkiaRenderer
         if (scene.GetRipple(node) is { } ripple && node.RippleColor is { } color)
         {
             canvas.Save();
-            _roundedClip.SetRect(rect, node.Style.Radius, node.Style.Radius);
-            canvas.ClipRoundRect(_roundedClip, SKClipOperation.Intersect, antialias: true);
+            ClipOutline(canvas, rect, node.Style.Corners);
             _paint.Color = ToSkia(color).WithAlpha((byte)(color.Alpha * (1 - ripple.Progress)));
             canvas.DrawCircle(ripple.X, ripple.Y, MathF.Sqrt(rect.Width * rect.Width + rect.Height * rect.Height) *
                 ripple.Progress, _paint);

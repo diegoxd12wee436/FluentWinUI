@@ -104,7 +104,7 @@ public sealed partial class HomePage : FluentPage
             .Apply(buttons);
 
         FluentElement.Button("preview").Style(ButtonStyle).Text("Vista previa")
-            .Background("#102236").TextColor("#CBEAF8").Border("#6BA9CC").BorderRadius(8)
+            .Background("#102236").TextColor("#CBEAF8").Border("#6BA9CC", BorderLineStyle.Dashed).BorderRadius(8)
             .Hover(bg: "#173C52").Animate(AnimationCurve.EaseInOut, 170)
             .OnClick(() => ShowMessage("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible."))
             .Apply(buttons);
@@ -166,7 +166,9 @@ public sealed partial class HomePage : FluentPage
             .Margin(0, 3, 0, 0)
             .ConicGradient((.5, .5), -90, ("#75E5BC", 0), ("#2AA48D", .72), ("#2D4558", .72), ("#2D4558", 1))
             .Child(FluentElement.Panel("ring-center").Size(54, 54).BorderRadius(27).Background(surface));
-        FluentElement.Panel("gradients").VStack(5).Padding(10).Background(surface).Border("#365164").BorderRadius(14)
+        FluentElement.Panel("gradients").VStack(5).Padding(10).Background(surface)
+            .BorderRadius(18, 7, 18, 7)
+            .GradientBorder(1.5, 28, ("#58747F", 0), ("#365164", .48), ("#5FAC99", 1))
             .Shadow("#68000000", offsetY: 6, blur: 7)
             .Shadow("#323B9C98", inset: false, offsetY: 1, blur: 3)
             .Shadow("#26DBFAF4", inset: true, offsetY: 2, blur: 1)

@@ -68,19 +68,48 @@ public partial class FluentElement
         return this;
     }
 
-    public FluentElement Border(string color, double width = 1)
+    public FluentElement Border(string color, double width = 1) => Border(color, BorderLineStyle.Solid, width);
+
+    /// <summary>Sets a solid-color border with the selected line pattern.</summary>
+    public FluentElement Border(string color, BorderLineStyle lineStyle, double width = 1)
     {
-        _border = new(UiColor.Parse(color), FluentNumber.NonNegative(width, nameof(width)));
+        _border = CreateBorder(UiColor.Parse(color), width, lineStyle);
         _borderToken = null;
         return this;
     }
 
-    public FluentElement Border(ThemeColor color, double width = 1)
+    public FluentElement Border(ThemeColor color, double width = 1) => Border(color, BorderLineStyle.Solid, width);
+
+    /// <summary>Sets a border that resolves a color token at draw time.</summary>
+    public FluentElement Border(ThemeColor color, BorderLineStyle lineStyle, double width = 1)
     {
         var token = RequireThemeColor(color);
-        _border = new(default, FluentNumber.NonNegative(width, nameof(width)));
+        _border = CreateBorder(default, width, lineStyle);
         _borderToken = token;
         return this;
+    }
+
+    /// <summary>Sets a linear-gradient border. The angle is clockwise from the right.</summary>
+    public FluentElement GradientBorder(double width, double angle, params ReadOnlySpan<GradientStop> stops) =>
+        GradientBorder(width, angle, BorderLineStyle.Solid, stops);
+
+    /// <summary>Sets a patterned linear-gradient border.</summary>
+    public FluentElement GradientBorder(double width, double angle, BorderLineStyle lineStyle,
+        params ReadOnlySpan<GradientStop> stops)
+    {
+        _border = CreateBorder(default, width, lineStyle) with
+        {
+            Gradient = new(GradientKind.Linear, (.5, .5), 1, angle, null, stops)
+        };
+        _borderToken = null;
+        return this;
+    }
+
+    private static ElementBorder CreateBorder(UiColor color, double width, BorderLineStyle lineStyle)
+    {
+        if (!Enum.IsDefined(lineStyle))
+            throw new ArgumentOutOfRangeException(nameof(lineStyle));
+        return new(color, FluentNumber.NonNegative(width, nameof(width))) { LineStyle = lineStyle };
     }
 
     /// <summary>Sets the primary outer shadow, which can respond to hover elevation.</summary>
