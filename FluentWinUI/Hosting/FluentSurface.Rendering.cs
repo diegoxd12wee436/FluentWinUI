@@ -313,6 +313,7 @@ internal sealed partial class FluentSurface
             _layoutWidth = width;
             _layoutHeight = height;
             _layoutDirty = false;
+            ArrangeTextBoxes(width, height);
         }
     }
 

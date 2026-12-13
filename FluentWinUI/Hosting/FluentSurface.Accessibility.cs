@@ -9,22 +9,37 @@ using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
 
+[assembly: WinRT.GeneratedWinRTExposedExternalType(typeof(List<AutomationPeer>))]
+
 namespace FluentWinUI.Hosting;
 
 internal sealed partial class FluentSurface
 {
     protected override AutomationPeer OnCreateAutomationPeer() => new SurfacePeer(this);
 
+    private void OnFocusNavigationKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key != VirtualKey.Tab)
+            return;
+
+        ArrangeScene();
+        bool reverse = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) &
+            CoreVirtualKeyStates.Down) != 0;
+        if (_scene.MoveFocus(reverse))
+        {
+            FocusSceneTarget();
+            args.Handled = true;
+            RequestFrame();
+        }
+    }
+
     private void OnFluentKeyDown(object sender, KeyRoutedEventArgs args)
     {
+        if (IsEditorSource(args.OriginalSource))
+            return;
+
         ArrangeScene();
-        if (args.Key == VirtualKey.Tab)
-        {
-            bool reverse = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) &
-                CoreVirtualKeyStates.Down) != 0;
-            args.Handled = _scene.MoveFocus(reverse);
-        }
-        else if (_scene.Focused is { } node)
+        if (_scene.Focused is { } node)
         {
             if (args.Key is VirtualKey.Space or VirtualKey.Enter)
                 args.Handled = args.KeyStatus.WasKeyDown || _scene.Activate(node);
@@ -47,19 +62,27 @@ internal sealed partial class FluentSurface
             RequestFrame();
     }
 
-    private sealed class SurfacePeer(FluentSurface surface) : FrameworkElementAutomationPeer(surface)
+    [WinRT.GeneratedWinRTExposedType]
+    private sealed partial class SurfacePeer(FluentSurface surface) : FrameworkElementAutomationPeer(surface)
     {
         private readonly Dictionary<RenderNode, ElementPeer> _peers = [];
 
         protected override IList<AutomationPeer> GetChildrenCore()
         {
-            foreach (var node in _peers.Keys)
+            foreach (var node in _peers.Keys.ToArray())
                 if (!surface._scene.TryGetInteractiveBox(node, out _))
                     _peers.Remove(node);
 
             var children = new List<AutomationPeer>();
             foreach (var box in surface._scene.Boxes)
             {
+                if (surface._textBoxes.TryGetValue(box.Node, out var editor))
+                {
+                    if (editor.Control.Visibility == Visibility.Visible &&
+                        FrameworkElementAutomationPeer.CreatePeerForElement(editor.Control) is { } nativePeer)
+                        children.Add(nativePeer);
+                    continue;
+                }
                 if (!surface._scene.IsInteractive(box))
                     continue;
                 if (!_peers.TryGetValue(box.Node, out var peer))
@@ -70,7 +93,8 @@ internal sealed partial class FluentSurface
         }
     }
 
-    private sealed class ElementPeer(FluentSurface surface, SurfacePeer parent, RenderNode node) : AutomationPeer,
+    [WinRT.GeneratedWinRTExposedType]
+    private sealed partial class ElementPeer(FluentSurface surface, SurfacePeer parent, RenderNode node) : AutomationPeer,
         IInvokeProvider, IToggleProvider, IRangeValueProvider
     {
         private ElementControl? Control => node.Control;
