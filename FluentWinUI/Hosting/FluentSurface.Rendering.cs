@@ -33,7 +33,7 @@ internal sealed partial class FluentSurface
 
     internal void SetPageBackground(FluentElement background, BackdropMaterial material)
     {
-        var scene = new RenderScene();
+        var scene = new RenderScene { Palette = Palette };
         background.Apply(scene);
         _pageBackground = scene;
         _pageMaterial = material;
@@ -213,7 +213,7 @@ internal sealed partial class FluentSurface
 
         if (_selectedGpu is not null)
             _scene.SetHardwareCardsEnabled(true);
-        SKColor background = ActualTheme == ElementTheme.Light ? new SKColor(248, 248, 248) : new SKColor(32, 32, 32);
+        SKColor background = Palette.IsDark ? new SKColor(32, 32, 32) : new SKColor(248, 248, 248);
         PaintScene(canvas, FluentRenderBackend.Gpu, background, scaleX, scaleY);
         context.GetResourceCacheUsage(out _, out long cacheBytes);
         GpuCacheBytes = cacheBytes;

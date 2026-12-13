@@ -56,6 +56,7 @@ internal sealed partial class FluentSurface
         }
 
         var editor = new NativeTextBox(field, node);
+        editor.ApplyColors(node.Style.ResolveColors(Palette));
         editor.Control.GotFocus += (_, _) =>
         {
             _scene.FocusNode(node);
@@ -153,6 +154,13 @@ internal sealed partial class FluentSurface
             ScrollViewer.SetVerticalScrollBarVisibility(Control,
                 field.AcceptsReturn ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
             Control.CornerRadius = new CornerRadius(style.Radius);
+
+            Control.TextChanged += OnNativeTextChanged;
+            _field.TextChanged += OnFieldTextChanged;
+        }
+
+        internal void ApplyColors(ElementStyle style)
+        {
             if (!new AccessibilitySettings().HighContrast)
             {
                 if (style.HasCustomForeground)
@@ -168,9 +176,6 @@ internal sealed partial class FluentSurface
                     Control.Resources["TextControlBackgroundFocused"] = transparent;
                 }
             }
-
-            Control.TextChanged += OnNativeTextChanged;
-            _field.TextChanged += OnFieldTextChanged;
         }
 
         internal TextBox Control { get; }

@@ -1,3 +1,4 @@
+using FluentWinUI.Core;
 using FluentWinUI.Skia;
 using SkiaSharp;
 
@@ -69,7 +70,8 @@ internal sealed class LauncherArtwork : IDisposable
         if (!featured || context.Width < 75)
             return;
 
-        using var paint = new SKPaint { IsAntialias = true, Color = Accent(scene) };
+        var selectionColor = LauncherControls.ToSkia(context.Palette[ThemeColor.AccentText]);
+        using var paint = new SKPaint { IsAntialias = true, Color = selectionColor };
         paint.Style = SKPaintStyle.Stroke;
         var outline = new SKRect(.5f, .5f, context.Width - .5f, context.Height - .5f);
         canvas.DrawRoundRect(outline, 9, 9, paint);
@@ -77,9 +79,9 @@ internal sealed class LauncherArtwork : IDisposable
         float x = context.Width - 33;
         float y = context.Height - 34;
         paint.Style = SKPaintStyle.Fill;
-        paint.Color = Accent(scene).WithAlpha(43);
+        paint.Color = selectionColor.WithAlpha(43);
         canvas.DrawRoundRect(SKRect.Create(x, y, 24, 24), 4, 4, paint);
-        paint.Color = Accent(scene);
+        paint.Color = selectionColor;
         paint.StrokeWidth = 1.5f;
         paint.StrokeCap = SKStrokeCap.Round;
         canvas.DrawLine(x + 8, y + 16, x + 16, y + 8, paint);

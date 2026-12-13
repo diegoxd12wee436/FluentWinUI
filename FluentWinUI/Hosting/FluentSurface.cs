@@ -71,6 +71,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceLoaded(object sender, RoutedEventArgs e)
     {
+        ObserveSystemTheme(true);
+        ApplyTheme();
         if (_renderer is null)
         {
             _renderer = new SkiaRenderer();
@@ -84,6 +86,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
     {
+        ObserveSystemTheme(false);
         ClearTextBoxes();
         ObserveXamlRoot(null);
         if (_renderer is not null)

@@ -16,10 +16,9 @@ public sealed partial class SkiaRenderer
     public TextMeasurement MeasureText(string text, TextStyle style) =>
         text.Length == 0 ? default : GetTextRun(text, style).Measurement;
 
-    private void DrawLabel(SKCanvas canvas, in LayoutBox box, SKRect rect)
+    private void DrawLabel(SKCanvas canvas, in LayoutBox box, SKRect rect, ElementStyle style)
     {
         string label = box.Node.Text;
-        var style = box.Node.Style;
         if ((label.Length == 0 && style.Icon is null) || canvas.QuickReject(rect))
             return;
 
