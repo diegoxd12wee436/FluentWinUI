@@ -24,6 +24,8 @@ internal readonly record struct ElementLayout(
     public float? MaximumHeight { get; init; }
     public Align? HorizontalAlignment { get; init; }
     public Align? VerticalAlignment { get; init; }
+    public Func<double, bool>? WidthVisibility { get; init; }
+    public ResponsiveRule[]? ResponsiveRules { get; init; }
 
     public double ConstrainWidth(double width) => Math.Clamp(width, MinimumWidth, MaximumWidth ?? float.MaxValue);
     public double ConstrainHeight(double height) => Math.Clamp(height, MinimumHeight, MaximumHeight ?? float.MaxValue);
@@ -200,6 +202,26 @@ public partial class FluentElement
     {
         ArgumentNullException.ThrowIfNull(visibility);
         _layout = _layout with { ResolveVisibility = visibility };
+        return this;
+    }
+
+    /// <summary>Collapses this element when the condition on its parent's available content width is false.</summary>
+    public FluentElement VisibleWhen(Func<double, bool> condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        _layout = _layout with { WidthVisibility = condition };
+        return this;
+    }
+
+    /// <summary>Configures a layout variant for this element's available content width in DIPs.</summary>
+    /// <remarks>The configuration runs once. Matching rules apply in declaration order during layout.</remarks>
+    public FluentElement When(Func<double, bool> condition, Action<ResponsiveLayout> configure)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        ArgumentNullException.ThrowIfNull(configure);
+        var variant = new ResponsiveLayout();
+        configure(variant);
+        _layout = _layout with { ResponsiveRules = [.. (_layout.ResponsiveRules ?? []), variant.CreateRule(condition)] };
         return this;
     }
 

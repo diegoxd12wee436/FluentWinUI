@@ -37,13 +37,14 @@ public sealed partial class RenderScene
         }
     }
 
-    private float MeasureSlotHeight(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer, UiRect? clip, bool fillWidth)
+    private float MeasureSlotHeight(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer, UiRect? clip,
+        bool fillWidth, float? containerWidth = null)
     {
         bool wasMeasuring = _measuring;
         _measuring = true;
         try
         {
-            return ArrangeNode(node, slot, textMeasurer, clip, fillWidth).Height;
+            return ArrangeNode(node, slot, textMeasurer, clip, fillWidth, containerWidth: containerWidth).Height;
         }
         finally
         {

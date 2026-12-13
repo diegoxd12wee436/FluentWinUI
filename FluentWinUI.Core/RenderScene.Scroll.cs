@@ -147,7 +147,7 @@ public sealed partial class RenderScene
             bool aligns = layout.VerticalAlignment is not null;
             ArrangeNode(row, rowArea, textMeasurer, visible.Intersect(rowArea), fillWidth: true,
                 rowHeight: aligns ? null : (float)Math.Min(height, definition.ItemHeight),
-                alignmentHeight: aligns ? definition.ItemHeight : null);
+                alignmentHeight: aligns ? definition.ItemHeight : null, containerWidth: area.Width);
         }
 
         var viewport = new VirtualScrollViewport(node, visible, state.Offset, state.MaximumOffset)

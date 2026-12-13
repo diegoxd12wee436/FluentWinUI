@@ -90,6 +90,7 @@ public sealed class FluentTextBox : FluentElement
     }
     public new FluentTextBox Visibility(ElementVisibility visibility) { base.Visibility(visibility); return this; }
     public new FluentTextBox Visibility(Func<ElementVisibility> visibility) { base.Visibility(visibility); return this; }
+    public new FluentTextBox VisibleWhen(Func<double, bool> condition) { base.VisibleWhen(condition); return this; }
     public new FluentTextBox Opacity(double value) { base.Opacity(value); return this; }
     public new FluentTextBox Opacity(Func<double> value) { base.Opacity(value); return this; }
     public new FluentTextBox Opacity(Motion motion) { base.Opacity(motion); return this; }

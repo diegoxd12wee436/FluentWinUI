@@ -12,6 +12,7 @@ internal static partial class Program
         using var renderer = new SkiaRenderer();
         CheckAdaptiveLayout(renderer);
         CheckLayoutConstraints(renderer);
+        CheckResponsiveLayout(renderer);
         var scene = new RenderScene();
         var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
         string? clicked = null;

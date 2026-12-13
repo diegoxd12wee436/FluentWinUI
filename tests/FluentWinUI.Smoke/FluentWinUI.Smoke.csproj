@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../FluentWinUI/Launcher/LauncherLayout.cs" Link="LauncherLayout.cs" />
     <ProjectReference Include="../../FluentWinUI.Core/FluentWinUI.Core.csproj" />
     <ProjectReference Include="../../FluentWinUI.Skia/FluentWinUI.Skia.csproj" />
   </ItemGroup>

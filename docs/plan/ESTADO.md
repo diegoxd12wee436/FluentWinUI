@@ -8,7 +8,7 @@
 - `tests/FluentWinUI.Smoke` verifica sin ventana el dibujo, la interacción y el layout.
 - La galería local tiene tres botones, blur, acrylic y una lista virtualizada de 100 000 filas.
 - El Grid admite columnas fijas, `Auto` y proporcionales. El `FluentTextBox` usa un editor nativo de WinUI.
-- Cantera calcula sus puntos de quiebre a partir del ancho del host WinUI.
+- Cantera calcula sus puntos de quiebre a partir del ancho interior de sus paneles en el motor de layout.
 - El host recorre el foco con Tab y Shift+Tab, activa con Enter y Espacio, y ajusta el slider con flechas, Inicio y Fin.
 
 ## Temas y tokens
@@ -121,6 +121,18 @@ FluentElement.Panel("content").MinWidth(200).MaxWidth(640).HAlign(Align.Center)
 
 Los smoke tests comprobaron que el panel de ejemplo mide 640 DIPs en una ventana de 1200 y ocupa los 352 DIPs disponibles en una ventana de 400. También cubren la alineación dentro de filas y superposiciones, el recorte bajo una altura máxima, la redistribución entre elementos flexibles y la estabilidad de las filas virtuales. En Cantera Release x64 empaquetado se verificó que el contenido se mantiene centrado con su ancho máximo de 1100 DIPs al maximizar y vuelve a ocupar el espacio disponible al restaurar la ventana.
 
+### Puntos de quiebre por contenedor
+
+`VisibleWhen` recibe el ancho interior del padre antes de que el motor reparta el espacio entre hermanos. `When` recibe el ancho interior del propio panel y puede elegir la disposición y separación de sus hijos. Las reglas que coinciden se aplican en orden de declaración durante el layout y conservan los nodos montados.
+
+```csharp
+FluentElement.Panel("summary").Grid("*, Auto").Padding(12)
+    .When(width => width < 480, layout => layout.VStack(8))
+    .Child(details, profile.VisibleWhen(width => width >= 480));
+```
+
+El área principal de Cantera muestra el estado de expedición desde 414 DIPs y el perfil desde 694 DIPs. Los smoke tests usan la misma composición que el launcher y verifican ambos umbrales, el reflujo, la identidad de los nodos y un Cantera compacto alojado dentro de una ventana más ancha. Al redimensionar Cantera Release x64 empaquetado se comprobó que el perfil se oculta primero, luego el estado y ambos reaparecen al recuperar el ancho inicial.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -146,7 +158,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Completar el layout con puntos de quiebre por contenedor, desplazamiento general y filas de Grid.
+1. Completar el layout con desplazamiento general y filas de Grid.
 2. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
 3. Medir CPU, GPU y memoria durante scroll en una escena grande.
 

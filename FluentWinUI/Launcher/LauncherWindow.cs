@@ -33,24 +33,16 @@ internal sealed class LauncherWindow : FluentWindow
     }
 
     private void Compose() =>
-        FluentElement.Panel("launcher").MaxWidth(1100).HAlign(Align.Center).Grid("70, *", gap: 14).Padding(12)
-            .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(20)
-            .Child(
+        LauncherLayout.Create(
                 Navigation(),
-                FluentElement.Panel("main").VStack(13).Child(
-                    FluentElement.Panel("header").Grid("*, Auto", gap: 0).Child(
-                        LauncherControls.Label("brand", "CANTERA", 24, 40, bold: true).LetterSpacing(3),
-                        LauncherControls.Status("expedition-status", () => _expeditionPrepared).Width(187)
-                            .Margin(12, 0, 0, 0).Visibility(() => AtWidth(570))),
-                    FluentElement.Panel("featured").Grid("*, Auto", gap: 0).Child(
-                        Feature(), Profile().Margin(13, 0, 0, 0).Visibility(() => AtWidth(850))),
-                    Journal(),
-                    LauncherControls.Label("session-note", "Mundo local  ·  Prototipo interactivo", 12, 23, ThemeColor.SecondaryText)
-                        .Margin(0, 2, 0, 0).Opacity(.88)))
+                LauncherControls.Label("brand", "CANTERA", 24, 40, bold: true).LetterSpacing(3),
+                LauncherControls.Status("expedition-status", () => _expeditionPrepared),
+                Feature(),
+                Profile(),
+                Journal(),
+                LauncherControls.Label("session-note", "Mundo local  ·  Prototipo interactivo", 12, 23, ThemeColor.SecondaryText)
+                    .Margin(0, 2, 0, 0).Opacity(.88))
             .Apply(this);
-
-    private ElementVisibility AtWidth(double minimum) => ((FrameworkElement)Content).ActualWidth >= minimum
-        ? ElementVisibility.Visible : ElementVisibility.Collapsed;
 
     private FluentElement Navigation() =>
         FluentElement.Panel("navigation").VStack(10).Size(70, 527).Padding(9)
