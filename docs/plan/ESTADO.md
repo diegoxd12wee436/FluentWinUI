@@ -39,6 +39,18 @@ dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release -p:Platform=x64 -
 dotnet run --project tests/FluentWinUI.Smoke/FluentWinUI.Smoke.csproj -c Release
 ```
 
+## Transformaciones de pintura
+
+`Rotate`, `Translate`, `Scale` y `Pivot` se aplican al dibujo del elemento. El pivote se expresa como una fracción de sus límites y el centro es el valor por defecto. El motor escala, gira y finalmente traslada. El recorte del padre, la posición de los hijos y el área de clic se calculan con la geometría de layout.
+
+```csharp
+FluentElement.Design("indicator").Size(40, 40).Background(ThemeColor.AccentButton)
+    .Pivot(.5, .5).Scale(1.2).Rotate(45).Translate(12, 0)
+    .Apply(parent);
+```
+
+La prueba raster de Release verifica el giro de 45°, la combinación de escala, giro y traslación con un pivote en la esquina, el recorte por el padre y los límites de interacción. El dibujo transformado registró 0 bytes administrados en 256 repintados en caliente, en la mejor de tres muestras.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -64,7 +76,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Implementar transformaciones de pintura, valores evaluados al pintar y animaciones en bucle.
+1. Incorporar valores evaluados al pintar y animaciones en bucle.
 2. Incorporar puntos de quiebre por contenedor y completar el layout.
 3. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
 4. Medir CPU, GPU y memoria durante scroll en una escena grande.

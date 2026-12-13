@@ -110,6 +110,7 @@ public partial class FluentElement : IFluentParent
         {
             Transition = _transition,
             Layout = _layout,
+            Transform = _transform,
             VirtualList = _virtualList,
             IsCard = _isCard,
             Control = _controlFactory?.Invoke(),

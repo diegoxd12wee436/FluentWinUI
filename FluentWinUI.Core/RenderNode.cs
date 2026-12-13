@@ -20,6 +20,7 @@ public sealed class RenderNode
     public FluentTextBox? TextBox { get; internal init; }
     public UiColor? RippleColor { get; internal init; }
     public ElementStyle Style { get; }
+    public ElementTransform Transform { get; internal init; } = ElementTransform.Identity;
     internal Action? Click { get; }
     internal RenderNode[] Children { get; }
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }

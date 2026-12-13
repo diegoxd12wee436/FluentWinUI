@@ -51,23 +51,39 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 
     private void DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box)
     {
-        if (box.Bounds.Width <= 0 || box.Bounds.Height <= 0)
+        var bounds = box.Bounds;
+        var clip = box.ClipBounds;
+        if (bounds.Width <= 0 || bounds.Height <= 0 || clip is { Width: <= 0 } or { Height: <= 0 })
             return;
 
-        if (box.ClipBounds is { } clip)
-        {
-            if (clip.Width <= 0 || clip.Height <= 0)
-                return;
-            canvas.Save();
-            canvas.ClipRect(SKRect.Create(clip.X, clip.Y, clip.Width, clip.Height));
-        }
+        var transform = box.Node.Transform;
+        bool transformed = !transform.IsIdentity;
+        bool restore = clip is not null || transformed;
+        int saved = restore ? canvas.Save() : 0;
 
-        if (box.GpuCard is null || scene.HardwareCardsEnabled)
-            DrawBox(canvas, box, scene);
-        else if (box.GpuCard == box.Node)
-            DrawUnavailableCard(canvas, box);
-        if (box.ClipBounds is not null)
-            canvas.Restore();
+        try
+        {
+            if (clip is { } ancestor)
+                canvas.ClipRect(SKRect.Create(ancestor.X, ancestor.Y, ancestor.Width, ancestor.Height));
+            if (transformed)
+            {
+                float pivotX = (float)Math.Min(float.MaxValue, bounds.X + (double)bounds.Width * transform.PivotX);
+                float pivotY = (float)Math.Min(float.MaxValue, bounds.Y + (double)bounds.Height * transform.PivotY);
+                canvas.Translate(transform.TranslationX, transform.TranslationY);
+                canvas.RotateDegrees(transform.Rotation, pivotX, pivotY);
+                canvas.Scale(transform.ScaleX, transform.ScaleY, pivotX, pivotY);
+            }
+
+            if (box.GpuCard is null || scene.HardwareCardsEnabled)
+                DrawBox(canvas, box, scene);
+            else if (box.GpuCard == box.Node)
+                DrawUnavailableCard(canvas, box);
+        }
+        finally
+        {
+            if (restore)
+                canvas.RestoreToCount(saved);
+        }
     }
 
     private void DrawUnavailableCard(SKCanvas canvas, in LayoutBox box)

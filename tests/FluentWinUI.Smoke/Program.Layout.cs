@@ -61,7 +61,68 @@ internal static partial class Program
 
         CheckAncestorClip(renderer);
         CheckCenteredStrip(renderer);
+        CheckPaintTransforms(renderer);
         Console.WriteLine("Grid, stack alignment, reflow, hit testing and ancestor clip passed.");
+    }
+
+    private static void CheckPaintTransforms(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(240, 168);
+        using var canvas = new SKCanvas(bitmap);
+        var plain = ArrangeSquare(0);
+        var rotated = ArrangeSquare(45);
+        var square = FindBox(rotated, "square");
+        var neighbor = FindBox(rotated, "neighbor");
+        Require(square.Bounds == FindBox(plain, "square").Bounds &&
+            neighbor.Bounds == FindBox(plain, "neighbor").Bounds,
+            "A paint rotation preserves the measured square and its neighbor.");
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, plain);
+        int x = (int)square.Bounds.X;
+        int y = (int)square.Bounds.Y;
+        Require(bitmap.GetPixel(x + 2, y + 2) == SKColors.Red, "The unrotated square fills its corner.");
+
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, rotated);
+        Require(bitmap.GetPixel(x + 2, y + 2).Alpha == 0 && bitmap.GetPixel(x + 44, y + 20) == SKColors.Red,
+            "The square rotates 45 degrees around its center.");
+        Require(bitmap.GetPixel(x - 2, y + 20).Alpha == 0,
+            "The rotated drawing respects the untransformed ancestor clip.");
+        Require(bitmap.GetPixel((int)neighbor.Bounds.X + 3, y + 3) == SKColors.Blue,
+            "The canvas transform is restored before drawing a sibling.");
+        Require(!rotated.PressPointer(x + 44, y + 20) && rotated.PressPointer(x + 2, y + 2),
+            "Hit testing continues to use the original bounds.");
+
+        var combined = new RenderScene();
+        FluentElement.Design("bar").Size(20, 10).Background("#FF0000")
+            .Pivot(0, 0).Scale(2, 1).Rotate(90).Translate(25, 0).Apply(combined);
+        combined.Arrange(bitmap.Width, bitmap.Height, renderer);
+        var bar = FindBox(combined, "bar").Bounds;
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, combined);
+        x = (int)bar.X;
+        y = (int)bar.Y;
+        Require(bitmap.GetPixel(x + 20, y + 34) == SKColors.Red &&
+            bitmap.GetPixel(x + 14, y + 25).Alpha == 0 &&
+            bitmap.GetPixel(x + 20, y + 42).Alpha == 0,
+            "Scale and quarter turn use the selected pivot before translation.");
+        long allocated = MeasureWarmAllocations(renderer, canvas, combined);
+        Console.WriteLine($"Transformed drawing: {allocated} managed bytes / 256 draws (best of three).");
+        Require(allocated <= 1024, "Warm drawing of transformed elements exceeded the managed allocation budget.");
+        Console.WriteLine("Paint transforms, fixed hit bounds and parent clipping passed.");
+
+        RenderScene ArrangeSquare(double degrees)
+        {
+            var scene = new RenderScene();
+            FluentElement.Panel("frame").Size(132, 76).HStack(gap: 16)
+                .Child(
+                    FluentElement.Design("square").Size(40, 40).Background("#FF0000")
+                        .Rotate(degrees).OnClick(() => { }),
+                    FluentElement.Design("neighbor").Size(40, 40).Background("#0000FF"))
+                .Apply(scene);
+            scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+            return scene;
+        }
     }
 
     private static void CheckAdaptiveLayout(SkiaRenderer renderer)
