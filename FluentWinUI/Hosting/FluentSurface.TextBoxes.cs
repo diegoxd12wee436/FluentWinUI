@@ -75,6 +75,7 @@ internal sealed partial class FluentSurface
         float bottom = Math.Min(height, Math.Min(ancestor.Bottom, content.Bottom));
         bool visible = right > left && bottom > top && _scene.IsFocusable(box);
         editor.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        editor.Opacity = box.EffectiveOpacity;
         if (!visible)
             return;
 

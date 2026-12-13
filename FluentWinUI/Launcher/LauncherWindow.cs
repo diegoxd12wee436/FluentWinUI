@@ -41,18 +41,24 @@ internal sealed class LauncherWindow : FluentWindow
     }
 
     private void Compose() =>
-        FluentElement.Panel("launcher").HStack(14).Padding(12)
+        FluentElement.Panel("launcher").Grid("70, *", gap: 14).Padding(12)
             .Background("#141B20").Border("#29363D").BorderRadius(20)
             .Child(
                 Navigation(),
                 FluentElement.Panel("main").VStack(13).Child(
-                    FluentElement.Panel("header").HStack(12).Child(
+                    FluentElement.Panel("header").Grid("*, Auto", gap: 0).Child(
                         LauncherControls.Label("brand", "CANTERA", 24, 40, bold: true).LetterSpacing(3),
-                        LauncherControls.Status("expedition-status", () => _expeditionPrepared).Width(187)),
-                    FluentElement.Panel("featured").HStack(13).Child(Feature(), Profile()),
+                        LauncherControls.Status("expedition-status", () => _expeditionPrepared).Width(187)
+                            .Margin(12, 0, 0, 0).Visibility(() => AtWidth(570))),
+                    FluentElement.Panel("featured").Grid("*, Auto", gap: 0).Child(
+                        Feature(), Profile().Margin(13, 0, 0, 0).Visibility(() => AtWidth(850))),
                     Journal(),
-                    LauncherControls.Label("session-note", "Mundo local  ·  Prototipo interactivo", 12, 23, LauncherControls.Muted)))
+                    LauncherControls.Label("session-note", "Mundo local  ·  Prototipo interactivo", 12, 23, LauncherControls.Muted)
+                        .Margin(0, 2, 0, 0).Opacity(.88)))
             .Apply(this);
+
+    private ElementVisibility AtWidth(double minimum) => ((FrameworkElement)Content).ActualWidth >= minimum
+        ? ElementVisibility.Visible : ElementVisibility.Collapsed;
 
     private FluentElement Navigation() =>
         FluentElement.Panel("navigation").VStack(10).Size(70, 527).Padding(9)
@@ -62,7 +68,7 @@ internal sealed class LauncherWindow : FluentWindow
                 LauncherControls.RailButton("Jugar", LauncherIcon.Play, () => _ = PrepareExpeditionAsync(), primary: true),
                 LauncherControls.RailButton("Bitácora", LauncherIcon.Journal, () => _ = OpenJournalAsync()),
                 LauncherControls.RailButton("Perfil", LauncherIcon.Profile, () => _ = OpenProfileAsync()),
-                FluentElement.Design("navigation-space").Height(174),
+                FluentElement.Spacer("navigation-space"),
                 LauncherControls.RailButton("Ajustes", LauncherIcon.Settings, () => _ = OpenSettingsAsync()));
 
     private FluentElement Feature() =>
@@ -90,7 +96,8 @@ internal sealed class LauncherWindow : FluentWindow
     private FluentElement Journal() =>
         FluentElement.Panel("journal").VStack(8).Child(
             LauncherControls.Label("journal-title", "Bitácora de expediciones", 19, 28, bold: true),
-            FluentElement.Panel("entries").CenteredStrip(() => (int)_journalSelection, () => _journalDragOffset, itemWidthRatio: .52)
+            FluentElement.Panel("entries").CenteredStrip(() => (int)_journalSelection, () => _journalDragOffset,
+                itemWidthRatio: .52, gap: 12, minimumItemWidth: 210)
                 .Height(164).Padding(11).Background("#172126").Border("#35464B").BorderRadius(13).Child(
                 Entry("La puerta de cobre", LauncherScene.Copper,
                     "Los exploradores encontraron un arco intacto al borde del barranco. Sigue las balizas ámbar para localizarlo."),

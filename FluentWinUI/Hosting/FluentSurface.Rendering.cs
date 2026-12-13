@@ -321,7 +321,7 @@ internal sealed partial class FluentSurface
     {
         foreach (ref readonly var box in _scene.Boxes)
         {
-            if (!box.Node.Style.Backdrop.HasBlur)
+            if (box.IsHidden || box.EffectiveOpacity == 0 || !box.Node.Style.Backdrop.HasBlur)
                 continue;
 
             var bounds = box.Bounds;

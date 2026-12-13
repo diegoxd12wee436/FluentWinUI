@@ -68,6 +68,16 @@ public sealed class FluentTextBox : FluentElement
     public new FluentTextBox TextColor(string color) { base.TextColor(color); return this; }
     public new FluentTextBox Font(string family, double? size = null) { base.Font(family, size); return this; }
     public new FluentTextBox FontSize(double size) { base.FontSize(size); return this; }
+    public new FluentTextBox Margin(double all) { base.Margin(all); return this; }
+    public new FluentTextBox Margin(double horizontal, double vertical) { base.Margin(horizontal, vertical); return this; }
+    public new FluentTextBox Margin(double left, double top, double right, double bottom)
+    {
+        base.Margin(left, top, right, bottom);
+        return this;
+    }
+    public new FluentTextBox Visibility(ElementVisibility visibility) { base.Visibility(visibility); return this; }
+    public new FluentTextBox Visibility(Func<ElementVisibility> visibility) { base.Visibility(visibility); return this; }
+    public new FluentTextBox Opacity(double value) { base.Opacity(value); return this; }
     public new FluentTextBox Padding(double all) { base.Padding(all); return this; }
     public new FluentTextBox Padding(double horizontal, double vertical) { base.Padding(horizontal, vertical); return this; }
     public new FluentTextBox Padding(double left, double top, double right, double bottom)

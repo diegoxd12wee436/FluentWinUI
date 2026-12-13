@@ -134,7 +134,7 @@ public sealed partial class RenderScene
                 if (box.Node != capture.Node)
                     continue;
                 var visible = box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
-                if (visible.Width > 0 && visible.Height > 0)
+                if (!box.IsHidden && visible.Width > 0 && visible.Height > 0)
                     _customCapture = box;
                 break;
             }
@@ -142,7 +142,8 @@ public sealed partial class RenderScene
                 canceled = capture;
         }
 
-        UpdatePointerTargets(hit, canceled is null ? _pressed : null);
+        var pressed = canceled is null && _pressed is { } node && IsAvailable(node) ? node : null;
+        UpdatePointerTargets(hit, pressed);
         NotifyPointer(canceled, ElementPointerEventKind.Canceled, false);
     }
 
@@ -154,6 +155,8 @@ public sealed partial class RenderScene
         for (int i = _boxes.Count - 1; i >= 0; i--)
         {
             var box = _boxes[i];
+            if (box.IsHidden)
+                continue;
             var node = box.Node;
             if (box.GpuCard is not null && !HardwareCardsEnabled)
             {

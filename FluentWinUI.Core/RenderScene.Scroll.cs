@@ -70,7 +70,7 @@ public sealed partial class RenderScene
         for (int i = viewport.PaintAfterBoxIndex + 1; i < _boxes.Count; i++)
         {
             var box = _boxes[i];
-            if (box.Bounds.Contains(x, y) && (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
+            if (!box.IsHidden && box.Bounds.Contains(x, y) && (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
                 (box.Node.Click is not null || box.Node.Style.Background.Alpha == 255 ||
                  box.Node.Style.Gradient is { Start.Alpha: 255, End.Alpha: 255 }))
                 return false;

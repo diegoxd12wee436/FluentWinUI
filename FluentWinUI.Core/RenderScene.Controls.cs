@@ -10,11 +10,9 @@ public sealed partial class RenderScene
 
     public bool IsAvailable(RenderNode node)
     {
-        if (HardwareCardsEnabled)
-            return true;
         foreach (var box in _boxes)
             if (box.Node == node)
-                return box.GpuCard is null;
+                return !box.IsHidden && (HardwareCardsEnabled || box.GpuCard is null);
         return false;
     }
 
@@ -28,7 +26,7 @@ public sealed partial class RenderScene
 
     private bool IsVisible(LayoutBox box, UiRect bounds)
     {
-        if (!HardwareCardsEnabled && box.GpuCard is not null)
+        if (box.IsHidden || (!HardwareCardsEnabled && box.GpuCard is not null))
             return false;
         var visible = bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
         return visible.Width > 0 && visible.Height > 0;

@@ -6,21 +6,46 @@ namespace FluentWinUI.Skia;
 public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 {
     private readonly SKPaint _paint = new() { IsAntialias = true };
+    private readonly SKPaint _opacityPaint = new();
+    private readonly Stack<int> _opacityLayers = new();
 
     public void Draw(SKCanvas canvas, RenderScene scene)
     {
         var boxes = scene.Boxes;
         var scrollbars = scene.ScrollbarPaintOrder;
         int nextScrollbar = 0;
-        for (int i = 0; i < boxes.Length; i++)
+        try
         {
-            DrawClippedBox(canvas, scene, boxes[i]);
-            while (nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == i)
+            for (int i = 0; i < boxes.Length; i++)
             {
-                var viewport = scrollbars[nextScrollbar++];
-                if (scene.IsAvailable(viewport.Node))
-                    DrawScrollbar(canvas, viewport);
+                ref readonly var box = ref boxes[i];
+                if (!box.IsHidden && box.EffectiveOpacity > 0)
+                {
+                    if (box.LayerOpacity < 1)
+                    {
+                        _opacityPaint.Color = SKColors.White.WithAlpha((byte)Math.Round(box.LayerOpacity * 255));
+                        canvas.SaveLayer(_opacityPaint);
+                        _opacityLayers.Push(box.LastDescendantIndex);
+                    }
+                    DrawClippedBox(canvas, scene, box);
+                }
+                while (nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == i)
+                {
+                    var viewport = scrollbars[nextScrollbar++];
+                    if (!box.IsHidden && box.EffectiveOpacity > 0 && scene.IsAvailable(viewport.Node))
+                        DrawScrollbar(canvas, viewport);
+                }
+                while (_opacityLayers.TryPeek(out int end) && end == i)
+                {
+                    _opacityLayers.Pop();
+                    canvas.Restore();
+                }
             }
+        }
+        finally
+        {
+            while (_opacityLayers.TryPop(out _))
+                canvas.Restore();
         }
     }
 
@@ -143,5 +168,6 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DisposeImages();
         DisposeEffects();
         _paint.Dispose();
+        _opacityPaint.Dispose();
     }
 }

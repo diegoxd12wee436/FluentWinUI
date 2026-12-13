@@ -2,17 +2,33 @@ namespace FluentWinUI.Core;
 
 internal enum LayoutMode { Vertical, Horizontal, Grid, Overlay, CenteredStrip }
 
+public enum ElementVisibility { Visible, Hidden, Collapsed }
+
 internal readonly record struct LayoutPadding(float Left, float Top, float Right, float Bottom);
 
 internal readonly record struct ElementLayout(
     LayoutMode Mode, float? Width, float? Height, float Gap, LayoutPadding Padding, float MinColumnWidth)
 {
-    public (Func<int> Selection, float ItemWidthRatio, Func<double>? Offset) Strip { get; init; }
+    public (Func<int> Selection, float ItemWidthRatio, Func<double>? Offset, float MinimumItemWidth) Strip { get; init; }
+    public LayoutPadding Margin { get; init; }
+    public GridTrack[]? Columns { get; init; }
+    public bool IsSpacer { get; init; }
+    public ElementVisibility Visibility { get; init; }
+    public Func<ElementVisibility>? ResolveVisibility { get; init; }
+    public float Opacity { get; init; } = 1;
 }
 
 public partial class FluentElement
 {
     private ElementLayout _layout = new(LayoutMode.Vertical, null, null, 8, default, 160);
+
+    /// <summary>Creates an element that expands into free space in a horizontal or fixed-height vertical stack.</summary>
+    public static FluentElement Spacer(string id)
+    {
+        var spacer = Design(id);
+        spacer._layout = spacer._layout with { IsSpacer = true };
+        return spacer;
+    }
 
     public FluentElement VStack(double? gap = null) => SetLayout(LayoutMode.Vertical, gap);
 
@@ -24,7 +40,16 @@ public partial class FluentElement
     {
         float columnWidth = FluentNumber.Positive(minColumnWidth, nameof(minColumnWidth));
         SetLayout(LayoutMode.Grid, gap);
-        _layout = _layout with { MinColumnWidth = columnWidth };
+        _layout = _layout with { MinColumnWidth = columnWidth, Columns = null };
+        return this;
+    }
+
+    /// <summary>Sets fixed, Auto, and proportional columns, for example "240, Auto, *, 2*".</summary>
+    public FluentElement Grid(string columns, double? gap = null)
+    {
+        var tracks = GridTrack.Parse(columns);
+        SetLayout(LayoutMode.Grid, gap);
+        _layout = _layout with { Columns = tracks };
         return this;
     }
 
@@ -38,7 +63,12 @@ public partial class FluentElement
 
     /// <summary>Centers the selected child with an optional horizontal offset in layout units.</summary>
     /// <remarks>Invalidate the scene layout after changing the selected index or offset.</remarks>
-    public FluentElement CenteredStrip(Func<int> selection, Func<double>? offset, double itemWidthRatio = .5, double gap = 12)
+    public FluentElement CenteredStrip(Func<int> selection, Func<double>? offset, double itemWidthRatio = .5, double gap = 12) =>
+        CenteredStrip(selection, offset, itemWidthRatio, gap, minimumItemWidth: 0);
+
+    /// <summary>Keeps the selected child readable down to the available width of the strip.</summary>
+    public FluentElement CenteredStrip(Func<int> selection, Func<double>? offset, double itemWidthRatio,
+        double gap, double minimumItemWidth)
     {
         ArgumentNullException.ThrowIfNull(selection);
         float ratio = FluentNumber.Positive(itemWidthRatio, nameof(itemWidthRatio));
@@ -46,7 +76,8 @@ public partial class FluentElement
             throw new ArgumentOutOfRangeException(nameof(itemWidthRatio));
 
         SetLayout(LayoutMode.CenteredStrip, gap);
-        _layout = _layout with { Strip = (selection, ratio, offset) };
+        _layout = _layout with { Strip = (selection, ratio, offset,
+            FluentNumber.NonNegative(minimumItemWidth, nameof(minimumItemWidth))) };
         return this;
     }
 
@@ -84,11 +115,48 @@ public partial class FluentElement
 
     public FluentElement Padding(double left, double top, double right, double bottom)
     {
-        var padding = new LayoutPadding(FluentNumber.NonNegative(left, nameof(left)), FluentNumber.NonNegative(top, nameof(top)),
-            FluentNumber.NonNegative(right, nameof(right)), FluentNumber.NonNegative(bottom, nameof(bottom)));
-        _layout = _layout with { Padding = padding };
+        _layout = _layout with { Padding = Insets(left, top, right, bottom) };
         return this;
     }
+
+    public FluentElement Margin(double all) => Margin(all, all);
+    public FluentElement Margin(double horizontal, double vertical) => Margin(horizontal, vertical, horizontal, vertical);
+
+    public FluentElement Margin(double left, double top, double right, double bottom)
+    {
+        _layout = _layout with { Margin = Insets(left, top, right, bottom) };
+        return this;
+    }
+
+    /// <summary>Hidden reserves layout space. Collapsed also releases its space.</summary>
+    public FluentElement Visibility(ElementVisibility visibility)
+    {
+        if (!Enum.IsDefined(visibility))
+            throw new ArgumentOutOfRangeException(nameof(visibility));
+        _layout = _layout with { Visibility = visibility, ResolveVisibility = null };
+        return this;
+    }
+
+    /// <summary>Evaluates visibility during layout. Invalidate layout when the input changes.</summary>
+    public FluentElement Visibility(Func<ElementVisibility> visibility)
+    {
+        ArgumentNullException.ThrowIfNull(visibility);
+        _layout = _layout with { ResolveVisibility = visibility };
+        return this;
+    }
+
+    /// <summary>Composites the element and its children with opacity from zero to one.</summary>
+    public FluentElement Opacity(double value)
+    {
+        if (!double.IsFinite(value) || value < 0 || value > 1)
+            throw new ArgumentOutOfRangeException(nameof(value));
+        _layout = _layout with { Opacity = (float)value };
+        return this;
+    }
+
+    private static LayoutPadding Insets(double left, double top, double right, double bottom) =>
+        new(FluentNumber.NonNegative(left, nameof(left)), FluentNumber.NonNegative(top, nameof(top)),
+            FluentNumber.NonNegative(right, nameof(right)), FluentNumber.NonNegative(bottom, nameof(bottom)));
 
     private FluentElement SetLayout(LayoutMode mode, double? gap)
     {
