@@ -14,14 +14,17 @@ public sealed partial class SkiaRenderer
     private readonly SKRoundRect _roundedClip = new();
 
     private void DrawEffects(SKCanvas canvas, SKRect rect, ElementStyle style, ElementVisualState state,
-        SKRect imageDeviceBounds)
+        SKRect imageDeviceBounds, TimeSpan elapsed)
     {
         DrawShadow(canvas, rect, style, state);
         DrawBackdrop(canvas, rect, style);
 
-        if (style.Gradient is { } gradient)
+        if (style.HasGradient)
         {
-            DrawGradient(canvas, rect, style.Radius, gradient);
+            if (style.GradientFill is { } fill)
+                DrawGradientFill(canvas, rect, style.Radius, fill, elapsed);
+            else if (style.Gradient is { } gradient)
+                DrawGradient(canvas, rect, style.Radius, gradient);
             if (style.HoverBackground is { } hover)
             {
                 float strength = Math.Clamp(state.Hover, 0, 1);
@@ -182,5 +185,6 @@ public sealed partial class SkiaRenderer
         ClearEffects(_backdropFilters);
         ClearEffects(_shadowFilters);
         ClearEffects(_gradients);
+        _gradientShaders.Clear();
     }
 }

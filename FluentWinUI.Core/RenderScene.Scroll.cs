@@ -71,12 +71,15 @@ public sealed partial class RenderScene
         {
             var box = _boxes[i];
             if (!box.IsHidden && box.Bounds.Contains(x, y) && (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
-                (box.Node.Click is not null || box.Node.Style.Background.Alpha == 255 ||
-                 box.Node.Style.Gradient is { Start.Alpha: 255, End.Alpha: 255 }))
+                (box.Node.Click is not null || CoversScrollViewport(box.Node.Style)))
                 return false;
         }
         return true;
     }
+
+    private static bool CoversScrollViewport(ElementStyle style) => style.GradientFill is { } gradient
+        ? gradient.Stops.IsOpaque
+        : style.Background.Alpha == 255 || style.Gradient is { Start.Alpha: 255, End.Alpha: 255 };
 
     /// <summary>Sets the list's scroll offset in DIPs. Arrange again after a change.</summary>
     public bool ScrollTo(RenderNode list, double offset)

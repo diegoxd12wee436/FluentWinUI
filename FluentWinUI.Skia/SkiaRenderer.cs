@@ -99,7 +99,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             if (box.GpuCard is null || scene.HardwareCardsEnabled)
             {
                 var style = box.Node.ResolvePaintStyle(scene.Palette);
-                DrawBox(canvas, box, scene, style);
+                DrawBox(canvas, box, scene, style, elapsed);
                 if (box.Node.TextBox is not null && box.Node.HasPaintForeground)
                     return style.Foreground;
             }
@@ -143,7 +143,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DrawFill(canvas, indicator, 2.5f, new SKColor(140, 164, 184, 200));
     }
 
-    private void DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene, ElementStyle style)
+    private void DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene, ElementStyle style, TimeSpan elapsed)
     {
         var state = scene.GetVisualState(box.Node);
         var bounds = box.Bounds;
@@ -157,7 +157,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             canvas.Scale(scale, scale, rect.MidX, rect.MidY);
         }
 
-        DrawEffects(canvas, rect, style, state, imageDeviceBounds);
+        DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed);
         if (box.Node.Drawing is Action<SkiaDrawingContext> draw)
             DrawCustom(canvas, rect, box.Node, scene, style.Foreground, draw);
         var content = box.ContentBounds;

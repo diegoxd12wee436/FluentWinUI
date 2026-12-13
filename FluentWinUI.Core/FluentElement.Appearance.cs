@@ -21,6 +21,7 @@ public partial class FluentElement
         _background = UiColor.Parse(color);
         _backgroundToken = null;
         _gradient = null;
+        _gradientFill = null;
         _paintBackground = null;
         return this;
     }
@@ -30,6 +31,7 @@ public partial class FluentElement
         _backgroundToken = RequireThemeColor(color);
         _background = null;
         _gradient = null;
+        _gradientFill = null;
         _paintBackground = null;
         return this;
     }
@@ -42,6 +44,7 @@ public partial class FluentElement
         _background = null;
         _backgroundToken = null;
         _gradient = null;
+        _gradientFill = null;
         return this;
     }
 
@@ -126,7 +129,7 @@ public partial class FluentElement
     private ElementStyle ResolveStyle()
     {
         bool plainButton = _isButton && !_backdrop.HasBlur && _backdrop.Tint.Alpha == 0;
-        bool defaultFill = plainButton && _gradient is null && _background is null &&
+        bool defaultFill = plainButton && _gradient is null && _gradientFill is null && _background is null &&
             _backgroundToken is null && _paintBackground is null;
         bool themed = _buttonVariant is not null;
         bool accent = _buttonVariant == FluentButtonVariant.Accent;
@@ -151,6 +154,7 @@ public partial class FluentElement
             Typography = _typography,
             TextAlignment = _textAlignment,
             Gradient = _gradient,
+            GradientFill = _gradientFill,
             Border = _border,
             Shadow = _shadow,
             Backdrop = _backdrop,

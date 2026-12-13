@@ -25,6 +25,8 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     public TextStyle Typography { get; init; } = new();
     public TextAlignment TextAlignment { get; init; }
     public LinearGradient? Gradient { get; init; }
+    public ElementGradient? GradientFill { get; init; }
+    public bool HasGradient => Gradient is not null || GradientFill is not null;
     public ElementBorder Border { get; init; }
     public ElementShadow Shadow { get; init; }
     public BackdropMaterial Backdrop { get; init; }

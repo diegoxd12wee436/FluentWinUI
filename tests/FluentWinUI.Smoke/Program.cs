@@ -17,6 +17,7 @@ internal static partial class Program
             CheckTransitions();
             CheckTypography();
             CheckEffects();
+            CheckGradientFills();
             CheckLayout();
             CheckPaintValues();
             CheckPaintMotion();

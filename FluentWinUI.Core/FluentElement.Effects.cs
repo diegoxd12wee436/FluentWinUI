@@ -3,6 +3,7 @@ namespace FluentWinUI.Core;
 public partial class FluentElement
 {
     private LinearGradient? _gradient;
+    private ElementGradient? _gradientFill;
     private ElementBorder _border;
     private ThemeColor? _borderToken;
     private ElementShadow _shadow;
@@ -29,6 +30,38 @@ public partial class FluentElement
         if (!double.IsFinite(angle))
             throw new ArgumentOutOfRangeException(nameof(angle));
         _gradient = new(UiColor.Parse(from), UiColor.Parse(to), (float)(angle % 360));
+        _gradientFill = null;
+        _backgroundToken = null;
+        _paintBackground = null;
+        return this;
+    }
+
+    /// <summary>Sets a linear gradient with ordered stops. Angles are clockwise from the right.</summary>
+    public FluentElement Gradient(double angle, params ReadOnlySpan<GradientStop> stops) =>
+        SetGradient(new(GradientKind.Linear, (.5, .5), 1, angle, null, stops));
+
+    /// <summary>Sets a linear gradient with an angle sampled from the scene clock.</summary>
+    public FluentElement Gradient(Motion angle, params ReadOnlySpan<GradientStop> stops) =>
+        SetGradient(new(GradientKind.Linear, (.5, .5), 1, 0, angle, stops));
+
+    /// <summary>Sets a circular radial gradient. The radius is relative to the shorter side.</summary>
+    public FluentElement RadialGradient((double X, double Y) center, double radius, params ReadOnlySpan<GradientStop> stops) =>
+        SetGradient(new(GradientKind.Radial, center, radius, 0, null, stops));
+
+    /// <summary>Sets a conic gradient, sweeping clockwise from the given angle in degrees.</summary>
+    public FluentElement ConicGradient((double X, double Y) center, double startAngle,
+        params ReadOnlySpan<GradientStop> stops) =>
+        SetGradient(new(GradientKind.Conic, center, 1, startAngle, null, stops));
+
+    /// <summary>Sets a conic gradient with a starting angle sampled from the scene clock.</summary>
+    public FluentElement ConicGradient((double X, double Y) center, Motion startAngle,
+        params ReadOnlySpan<GradientStop> stops) =>
+        SetGradient(new(GradientKind.Conic, center, 1, 0, startAngle, stops));
+
+    private FluentElement SetGradient(ElementGradient gradient)
+    {
+        _gradientFill = gradient;
+        _gradient = null;
         _backgroundToken = null;
         _paintBackground = null;
         return this;

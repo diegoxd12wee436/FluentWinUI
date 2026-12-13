@@ -183,7 +183,7 @@ internal sealed partial class FluentSurface
                     }
                     ApplyForeground(style.Foreground);
                 }
-                if (_hasPaintBackground || style.Background.Alpha > 0 || style.Gradient is not null || style.Backdrop.HasBlur)
+                if (_hasPaintBackground || style.Background.Alpha > 0 || style.HasGradient || style.Backdrop.HasBlur)
                 {
                     var transparent = new SolidColorBrush(Colors.Transparent);
                     Control.Background = transparent;

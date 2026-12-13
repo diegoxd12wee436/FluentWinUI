@@ -71,6 +71,21 @@ El reloj vuelve a la pose inicial cuando el elemento reaparece tras quedar ocult
 
 En WinUI Debug x64 con Raster se registraron cero cuadros nuevos en una ventana de observación de 300 ms al ocultar el anillo, minimizar la ventana o iniciar con los efectos de animación de Windows desactivados. Ahorro registró 15 cuadros en 510 ms. En la galería Release x64 con identidad de paquete también se verificó que el anillo se detiene y vuelve a girar al cambiar en vivo la preferencia de Windows.
 
+### Degradados
+
+La galería muestra un botón lineal de tres colores y muestras radial y cónica. Los centros son fracciones del elemento, el radio se mide respecto al lado más corto y los ángulos avanzan en sentido horario desde la derecha. Dos paradas consecutivas en la misma posición crean un corte de color. El atajo `Gradient("#714337", "#513346", 28)` sigue disponible.
+
+```csharp
+FluentElement.Button("save").Text("Guardar")
+    .Gradient(28, ("#714337", 0), ("#8A4F50", .58), ("#513346", 1));
+FluentElement.Panel("light")
+    .RadialGradient((.42, .44), .64, ("#F1CD82", 0), ("#132539", 1));
+FluentElement.Panel("ring")
+    .ConicGradient((.5, .5), -90, ("#75E5BC", 0), ("#75E5BC", .72), ("#2D4558", .72), ("#2D4558", 1));
+```
+
+Los ángulos lineal y cónico también aceptan `Motion`. Los smoke tests de Release verificaron el muestreo raster al 100 % y 200 %, el recorte redondeado y el desplazamiento de una lista bajo rellenos opacos y traslúcidos. Un botón cuyo degradado cambió de ángulo registró 0 bytes administrados en 256 repintados en caliente. Las tres muestras se comprobaron visualmente en la galería Release x64 con identidad de paquete, en Raster y en GPU mediante ANGLE sobre Intel UHD.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -96,7 +111,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Ampliar degradados, sombras y radios.
+1. Ampliar sombras y radios.
 2. Incorporar puntos de quiebre por contenedor y completar el layout.
 3. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
 4. Medir CPU, GPU y memoria durante scroll en una escena grande.

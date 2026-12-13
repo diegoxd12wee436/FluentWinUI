@@ -31,6 +31,7 @@ public sealed partial class HomePage : FluentPage
         var samples = FluentElement.Panel("materials").HStack(12);
         AddMaterialSample(samples, "blur", "Blur", 8, acrylic: false);
         AddMaterialSample(samples, "acrylic", "Vidrio · Acrylic", 18, acrylic: true);
+        AddGradientSample(samples);
         samples.Apply(page);
 
         var widgets = FluentElement.Panel("widgets").HStack(10);
@@ -109,7 +110,8 @@ public sealed partial class HomePage : FluentPage
             .Apply(buttons);
 
         FluentElement.Button("reset").Style(ButtonStyle).Text("Restaurar")
-            .Gradient("#714337", "#513346", 28).TextColor("#FFF2E8").BorderRadius(22).Glow("#36D98567", 7)
+            .Gradient(28, ("#714337", 0), ("#8A4F50", .58), ("#513346", 1))
+            .TextColor("#FFF2E8").BorderRadius(22).Glow("#36D98567", 7)
             .Hover(bg: "#22FFAD81", scale: 1.04).Animate(AnimationCurve.Spring, 190)
             .OnClick(() =>
             {
@@ -153,6 +155,23 @@ public sealed partial class HomePage : FluentPage
         centered.Apply(preview);
         preview.Apply(card);
         card.Apply(parent);
+    }
+
+    private static void AddGradientSample(FluentElement parent)
+    {
+        const string surface = "#172535";
+        var radial = FluentElement.Panel("radial").Height(80).BorderRadius(10)
+            .RadialGradient((.42, .44), .64, ("#F1CD82", 0), ("#438F8A", .42), ("#132539", 1));
+        var ring = FluentElement.Panel("conic-ring").Size(72, 72).Overlay().Padding(9).BorderRadius(36)
+            .Margin(0, 3, 0, 0)
+            .ConicGradient((.5, .5), -90, ("#75E5BC", 0), ("#2AA48D", .72), ("#2D4558", .72), ("#2D4558", 1))
+            .Child(FluentElement.Panel("ring-center").Size(54, 54).BorderRadius(27).Background(surface));
+        FluentElement.Panel("gradients").VStack(5).Padding(10).Background(surface).Border("#365164").BorderRadius(14)
+            .Child(
+                FluentElement.Design("caption").Text("Radial y cónico").Height(22)
+                    .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor("#F1F6FB"),
+                FluentElement.Panel("previews").HStack(10).Height(104).Padding(0, 12).Child(radial, ring))
+            .Apply(parent);
     }
 
     private void AddVirtualList(FluentElement parent)
