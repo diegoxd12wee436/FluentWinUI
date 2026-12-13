@@ -78,6 +78,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         {
             _renderer = new SkiaRenderer();
             PowerManager.EnergySaverStatusChanged += OnEnergySaverChanged;
+            ObserveMotionPreference(true);
         }
         ApplyPowerProfile();
         ObserveXamlRoot(XamlRoot);
@@ -91,7 +92,10 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         ClearTextBoxes();
         ObserveXamlRoot(null);
         if (_renderer is not null)
+        {
             PowerManager.EnergySaverStatusChanged -= OnEnergySaverChanged;
+            ObserveMotionPreference(false);
+        }
         _activePointer = null;
         _scrollGesture = null;
         _scene.CancelPointer();
@@ -113,10 +117,12 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         _rasterizationScale = root?.RasterizationScale ?? 1;
         if (root is not null)
             root.Changed += OnXamlRootChanged;
+        ObserveMotionWindow(root);
     }
 
     private void OnXamlRootChanged(XamlRoot root, XamlRootChangedEventArgs args)
     {
+        UpdatePaintVisibility();
         if (_rasterizationScale == root.RasterizationScale)
             return;
         _rasterizationScale = root.RasterizationScale;

@@ -47,6 +47,11 @@ namespace FluentWinUI
             var backend = options.Contains("--raster") ? FluentRenderBackend.Raster :
                 options.Contains("--gpu") ? FluentRenderBackend.Gpu : FluentRenderBackend.Auto;
 #if FLUENT_WINUI_TEST_HOST
+            if (options.Contains("--test-motion"))
+            {
+                _window = Tests.MotionProbe.Open(backend);
+                return;
+            }
             if (options.Contains("--test-text-box"))
             {
                 _window = Tests.TextBoxProbe.Open(backend, options.Contains("--inspect-text-box"));

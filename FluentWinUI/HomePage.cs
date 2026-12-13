@@ -10,6 +10,7 @@ public sealed partial class HomePage : FluentPage
     private bool _showingConfirmation;
     private bool _measuringIdle;
     private LauncherWindow? _launcher;
+    private MotionWindow? _motionWindow;
 
     protected override void Compose()
     {
@@ -22,6 +23,8 @@ public sealed partial class HomePage : FluentPage
         FluentElement.Button("open-launcher").Text("Abrir launcher").Size(148, 34)
             .Background("#245FC2").TextColor("#F1F6FB").BorderRadius(8)
             .Hover(bg: "#2767C9").OnClick(OpenLauncher).Apply(heading);
+        FluentElement.Button("open-motion").Text("Animación").Size(114, 34)
+            .UseButtonTheme().OnClick(OpenMotion).Apply(heading);
         heading.Apply(page);
         AddButtonSamples(page);
 
@@ -65,6 +68,16 @@ public sealed partial class HomePage : FluentPage
             _launcher.Closed += (_, _) => _launcher = null;
         }
         _launcher.Activate();
+    }
+
+    private void OpenMotion()
+    {
+        if (_motionWindow is null)
+        {
+            _motionWindow = new MotionWindow();
+            _motionWindow.Closed += (_, _) => _motionWindow = null;
+        }
+        _motionWindow.Activate();
     }
 
     private void SelectProfile(FluentRenderProfile profile)

@@ -33,7 +33,7 @@ internal sealed partial class FluentSurface
 
     internal void SetPageBackground(FluentElement background, BackdropMaterial material)
     {
-        var scene = new RenderScene { Palette = Palette };
+        var scene = new RenderScene { Palette = Palette, PaintMotionEnabled = _scene.PaintMotionEnabled };
         background.Apply(scene);
         _pageBackground = scene;
         _pageMaterial = material;
@@ -49,7 +49,7 @@ internal sealed partial class FluentSurface
 
     internal void RequestFrame()
     {
-        if (_renderer is null || _frameQueued)
+        if (_renderer is null || _frameQueued || !_paintVisible)
             return;
 
         _frameQueued = DispatcherQueue.TryEnqueue(_drawQueuedFrame);
@@ -58,7 +58,7 @@ internal sealed partial class FluentSurface
     private void DrawQueuedFrame()
     {
         _frameQueued = false;
-        if (_renderer is null)
+        if (_renderer is null || !_paintVisible)
             return;
 
         ArrangeScene();
@@ -244,12 +244,11 @@ internal sealed partial class FluentSurface
 
     private void PaintScene(SKCanvas canvas, FluentRenderBackend backend, SKColor clearColor, float scaleX, float scaleY)
     {
-        if (_renderer is null)
+        if (_renderer is null || !_paintVisible)
             return;
 
         ArrangeScene();
         _scene.AdvanceAnimations();
-        ListenForAnimationFrames(_scene.HasActiveAnimations);
         canvas.Clear(clearColor);
         int saveCount = canvas.Save();
         try
@@ -269,6 +268,8 @@ internal sealed partial class FluentSurface
 
         ActualRenderBackend = backend;
         RenderedFrameCount++;
+        ListenForAnimationFrames(_paintVisible &&
+            (_scene.HasActiveAnimations || _pageBackground?.HasActiveAnimations == true));
     }
 
     private void ListenForAnimationFrames(bool listen)

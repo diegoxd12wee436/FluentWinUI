@@ -1,7 +1,12 @@
 namespace FluentWinUI.Core;
 
 internal sealed record PaintBindings(Func<double>? Rotation, Func<(double X, double Y)>? Translation,
-    Func<double>? Scale, Func<double>? Opacity, Func<UiColor>? Background, Func<UiColor>? Foreground);
+    Func<double>? Scale, Func<double>? Opacity, Func<UiColor>? Background, Func<UiColor>? Foreground,
+    Motion? RotationMotion, Motion? ScaleMotion, Motion? OpacityMotion)
+{
+    internal bool HasMotion { get; } = RotationMotion is { IsAnimated: true } || ScaleMotion is { IsAnimated: true } ||
+        OpacityMotion is { IsAnimated: true };
+}
 
 public sealed partial class RenderNode
 {
@@ -10,9 +15,11 @@ public sealed partial class RenderNode
     public bool HasPaintBackground => Paint?.Background is not null;
     public bool HasPaintForeground => Paint?.Foreground is not null;
 
-    public float ResolvePaintOpacity()
+    public float ResolvePaintOpacity() => ResolvePaintOpacity(default);
+
+    public float ResolvePaintOpacity(TimeSpan elapsed)
     {
-        double value = Paint?.Opacity?.Invoke() ?? 1;
+        double value = Paint?.OpacityMotion?.Sample(elapsed) ?? Paint?.Opacity?.Invoke() ?? 1;
         return double.IsNaN(value) ? 1 : (float)Math.Clamp(value, 0, 1);
     }
 
@@ -28,17 +35,19 @@ public sealed partial class RenderNode
         };
     }
 
-    public ElementTransform ResolvePaintTransform()
+    public ElementTransform ResolvePaintTransform() => ResolvePaintTransform(default);
+
+    public ElementTransform ResolvePaintTransform(TimeSpan elapsed)
     {
         var transform = Transform;
         if (Paint is not { } paint)
             return transform;
 
-        if (paint.Rotation?.Invoke() is double degrees && double.IsFinite(degrees))
+        if ((paint.RotationMotion?.Sample(elapsed) ?? paint.Rotation?.Invoke()) is double degrees && double.IsFinite(degrees))
             transform = transform with { Rotation = (float)(degrees % 360) };
         if (paint.Translation?.Invoke() is { } offset && IsCoordinate(offset.X) && IsCoordinate(offset.Y))
             transform = transform with { TranslationX = (float)offset.X, TranslationY = (float)offset.Y };
-        if (paint.Scale?.Invoke() is double factor && factor <= float.MaxValue && (float)factor > 0)
+        if ((paint.ScaleMotion?.Sample(elapsed) ?? paint.Scale?.Invoke()) is double factor && factor <= float.MaxValue && (float)factor > 0)
             transform = transform with { ScaleX = (float)factor, ScaleY = (float)factor };
         return transform;
 

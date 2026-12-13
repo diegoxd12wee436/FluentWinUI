@@ -18,6 +18,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         var scrollbars = scene.ScrollbarPaintOrder;
         int nextScrollbar = 0;
         float inheritedOpacity = 1;
+        scene.BeginPaintMotionFrame();
         try
         {
             for (int i = 0; i < boxes.Length; i++)
@@ -27,7 +28,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                 bool visible = !box.IsHidden && box.EffectiveOpacity > 0 && inheritedOpacity > 0;
                 if (visible)
                 {
-                    float dynamicOpacity = box.Node.ResolvePaintOpacity();
+                    var elapsed = scene.GetPaintMotionElapsed(box);
+                    float dynamicOpacity = box.Node.ResolvePaintOpacity(elapsed);
                     float opacity = box.LayerOpacity * dynamicOpacity;
                     bool saved = opacity is > 0 and < 1;
                     if (saved)
@@ -40,7 +42,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                     inheritedOpacity *= dynamicOpacity;
                     visible = inheritedOpacity > 0;
                     if (visible)
-                        foreground = DrawClippedBox(canvas, scene, box);
+                        foreground = DrawClippedBox(canvas, scene, box, elapsed);
                 }
                 if (box.Node.TextBox is not null)
                     paintTextBox?.Invoke(box.Node, visible ? box.EffectiveOpacity * inheritedOpacity : 0, foreground);
@@ -62,20 +64,21 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         }
         finally
         {
+            scene.EndPaintMotionFrame();
             while (_opacityLayers.TryPop(out var layer))
                 if (layer.Saved)
                     canvas.Restore();
         }
     }
 
-    private UiColor? DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box)
+    private UiColor? DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box, TimeSpan elapsed)
     {
         var bounds = box.Bounds;
         var clip = box.ClipBounds;
         if (bounds.Width <= 0 || bounds.Height <= 0 || clip is { Width: <= 0 } or { Height: <= 0 })
             return null;
 
-        var transform = box.Node.ResolvePaintTransform();
+        var transform = box.Node.ResolvePaintTransform(elapsed);
         bool transformed = !transform.IsIdentity;
         bool restore = clip is not null || transformed;
         int saved = restore ? canvas.Save() : 0;

@@ -146,6 +146,7 @@ public partial class FluentElement
     }
 
     private Func<double>? _paintOpacity;
+    private Motion? _opacityMotion;
 
     /// <summary>Composites the element and its children with opacity from zero to one.</summary>
     public FluentElement Opacity(double value)
@@ -154,6 +155,7 @@ public partial class FluentElement
             throw new ArgumentOutOfRangeException(nameof(value));
         _layout = _layout with { Opacity = (float)value };
         _paintOpacity = null;
+        _opacityMotion = null;
         return this;
     }
 
@@ -163,6 +165,16 @@ public partial class FluentElement
         ArgumentNullException.ThrowIfNull(value);
         _layout = _layout with { Opacity = 1 };
         _paintOpacity = value;
+        _opacityMotion = null;
+        return this;
+    }
+
+    /// <summary>Animates the opacity of the element and its children using the scene clock.</summary>
+    public FluentElement Opacity(Motion motion)
+    {
+        _layout = _layout with { Opacity = 1 };
+        _paintOpacity = null;
+        _opacityMotion = motion;
         return this;
     }
 

@@ -63,6 +63,14 @@ FluentElement.Design("indicator").Size(40, 40)
 
 El smoke de Release comprueba las funciones y que se omite el dibujo de los grupos totalmente transparentes. El dibujo dinámico registró 0 bytes administrados en 256 repintados en caliente, en la mejor de tres muestras. El smoke de WinUI en Debug x64 comprobó que el editor nativo recibe la opacidad y el color nuevos al repintar y conserva su selección al pasar de Raster a GPU.
 
+### Animaciones en bucle
+
+La galería abre un anillo de doce puntos desde **Animación**. `Rotate`, `Scale` y `Opacity` aceptan `Motion`. `Motion.Loop(0, 360, seconds: 1.2)` repite un giro cada 1,2 s. En `PingPong` los segundos corresponden a cada tramo y `Delay` espera antes de iniciar el primer ciclo.
+
+El reloj vuelve a la pose inicial cuando el elemento reaparece tras quedar oculto o fuera de su recorte. La prueba sin ventana confirmó el muestreo con un reloj simulado y registró 0 bytes administrados en 256 repintados en caliente, en la mejor de tres muestras.
+
+En WinUI Debug x64 con Raster se registraron cero cuadros nuevos en una ventana de observación de 300 ms al ocultar el anillo, minimizar la ventana o iniciar con los efectos de animación de Windows desactivados. Ahorro registró 15 cuadros en 510 ms. En la galería Release x64 con identidad de paquete también se verificó que el anillo se detiene y vuelve a girar al cambiar en vivo la preferencia de Windows.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -88,7 +96,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Incorporar un reloj para animaciones en bucle.
+1. Ampliar degradados, sombras y radios.
 2. Incorporar puntos de quiebre por contenedor y completar el layout.
 3. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
 4. Medir CPU, GPU y memoria durante scroll en una escena grande.

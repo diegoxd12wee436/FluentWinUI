@@ -6,6 +6,8 @@ public partial class FluentElement
     private Func<double>? _paintRotation;
     private Func<(double X, double Y)>? _paintTranslation;
     private Func<double>? _paintScale;
+    private Motion? _rotationMotion;
+    private Motion? _scaleMotion;
 
     /// <summary>Rotates this element's drawing clockwise in degrees around its pivot.</summary>
     /// <remarks>Paint transforms apply to the element itself. Layout and hit testing use its original bounds.</remarks>
@@ -15,6 +17,7 @@ public partial class FluentElement
             throw new ArgumentOutOfRangeException(nameof(degrees));
         _transform = _transform with { Rotation = (float)(degrees % 360) };
         _paintRotation = null;
+        _rotationMotion = null;
         return this;
     }
 
@@ -23,6 +26,15 @@ public partial class FluentElement
     {
         ArgumentNullException.ThrowIfNull(degrees);
         _paintRotation = degrees;
+        _rotationMotion = null;
+        return this;
+    }
+
+    /// <summary>Rotates this element using a motion sampled in degrees.</summary>
+    public FluentElement Rotate(Motion motion)
+    {
+        _paintRotation = null;
+        _rotationMotion = motion;
         return this;
     }
 
@@ -58,6 +70,7 @@ public partial class FluentElement
             ScaleY = FluentNumber.Positive(y, nameof(y))
         };
         _paintScale = null;
+        _scaleMotion = null;
         return this;
     }
 
@@ -66,6 +79,15 @@ public partial class FluentElement
     {
         ArgumentNullException.ThrowIfNull(factor);
         _paintScale = factor;
+        _scaleMotion = null;
+        return this;
+    }
+
+    /// <summary>Scales this element uniformly using the scene clock.</summary>
+    public FluentElement Scale(Motion motion)
+    {
+        _paintScale = null;
+        _scaleMotion = motion;
         return this;
     }
 
