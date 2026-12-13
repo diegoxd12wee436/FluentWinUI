@@ -137,8 +137,17 @@ public sealed partial class RenderScene
             float y = Position((double)area.Y + (double)i * definition.ItemHeight - state.Offset);
             var rowArea = new UiRect(area.X, y, area.Width, definition.ItemHeight);
             // Rows retain their own paint footprint within a slot, including any explicit smaller height.
-            float height = Math.Min(row.Layout.Height ?? definition.ItemHeight, definition.ItemHeight);
-            ArrangeNode(row, rowArea, textMeasurer, visible.Intersect(rowArea), fillWidth: true, height);
+            var layout = row.Layout;
+            double height = layout.Height ?? definition.ItemHeight;
+            if (layout.MinimumHeight > 0 || layout.MaximumHeight is not null)
+            {
+                double margin = (double)layout.Margin.Top + layout.Margin.Bottom;
+                height = layout.ConstrainHeight(layout.Height ?? (definition.ItemHeight - margin)) + margin;
+            }
+            bool aligns = layout.VerticalAlignment is not null;
+            ArrangeNode(row, rowArea, textMeasurer, visible.Intersect(rowArea), fillWidth: true,
+                rowHeight: aligns ? null : (float)Math.Min(height, definition.ItemHeight),
+                alignmentHeight: aligns ? definition.ItemHeight : null);
         }
 
         var viewport = new VirtualScrollViewport(node, visible, state.Offset, state.MaximumOffset)

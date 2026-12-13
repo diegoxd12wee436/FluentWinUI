@@ -110,6 +110,17 @@ FluentElement.Panel("card").BorderRadius(18, 7, 18, 7)
 
 Los smoke tests verificaron los contornos asimétricos, los patrones y el muestreo del degradado a 100 % y 200 %. En ambas escalas se registraron 0 bytes administrados en 256 repintados en caliente, en la mejor de tres muestras. El smoke WinUI verificó también los cuatro valores de esquina del TextBox nativo. El botón «Vista previa» y la tarjeta «Radial y cónico» se revisaron en la galería Release x64 empaquetada, con Raster y GPU.
 
+## Límites y alineación de layout
+
+`MinWidth`, `MaxWidth`, `MinHeight` y `MaxHeight` se expresan en DIPs y se aplican al tamaño del elemento antes de sumar sus márgenes. Si la celda ofrece menos espacio que el mínimo, el elemento se ajusta al espacio disponible. `HAlign` y `VAlign` aceptan `Start`, `Center`, `End` y `Stretch`.
+
+```csharp
+FluentElement.Panel("content").MinWidth(200).MaxWidth(640).HAlign(Align.Center)
+    .Child(FluentElement.Button("continue").Size(120, 36).HAlign(Align.End));
+```
+
+Los smoke tests comprobaron que el panel de ejemplo mide 640 DIPs en una ventana de 1200 y ocupa los 352 DIPs disponibles en una ventana de 400. También cubren la alineación dentro de filas y superposiciones, el recorte bajo una altura máxima, la redistribución entre elementos flexibles y la estabilidad de las filas virtuales. En Cantera Release x64 empaquetado se verificó que el contenido se mantiene centrado con su ancho máximo de 1100 DIPs al maximizar y vuelve a ocupar el espacio disponible al restaurar la ventana.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -135,7 +146,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Completar el layout con mínimos, máximos y alineación, puntos de quiebre por contenedor, desplazamiento general y filas de Grid.
+1. Completar el layout con puntos de quiebre por contenedor, desplazamiento general y filas de Grid.
 2. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
 3. Medir CPU, GPU y memoria durante scroll en una escena grande.
 

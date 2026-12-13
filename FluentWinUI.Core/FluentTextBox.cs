@@ -62,6 +62,12 @@ public sealed class FluentTextBox : FluentElement
     public new FluentTextBox Size(double width, double height) { base.Size(width, height); return this; }
     public new FluentTextBox Width(double width) { base.Width(width); return this; }
     public new FluentTextBox Height(double height) { base.Height(height); return this; }
+    public new FluentTextBox MinWidth(double width) { base.MinWidth(width); return this; }
+    public new FluentTextBox MaxWidth(double width) { base.MaxWidth(width); return this; }
+    public new FluentTextBox MinHeight(double height) { base.MinHeight(height); return this; }
+    public new FluentTextBox MaxHeight(double height) { base.MaxHeight(height); return this; }
+    public new FluentTextBox HAlign(Align alignment) { base.HAlign(alignment); return this; }
+    public new FluentTextBox VAlign(Align alignment) { base.VAlign(alignment); return this; }
     public new FluentTextBox Background(string color) { base.Background(color); return this; }
     public new FluentTextBox Background(Func<UiColor> color) { base.Background(color); return this; }
     public new FluentTextBox Border(string color, double width = 1) { base.Border(color, width); return this; }

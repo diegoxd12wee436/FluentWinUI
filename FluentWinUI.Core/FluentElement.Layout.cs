@@ -4,6 +4,8 @@ internal enum LayoutMode { Vertical, Horizontal, Grid, Overlay, CenteredStrip }
 
 public enum ElementVisibility { Visible, Hidden, Collapsed }
 
+public enum Align { Start, Center, End, Stretch }
+
 internal readonly record struct LayoutPadding(float Left, float Top, float Right, float Bottom);
 
 internal readonly record struct ElementLayout(
@@ -16,6 +18,15 @@ internal readonly record struct ElementLayout(
     public ElementVisibility Visibility { get; init; }
     public Func<ElementVisibility>? ResolveVisibility { get; init; }
     public float Opacity { get; init; } = 1;
+    public float MinimumWidth { get; init; }
+    public float? MaximumWidth { get; init; }
+    public float MinimumHeight { get; init; }
+    public float? MaximumHeight { get; init; }
+    public Align? HorizontalAlignment { get; init; }
+    public Align? VerticalAlignment { get; init; }
+
+    public double ConstrainWidth(double width) => Math.Clamp(width, MinimumWidth, MaximumWidth ?? float.MaxValue);
+    public double ConstrainHeight(double height) => Math.Clamp(height, MinimumHeight, MaximumHeight ?? float.MaxValue);
 }
 
 public partial class FluentElement
@@ -101,6 +112,53 @@ public partial class FluentElement
         _layout = _layout with { Height = FluentNumber.NonNegative(height, nameof(height)) };
         return this;
     }
+
+    /// <summary>Sets the preferred minimum width in DIPs. The containing slot can be narrower.</summary>
+    public FluentElement MinWidth(double width)
+    {
+        _layout = _layout with { MinimumWidth = RequireLimit(width, 0, _layout.MaximumWidth ?? float.MaxValue, nameof(width)) };
+        return this;
+    }
+
+    public FluentElement MaxWidth(double width)
+    {
+        _layout = _layout with { MaximumWidth = RequireLimit(width, _layout.MinimumWidth, float.MaxValue, nameof(width)) };
+        return this;
+    }
+
+    /// <summary>Sets the preferred minimum height in DIPs. The containing slot can be shorter.</summary>
+    public FluentElement MinHeight(double height)
+    {
+        _layout = _layout with { MinimumHeight = RequireLimit(height, 0, _layout.MaximumHeight ?? float.MaxValue, nameof(height)) };
+        return this;
+    }
+
+    public FluentElement MaxHeight(double height)
+    {
+        _layout = _layout with { MaximumHeight = RequireLimit(height, _layout.MinimumHeight, float.MaxValue, nameof(height)) };
+        return this;
+    }
+
+    /// <summary>Positions the element in the horizontal space left after applying margins and size limits.</summary>
+    public FluentElement HAlign(Align alignment)
+    {
+        _layout = _layout with { HorizontalAlignment = RequireAlignment(alignment) };
+        return this;
+    }
+
+    /// <summary>Positions the element in the vertical space left in its row or overlay.</summary>
+    public FluentElement VAlign(Align alignment)
+    {
+        _layout = _layout with { VerticalAlignment = RequireAlignment(alignment) };
+        return this;
+    }
+
+    private static float RequireLimit(double value, float minimum, float maximum, string name) =>
+        double.IsFinite(value) && value >= minimum && value <= maximum
+            ? (float)value : throw new ArgumentOutOfRangeException(name);
+
+    private static Align RequireAlignment(Align alignment) => Enum.IsDefined(alignment)
+        ? alignment : throw new ArgumentOutOfRangeException(nameof(alignment));
 
     public FluentElement Gap(double gap)
     {

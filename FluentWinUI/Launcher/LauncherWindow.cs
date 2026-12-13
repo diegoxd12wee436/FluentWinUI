@@ -33,7 +33,7 @@ internal sealed class LauncherWindow : FluentWindow
     }
 
     private void Compose() =>
-        FluentElement.Panel("launcher").Grid("70, *", gap: 14).Padding(12)
+        FluentElement.Panel("launcher").MaxWidth(1100).HAlign(Align.Center).Grid("70, *", gap: 14).Padding(12)
             .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(20)
             .Child(
                 Navigation(),
