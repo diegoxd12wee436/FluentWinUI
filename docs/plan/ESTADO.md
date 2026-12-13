@@ -1,12 +1,43 @@
 # Estado de FluentWinUI
 
-## Base publicada
+## Base de integración · 13 de diciembre de 2026
 
 - `FluentWinUI.Core` define la API fluida, el árbol, layout adaptable, puntero, animación y tipografía.
 - `FluentWinUI.Skia` dibuja texto, imágenes y materiales, con caché de píxeles de 32 MiB.
 - `FluentWinUI` aloja la escena en WinUI y selecciona raster o GPU. Incluye el laboratorio de materiales.
 - `tests/FluentWinUI.Smoke` verifica sin ventana el dibujo, la interacción y el layout.
 - La galería local tiene tres botones, blur, acrylic y una lista virtualizada de 100 000 filas.
+- El Grid admite columnas fijas, `Auto` y proporcionales. El `FluentTextBox` usa un editor nativo de WinUI.
+- Cantera calcula sus puntos de quiebre a partir del ancho del host WinUI.
+- El host recorre el foco con Tab y Shift+Tab, activa con Enter y Espacio, y ajusta el slider con flechas, Inicio y Fin.
+
+## Temas y tokens
+
+`FluentWindow.Theme` y `FluentPage.Theme` aceptan `FluentTheme.Light`, `FluentTheme.Dark` y `FluentTheme.System`. Sistema sigue el modo de aplicaciones de Windows. El tema se puede cambiar desde el hilo de interfaz con la escena montada.
+
+```csharp
+var window = new FluentWindow { Theme = FluentTheme.System };
+
+FluentElement.Panel("panel").Background(ThemeColor.SurfaceRaised).Border(ThemeColor.Border)
+    .Child(
+        FluentElement.Button("save").Text("Guardar").UseButtonTheme(FluentButtonVariant.Accent),
+        FluentElement.Button("details").Text("Detalles").UseButtonTheme().TextColor(ThemeColor.AccentText),
+        FluentElement.Button("fixed").Text("Marca").Background("#233D3A")
+            .TextColor("#9AE9CB").Hover(bg: "#29413F"))
+    .Apply(window);
+```
+
+`UseButtonTheme()` aplica la variante estándar. Las variantes definen colores de reposo, hover, presión y foco. Cada propiedad local puede usar un token distinto o un color explícito. Un fondo local conserva su color base al hacer hover salvo que se configure `Hover`. La presión oscurece ese fondo por defecto y `PressedColor` permite elegir un token.
+
+En Cantera Release x64 abierto con identidad de paquete, se probaron Claro, Oscuro y Sistema con el backend Raster. En Sistema se cambió Windows de Oscuro a Claro y de vuelta a Oscuro sin cerrar Cantera. El fondo, la barra de título, Ajustes y los botones temáticos se actualizaron en vivo. «Jugar» conservó sus colores explícitos. «Partida preparada» y la tarjeta seleccionada «Refugio al anochecer» se mantuvieron durante todos los cambios.
+
+El smoke raster comprobó también los colores de reposo, hover y presión, la resolución de tokens locales, los colores explícitos y la conservación del foco y la pulsación durante un cambio de paleta. Pasó la suite completa de `FluentWinUI.Smoke`.
+El smoke nativo de TextBox pasó en Debug x64, con cambio de Raster a GPU y conservación del texto y la selección.
+
+```powershell
+dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release -p:Platform=x64 -p:WinAppRunDevTools=off --no-launch-profile
+dotnet run --project tests/FluentWinUI.Smoke/FluentWinUI.Smoke.csproj -c Release
+```
 
 ## Mediciones registradas
 
@@ -33,8 +64,10 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Medir CPU, GPU y memoria durante scroll en una escena grande.
-2. Validar teclado, accesibilidad y pantallas objetivo.
+1. Implementar transformaciones de pintura, valores evaluados al pintar y animaciones en bucle.
+2. Incorporar puntos de quiebre por contenedor y completar el layout.
+3. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
+4. Medir CPU, GPU y memoria durante scroll en una escena grande.
 
 ## Compilar y probar
 

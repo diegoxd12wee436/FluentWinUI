@@ -21,6 +21,7 @@ public readonly record struct UiColor(byte Red, byte Green, byte Blue, byte Alph
 public readonly record struct ElementStyle(UiColor Background, UiColor Foreground, UiColor? HoverBackground, float Radius)
 {
     public float HoverScale { get; init; } = 1;
+    public bool HasCustomForeground { get; init; }
     public TextStyle Typography { get; init; } = new();
     public TextAlignment TextAlignment { get; init; }
     public LinearGradient? Gradient { get; init; }
@@ -29,6 +30,32 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     public BackdropMaterial Backdrop { get; init; }
     public float HoverElevation { get; init; }
     public ElementImage? Image { get; init; }
+    public UiColor? PressedBackground { get; init; }
+    public UiColor? FocusColor { get; init; }
+    internal ThemeColor? BackgroundToken { get; init; }
+    internal ThemeColor? ForegroundToken { get; init; }
+    internal ThemeColor? HoverToken { get; init; }
+    internal ThemeColor? PressedToken { get; init; }
+    internal ThemeColor? BorderToken { get; init; }
+    internal bool ThemedFocus { get; init; }
+    internal ElementIcon? Icon { get; init; }
+
+    public ElementStyle ResolveColors(FluentPalette palette)
+    {
+        if (BackgroundToken is null && ForegroundToken is null && HoverToken is null &&
+            PressedToken is null && BorderToken is null && !ThemedFocus)
+            return this;
+
+        return this with
+        {
+            Background = BackgroundToken is { } background ? palette[background] : Background,
+            Foreground = ForegroundToken is { } foreground ? palette[foreground] : Foreground,
+            HoverBackground = HoverToken is { } hover ? palette[hover] : HoverBackground,
+            PressedBackground = PressedToken is { } pressed ? palette[pressed] : PressedBackground,
+            Border = BorderToken is { } border ? Border with { Color = palette[border] } : Border,
+            FocusColor = ThemedFocus ? palette[ThemeColor.Focus] : FocusColor
+        };
+    }
 }
 
 public readonly record struct LinearGradient(UiColor Start, UiColor End, float Angle);

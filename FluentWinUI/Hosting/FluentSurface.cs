@@ -3,6 +3,7 @@ using FluentWinUI.Skia;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.System.Power;
 
@@ -20,17 +21,24 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         _drawQueuedFrame = DrawQueuedFrame;
         Background = new SolidColorBrush(Colors.Transparent);
         IsTabStop = true;
+        TabFocusNavigation = KeyboardNavigationMode.Once;
         RegisterPointerHandlers();
+        PreviewKeyDown += OnFocusNavigationKeyDown;
         KeyDown += OnFluentKeyDown;
-        GotFocus += (_, _) =>
+        GotFocus += (_, args) =>
         {
-            if (_scene.Focused is null && FocusState == FocusState.Keyboard)
-                _scene.MoveFocus(false);
+            if (ReferenceEquals(args.OriginalSource, this) && _scene.Focused is null && FocusState == FocusState.Keyboard)
+            {
+                ArrangeScene();
+                if (_scene.MoveFocus(false))
+                    FocusSceneTarget();
+            }
             RequestFrame();
         };
-        LostFocus += (_, _) =>
+        LosingFocus += (_, args) =>
         {
-            _scene.ClearFocus();
+            if (!ReferenceEquals(args.NewFocusedElement, this) && !IsEditorSource(args.NewFocusedElement))
+                _scene.ClearFocus();
             RequestFrame();
         };
         Loaded += OnSurfaceLoaded;
@@ -63,6 +71,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceLoaded(object sender, RoutedEventArgs e)
     {
+        ObserveSystemTheme(true);
+        ApplyTheme();
         if (_renderer is null)
         {
             _renderer = new SkiaRenderer();
@@ -76,6 +86,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
     {
+        ObserveSystemTheme(false);
+        ClearTextBoxes();
         ObserveXamlRoot(null);
         if (_renderer is not null)
             PowerManager.EnergySaverStatusChanged -= OnEnergySaverChanged;

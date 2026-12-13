@@ -17,6 +17,7 @@ public sealed class RenderNode
     public bool IsButton { get; }
     public bool IsCard { get; internal init; }
     public ElementControl? Control { get; internal init; }
+    public FluentTextBox? TextBox { get; internal init; }
     public UiColor? RippleColor { get; internal init; }
     public ElementStyle Style { get; }
     internal Action? Click { get; }

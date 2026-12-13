@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\FluentWinUI.Core\FluentWinUI.Core.csproj" />
     <PackageReference Include="SkiaSharp" Version="4.158.1" />
+    <PackageReference Include="Svg.Skia" Version="5.2.5" />
   </ItemGroup>
 
 </Project>

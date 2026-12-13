@@ -46,6 +46,13 @@ namespace FluentWinUI
                 .Concat(args.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.Ordinal);
             var backend = options.Contains("--raster") ? FluentRenderBackend.Raster :
                 options.Contains("--gpu") ? FluentRenderBackend.Gpu : FluentRenderBackend.Auto;
+#if FLUENT_WINUI_TEST_HOST
+            if (options.Contains("--test-text-box"))
+            {
+                _window = Tests.TextBoxProbe.Open(backend, options.Contains("--inspect-text-box"));
+                return;
+            }
+#endif
             var profile = options.Contains("--battery-saver") ? FluentRenderProfile.BatterySaver :
                 options.Contains("--performance") ? FluentRenderProfile.Performance : FluentRenderProfile.Auto;
             var window = new MainWindow(backend, profile);

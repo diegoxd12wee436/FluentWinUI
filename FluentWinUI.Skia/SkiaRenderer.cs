@@ -6,21 +6,46 @@ namespace FluentWinUI.Skia;
 public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 {
     private readonly SKPaint _paint = new() { IsAntialias = true };
+    private readonly SKPaint _opacityPaint = new();
+    private readonly Stack<int> _opacityLayers = new();
 
     public void Draw(SKCanvas canvas, RenderScene scene)
     {
         var boxes = scene.Boxes;
         var scrollbars = scene.ScrollbarPaintOrder;
         int nextScrollbar = 0;
-        for (int i = 0; i < boxes.Length; i++)
+        try
         {
-            DrawClippedBox(canvas, scene, boxes[i]);
-            while (nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == i)
+            for (int i = 0; i < boxes.Length; i++)
             {
-                var viewport = scrollbars[nextScrollbar++];
-                if (scene.IsAvailable(viewport.Node))
-                    DrawScrollbar(canvas, viewport);
+                ref readonly var box = ref boxes[i];
+                if (!box.IsHidden && box.EffectiveOpacity > 0)
+                {
+                    if (box.LayerOpacity < 1)
+                    {
+                        _opacityPaint.Color = SKColors.White.WithAlpha((byte)Math.Round(box.LayerOpacity * 255));
+                        canvas.SaveLayer(_opacityPaint);
+                        _opacityLayers.Push(box.LastDescendantIndex);
+                    }
+                    DrawClippedBox(canvas, scene, box);
+                }
+                while (nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == i)
+                {
+                    var viewport = scrollbars[nextScrollbar++];
+                    if (!box.IsHidden && box.EffectiveOpacity > 0 && scene.IsAvailable(viewport.Node))
+                        DrawScrollbar(canvas, viewport);
+                }
+                while (_opacityLayers.TryPeek(out int end) && end == i)
+                {
+                    _opacityLayers.Pop();
+                    canvas.Restore();
+                }
             }
+        }
+        finally
+        {
+            while (_opacityLayers.TryPop(out _))
+                canvas.Restore();
         }
     }
 
@@ -77,7 +102,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     private void DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene)
     {
         var state = scene.GetVisualState(box.Node);
-        var style = box.Node.Style;
+        var style = box.Node.Style.ResolveColors(scene.Palette);
         var bounds = box.Bounds;
         var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
         var imageDeviceBounds = style.Image is null ? default : canvas.TotalMatrix.MapRect(rect);
@@ -91,19 +116,19 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 
         DrawEffects(canvas, rect, style, state, imageDeviceBounds);
         if (box.Node.Drawing is Action<SkiaDrawingContext> draw)
-            DrawCustom(canvas, rect, box.Node, scene, draw);
+            DrawCustom(canvas, rect, box.Node, scene, style.Foreground, draw);
         var content = box.ContentBounds;
         var labelBounds = SKRect.Create(content.X, content.Y, content.Width, content.Height);
         DrawControl(canvas, rect, box.Node, scene, ref labelBounds);
         if (labelBounds.Width > 0 && labelBounds.Height > 0)
-            DrawLabel(canvas, box, labelBounds);
+            DrawLabel(canvas, box, labelBounds, style);
         if (scene.Focused == box.Node)
-            DrawBorder(canvas, rect, style.Radius, new ElementBorder(new UiColor(192, 229, 255), 2));
+            DrawBorder(canvas, rect, style.Radius, new ElementBorder(style.FocusColor ?? new UiColor(192, 229, 255), 2));
         if (scaled)
             canvas.Restore();
     }
 
-    private static void DrawCustom(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene,
+    private static void DrawCustom(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene, UiColor foreground,
         Action<SkiaDrawingContext> draw)
     {
         int saved = canvas.Save();
@@ -112,7 +137,11 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             canvas.ClipRect(rect);
             canvas.Translate(rect.Left, rect.Top);
             draw(new SkiaDrawingContext(canvas, rect.Width, rect.Height,
-                scene.Hovered == node, scene.Pressed == node, scene.Focused == node));
+                scene.Hovered == node, scene.Pressed == node, scene.Focused == node)
+            {
+                Palette = scene.Palette,
+                Foreground = foreground
+            });
         }
         finally
         {
@@ -125,15 +154,21 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         var from = style.Background;
         var to = style.HoverBackground ?? from;
         float hover = Math.Clamp(state.Hover, 0, 1);
-        float brightness = 1 - .15f * Math.Clamp(state.Press, 0, 1);
+        float press = Math.Clamp(state.Press, 0, 1);
+        float red = Blend(from.Red, to.Red, hover);
+        float green = Blend(from.Green, to.Green, hover);
+        float blue = Blend(from.Blue, to.Blue, hover);
+        float alpha = Blend(from.Alpha, to.Alpha, hover);
+        if (style.PressedBackground is { } pressed)
+            return new SKColor((byte)Blend(red, pressed.Red, press), (byte)Blend(green, pressed.Green, press),
+                (byte)Blend(blue, pressed.Blue, press), (byte)Blend(alpha, pressed.Alpha, press));
+
+        float brightness = 1 - .15f * press;
         return new SKColor(
-            (byte)(Blend(from.Red, to.Red, hover) * brightness),
-            (byte)(Blend(from.Green, to.Green, hover) * brightness),
-            (byte)(Blend(from.Blue, to.Blue, hover) * brightness),
-            (byte)Blend(from.Alpha, to.Alpha, hover));
+            (byte)(red * brightness), (byte)(green * brightness), (byte)(blue * brightness), (byte)alpha);
     }
 
-    private static float Blend(byte from, byte to, float progress) => from + (to - from) * progress;
+    private static float Blend(float from, float to, float progress) => from + (to - from) * progress;
 
     private static SKColor ToSkia(UiColor color) => new(color.Red, color.Green, color.Blue, color.Alpha);
 
@@ -143,5 +178,6 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DisposeImages();
         DisposeEffects();
         _paint.Dispose();
+        _opacityPaint.Dispose();
     }
 }

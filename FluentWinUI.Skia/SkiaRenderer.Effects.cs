@@ -27,7 +27,8 @@ public sealed partial class SkiaRenderer
                 float strength = Math.Clamp(state.Hover, 0, 1);
                 DrawFill(canvas, rect, style.Radius, ToSkia(hover).WithAlpha((byte)(hover.Alpha * strength)));
             }
-            DrawFill(canvas, rect, style.Radius, new SKColor(0, 0, 0, (byte)(38 * Math.Clamp(state.Press, 0, 1))));
+            var pressed = style.PressedBackground is { } color ? ToSkia(color) : new SKColor(0, 0, 0, 38);
+            DrawFill(canvas, rect, style.Radius, pressed.WithAlpha((byte)(pressed.Alpha * Math.Clamp(state.Press, 0, 1))));
         }
         else
         {

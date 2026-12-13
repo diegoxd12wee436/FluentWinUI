@@ -5,7 +5,11 @@ namespace FluentWinUI.Skia;
 
 /// <summary>The local drawing area in DIPs and the element's interaction state.</summary>
 public readonly record struct SkiaDrawingContext(
-    SKCanvas Canvas, float Width, float Height, bool IsHovered, bool IsPressed, bool IsFocused);
+    SKCanvas Canvas, float Width, float Height, bool IsHovered, bool IsPressed, bool IsFocused)
+{
+    public FluentPalette Palette { get; init; } = FluentPalette.Light;
+    public UiColor Foreground { get; init; }
+}
 
 public static class SkiaDrawingExtensions
 {
@@ -38,11 +42,15 @@ public static class SkiaDrawingExtensions
     public static FluentElement Shapes(this FluentElement element, string color, Action<ShapeDrawingContext> draw) =>
         DrawShapes(element, UiColor.Parse(color), draw);
 
+    /// <summary>Draws shapes using the element's resolved text color.</summary>
+    public static FluentElement Shapes(this FluentElement element, Action<ShapeDrawingContext> draw) =>
+        DrawShapes(element, null, draw);
+
     /// <summary>Draws basic shapes. Shapes without an explicit color use white.</summary>
     public static FluentElement DrawShapes(this FluentElement element, Action<ShapeDrawingContext> draw) =>
         DrawShapes(element, new UiColor(255, 255, 255), draw);
 
-    private static FluentElement DrawShapes(FluentElement element, UiColor color, Action<ShapeDrawingContext> draw)
+    private static FluentElement DrawShapes(FluentElement element, UiColor? color, Action<ShapeDrawingContext> draw)
     {
         ArgumentNullException.ThrowIfNull(draw);
         return element.Draw(context =>
@@ -51,7 +59,7 @@ public static class SkiaDrawingExtensions
             {
                 IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round
             };
-            draw(new ShapeDrawingContext(context, paint, color));
+            draw(new ShapeDrawingContext(context, paint, color ?? context.Foreground));
         });
     }
 

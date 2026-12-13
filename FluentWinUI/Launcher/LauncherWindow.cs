@@ -3,6 +3,7 @@ using FluentWinUI.Hosting;
 using FluentWinUI.Skia;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 using Windows.UI;
@@ -14,112 +15,171 @@ internal sealed class LauncherWindow : FluentWindow
 {
     private const float FeatureHeight = 250;
     private readonly LauncherArtwork _artwork = new();
+    private LauncherScene _journalSelection = LauncherScene.Signal;
+    private double _journalDragOffset;
     private bool _expeditionPrepared;
     private bool _dialogOpen;
 
     public LauncherWindow()
     {
         Title = "Cantera · Launcher";
-        if (AppWindowTitleBar.IsCustomizationSupported())
-        {
-            var titleBar = AppWindow.TitleBar;
-            var background = Color.FromArgb(255, 20, 27, 32);
-            var foreground = Color.FromArgb(255, 239, 245, 244);
-            titleBar.BackgroundColor = background;
-            titleBar.ForegroundColor = foreground;
-            titleBar.ButtonBackgroundColor = background;
-            titleBar.ButtonForegroundColor = foreground;
-            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(255, 54, 76, 84);
-        }
+        PaletteChanged += (_, _) => ApplyTitleBarTheme();
+        ApplyTitleBarTheme();
         var host = (FrameworkElement)Content;
-        host.RequestedTheme = ElementTheme.Dark;
         host.Loaded += SizeWindow;
         Closed += (_, _) => _artwork.Dispose();
+        SetBackground(FluentElement.Panel("window-background").Background(ThemeColor.SurfaceInset));
         Compose();
     }
 
-    private void Compose()
+    private void Compose() =>
+        FluentElement.Panel("launcher").Grid("70, *", gap: 14).Padding(12)
+            .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(20)
+            .Child(
+                Navigation(),
+                FluentElement.Panel("main").VStack(13).Child(
+                    FluentElement.Panel("header").Grid("*, Auto", gap: 0).Child(
+                        LauncherControls.Label("brand", "CANTERA", 24, 40, bold: true).LetterSpacing(3),
+                        LauncherControls.Status("expedition-status", () => _expeditionPrepared).Width(187)
+                            .Margin(12, 0, 0, 0).Visibility(() => AtWidth(570))),
+                    FluentElement.Panel("featured").Grid("*, Auto", gap: 0).Child(
+                        Feature(), Profile().Margin(13, 0, 0, 0).Visibility(() => AtWidth(850))),
+                    Journal(),
+                    LauncherControls.Label("session-note", "Mundo local  ·  Prototipo interactivo", 12, 23, ThemeColor.SecondaryText)
+                        .Margin(0, 2, 0, 0).Opacity(.88)))
+            .Apply(this);
+
+    private ElementVisibility AtWidth(double minimum) => ((FrameworkElement)Content).ActualWidth >= minimum
+        ? ElementVisibility.Visible : ElementVisibility.Collapsed;
+
+    private FluentElement Navigation() =>
+        FluentElement.Panel("navigation").VStack(10).Size(70, 527).Padding(9)
+            .Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(14)
+            .Child(
+                FluentElement.Design("cantera-mark").Height(52).Draw(LauncherArtwork.Mark),
+                LauncherControls.RailButton("Jugar", LauncherIcon.Play, () => _ = PrepareExpeditionAsync(), primary: true),
+                LauncherControls.RailButton("Bitácora", LauncherIcon.Journal, () => _ = OpenJournalAsync()),
+                LauncherControls.RailButton("Perfil", LauncherIcon.Profile, () => _ = OpenProfileAsync()),
+                FluentElement.Spacer("navigation-space"),
+                LauncherControls.RailButton("Ajustes", LauncherIcon.Settings, () => _ = OpenSettingsAsync()));
+
+    private FluentElement Feature() =>
+        FluentElement.Panel("copper-pass").Overlay().Height(FeatureHeight).BorderRadius(14).Border(ThemeColor.Border)
+            .Child(
+                FluentElement.Design("cover").Height(FeatureHeight).Draw(_artwork.DrawHero),
+                FluentElement.Panel("feature-copy").Width(348).Height(FeatureHeight).VStack(6).Padding(23, 21, 10, 15)
+                    .Child(
+                        LauncherControls.Label("edition", "EXPEDICIÓN PRINCIPAL", 11, 22, bold: true)
+                            .TextColor("#9AE9CB").LetterSpacing(1.6),
+                        LauncherControls.Label("hero-title", "Umbral de cobre", 34, 50, bold: true).TextColor("#EFF5F4"),
+                        LauncherControls.Label("hero-description", "Cruza las islas de la cantera\ny descubre qué hay tras la puerta.",
+                            14, 49).TextColor("#C3D4D6").LineHeight(20),
+                        LauncherControls.ActionButton("prepare", "Preparar partida", primary: true)
+                            .Size(174, 40).Padding(14, 0, 0, 0)
+                            .Shapes(draw => draw.Polyline(1.5f, (15, 14), (24, 20), (15, 26), (15, 14)))
+                            .OnClickAsync(PrepareExpeditionAsync)));
+
+    private FluentElement Profile() =>
+        FluentElement.Panel("pilot-card").Size(196, FeatureHeight).VStack(6).Padding(13)
+            .Background(ThemeColor.SurfaceRaised).Border(ThemeColor.Border).BorderRadius(14)
+            .Child(
+                FluentElement.Design("pilot-art").Height(105).Draw(LauncherArtwork.Pilot),
+                LauncherControls.Label("pilot-name", "Nora Vela", 20, 31, bold: true).TextAlign(TextAlignment.Center),
+                LauncherControls.Label("pilot-role", "Exploradora local", 13, 24, ThemeColor.SecondaryText).TextAlign(TextAlignment.Center),
+                LauncherControls.ActionButton("open-profile", "Ver perfil").Height(36).OnClickAsync(OpenProfileAsync));
+
+    private FluentElement Journal() =>
+        FluentElement.Panel("journal").VStack(8).Child(
+            LauncherControls.Label("journal-title", "Bitácora de expediciones", 19, 28, bold: true),
+            FluentElement.Panel("entries").CenteredStrip(() => (int)_journalSelection, () => _journalDragOffset,
+                itemWidthRatio: .52, gap: 12, minimumItemWidth: 210)
+                .Height(164).Padding(11).Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(13).Child(
+                Entry("La puerta de cobre", LauncherScene.Copper,
+                    "Los exploradores encontraron un arco intacto al borde del barranco. Sigue las balizas ámbar para localizarlo."),
+                Entry("Señales del abismo", LauncherScene.Signal,
+                    "La nueva baliza vuelve a transmitir. Escucha sus pulsos para encontrar el camino entre las islas."),
+                Entry("Refugio al anochecer", LauncherScene.Outpost,
+                    "El puesto del oeste ya tiene luz y suministros. Es el último refugio antes de cruzar la cantera.")));
+
+    private FluentElement Entry(string title, LauncherScene scene, string description)
     {
-        var shell = FluentElement.Panel("launcher").HStack(14).Padding(12)
-            .Background("#141B20").Border("#29363D").BorderRadius(20);
-        Navigation().Apply(shell);
+        float startX = 0;
+        float startY = 0;
+        bool pressed = false;
+        bool dragging = false;
+        bool suppressClick = false;
 
-        var main = FluentElement.Panel("main").VStack(13);
-        var header = FluentElement.Panel("header").HStack(12);
-        LauncherControls.Label("brand", "CANTERA", 24, 40, bold: true).LetterSpacing(3).Apply(header);
-        LauncherControls.Status("expedition-status", () => _expeditionPrepared).Width(187).Apply(header);
-        header.Apply(main);
+        return LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene), ActivateAsync)
+            .OnPointer(TrackPointer);
 
-        var featured = FluentElement.Panel("featured").HStack(13);
-        Feature().Apply(featured);
-        Profile().Apply(featured);
-        featured.Apply(main);
+        Task ActivateAsync()
+        {
+            if (!suppressClick)
+                return ActivateEntryAsync(title, scene, description);
 
-        var journal = FluentElement.Panel("journal").VStack(8);
-        LauncherControls.Label("journal-title", "Bitácora de expediciones", 19, 28, bold: true).Apply(journal);
-        var entries = FluentElement.Panel("entries").HStack(12);
-        AddEntry(entries, "La puerta de cobre", LauncherScene.Copper,
-            "Los exploradores encontraron un arco intacto al borde del barranco. Sigue las balizas ámbar para localizarlo.");
-        AddEntry(entries, "Señales del abismo", LauncherScene.Signal,
-            "La nueva baliza vuelve a transmitir. Escucha sus pulsos para encontrar el camino entre las islas.");
-        AddEntry(entries, "Refugio al anochecer", LauncherScene.Outpost,
-            "El puesto del oeste ya tiene luz y suministros. Es el último refugio antes de cruzar la cantera.");
-        entries.Apply(journal);
-        journal.Apply(main);
+            suppressClick = false;
+            return Task.CompletedTask;
+        }
 
-        LauncherControls.Label("session-note", "Mundo local  ·  Prototipo interactivo", 12, 23, LauncherControls.Muted)
-            .Apply(main);
-        main.Apply(shell);
-        shell.Apply(this);
+        void TrackPointer(ElementPointerEvent input)
+        {
+            if (input.Kind == ElementPointerEventKind.Pressed)
+            {
+                startX = input.SceneX;
+                startY = input.SceneY;
+                pressed = true;
+                suppressClick = false;
+                return;
+            }
+
+            if (!pressed)
+                return;
+
+            float distance = input.SceneX - startX;
+            if (input.Kind == ElementPointerEventKind.Moved)
+            {
+                dragging |= Math.Abs(distance) > Math.Max(8, Math.Abs(input.SceneY - startY));
+                if (dragging)
+                {
+                    float limit = input.Position.Width * .45f;
+                    _journalDragOffset = Math.Clamp(distance, -limit, limit);
+                    InvalidateSceneLayout();
+                }
+                return;
+            }
+
+            if (input.Kind is not (ElementPointerEventKind.Released or ElementPointerEventKind.Canceled))
+                return;
+
+            pressed = false;
+            if (!dragging)
+                return;
+
+            dragging = false;
+            _journalDragOffset = 0;
+            if (input.Kind == ElementPointerEventKind.Released)
+            {
+                suppressClick = input.IsOver;
+                if (Math.Abs(distance) >= Math.Clamp(input.Position.Width * .2f, 16, 56))
+                {
+                    int count = Enum.GetValues<LauncherScene>().Length;
+                    int direction = distance < 0 ? 1 : -1;
+                    _journalSelection = (LauncherScene)(((int)_journalSelection + direction + count) % count);
+                }
+            }
+            InvalidateSceneLayout();
+        }
     }
 
-    private FluentElement Navigation()
+    private Task ActivateEntryAsync(string title, LauncherScene scene, string description)
     {
-        var rail = FluentElement.Panel("navigation").VStack(10).Size(70, 527).Padding(9)
-            .Background("#10171B").Border("#29363D").BorderRadius(14);
-        FluentElement.Design("cantera-mark").Height(52).Draw(LauncherArtwork.Mark).Apply(rail);
-        LauncherControls.RailButton("Jugar", LauncherIcon.Play, () => _ = PrepareExpeditionAsync(), primary: true).Apply(rail);
-        LauncherControls.RailButton("Bitácora", LauncherIcon.Journal, () => _ = OpenJournalAsync()).Apply(rail);
-        LauncherControls.RailButton("Perfil", LauncherIcon.Profile, () => _ = OpenProfileAsync()).Apply(rail);
-        FluentElement.Design("navigation-space").Height(174).Apply(rail);
-        LauncherControls.RailButton("Ajustes", LauncherIcon.Settings, () => _ = OpenSettingsAsync()).Apply(rail);
-        return rail;
+        if (_journalSelection == scene)
+            return ShowAsync(title, description);
+
+        _journalSelection = scene;
+        InvalidateSceneLayout();
+        return Task.CompletedTask;
     }
-
-    private FluentElement Feature()
-    {
-        var feature = FluentElement.Panel("copper-pass").Overlay().Height(FeatureHeight)
-            .BorderRadius(14).Border("#35464B");
-        FluentElement.Design("cover").Height(FeatureHeight).Draw(_artwork.DrawHero).Apply(feature);
-
-        var copy = FluentElement.Panel("feature-copy").Width(348).Height(FeatureHeight)
-            .VStack(6).Padding(23, 21, 10, 15);
-        LauncherControls.Label("edition", "EXPEDICIÓN PRINCIPAL", 11, 22, LauncherControls.Accent, true)
-            .LetterSpacing(1.6f).Apply(copy);
-        LauncherControls.Label("hero-title", "Umbral de cobre", 34, 50, bold: true).Apply(copy);
-        LauncherControls.Label("hero-description", "Cruza las islas de la cantera\ny descubre qué hay tras la puerta.",
-            14, 49, LauncherControls.Subtitle).LineHeight(20).Apply(copy);
-        LauncherControls.ActionButton("prepare", "Preparar partida", () => _ = PrepareExpeditionAsync(), primary: true)
-            .Size(166, 40).Apply(copy);
-        copy.Apply(feature);
-        return feature;
-    }
-
-    private FluentElement Profile()
-    {
-        var profile = FluentElement.Panel("pilot-card").Size(196, FeatureHeight).VStack(6).Padding(13)
-            .Background("#1D282E").Border("#35464B").BorderRadius(14);
-        FluentElement.Design("pilot-art").Height(105).Draw(LauncherArtwork.Pilot).Apply(profile);
-        LauncherControls.Label("pilot-name", "Nora Vela", 20, 31, bold: true).TextAlign(TextAlignment.Center).Apply(profile);
-        LauncherControls.Label("pilot-role", "Exploradora local", 13, 24, LauncherControls.Subtitle)
-            .TextAlign(TextAlignment.Center).Apply(profile);
-        LauncherControls.ActionButton("open-profile", "Ver perfil", () => _ = OpenProfileAsync()).Height(36).Apply(profile);
-        return profile;
-    }
-
-    private void AddEntry(FluentElement parent, string title, LauncherScene scene, string description) =>
-        LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene),
-            () => _ = ShowAsync(title, description)).Apply(parent);
 
     private async Task PrepareExpeditionAsync()
     {
@@ -139,15 +199,35 @@ internal sealed class LauncherWindow : FluentWindow
 
     private async Task OpenSettingsAsync()
     {
-        bool raster = RenderBackend == FluentRenderBackend.Raster;
-        if (await ShowAsync("Render de Cantera", $"Backend activo: {ActualRenderBackend}.",
-            raster ? "Probar GPU" : "Probar Raster"))
+        bool raster = ActualRenderBackend == FluentRenderBackend.Raster;
+        var themePicker = new ComboBox
         {
+            Header = "Tema",
+            ItemsSource = new[] { "Sistema", "Claro", "Oscuro" },
+            SelectedIndex = (int)Theme,
+            MinWidth = 160
+        };
+        AutomationProperties.SetName(themePicker, "Tema");
+        themePicker.SelectionChanged += (_, _) =>
+        {
+            if (themePicker.SelectedIndex >= 0)
+                Theme = (FluentTheme)themePicker.SelectedIndex;
+        };
+
+        var options = new StackPanel { Spacing = 16 };
+        options.Children.Add(themePicker);
+        options.Children.Add(new TextBlock { Text = $"Backend activo: {ActualRenderBackend}." });
+        var dialog = FluentDialog.Design("Ajustes de Cantera").Content(options)
+            .PrimaryButton(raster ? "Probar GPU" : "Probar Raster");
+        if (await ShowDialogAsync(dialog))
             RenderBackend = raster ? FluentRenderBackend.Gpu : FluentRenderBackend.Raster;
-        }
     }
 
-    private async Task<bool> ShowAsync(string title, string body, string? confirm = null)
+    private Task<bool> ShowAsync(string title, string body, string? confirm = null) =>
+        ShowDialogAsync(FluentDialog.Design(title).Text(body).Size(confirm is null ? 420 : 460, 224)
+            .BorderRadius(confirm is null ? 12 : 18).PrimaryButton(confirm));
+
+    private async Task<bool> ShowDialogAsync(FluentDialogBuilder dialog)
     {
         if (_dialogOpen)
             return false;
@@ -155,13 +235,6 @@ internal sealed class LauncherWindow : FluentWindow
         _dialogOpen = true;
         try
         {
-            var dialog = FluentDialog.Design(title).Text(body).Style(LauncherControls.DialogStyle);
-            if (confirm is null)
-                dialog.Size(420, 198).BorderRadius(12).Background("#26343A");
-            else
-                dialog.Size(460, 224).BorderRadius(18).Background("#1D282E")
-                    .PrimaryButton(confirm, background: LauncherControls.Accent, textColor: "#10211C");
-
             return await dialog.ShowAsync(this) == ContentDialogResult.Primary;
         }
         finally
@@ -169,6 +242,24 @@ internal sealed class LauncherWindow : FluentWindow
             _dialogOpen = false;
         }
     }
+
+    private void ApplyTitleBarTheme()
+    {
+        if (!AppWindowTitleBar.IsCustomizationSupported())
+            return;
+
+        var titleBar = AppWindow.TitleBar;
+        titleBar.BackgroundColor = titleBar.ButtonBackgroundColor = ToWindows(Palette[ThemeColor.Surface]);
+        titleBar.ForegroundColor = titleBar.ButtonForegroundColor = ToWindows(Palette[ThemeColor.Text]);
+        titleBar.InactiveBackgroundColor = titleBar.ButtonInactiveBackgroundColor = titleBar.BackgroundColor;
+        titleBar.InactiveForegroundColor = titleBar.ButtonInactiveForegroundColor = ToWindows(Palette[ThemeColor.SecondaryText]);
+        titleBar.ButtonHoverBackgroundColor = ToWindows(Palette[ThemeColor.ButtonHover]);
+        titleBar.ButtonHoverForegroundColor = titleBar.ForegroundColor;
+        titleBar.ButtonPressedBackgroundColor = ToWindows(Palette[ThemeColor.ButtonPressed]);
+        titleBar.ButtonPressedForegroundColor = titleBar.ForegroundColor;
+    }
+
+    private static Color ToWindows(UiColor color) => Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue);
 
     private void SizeWindow(object sender, RoutedEventArgs args)
     {

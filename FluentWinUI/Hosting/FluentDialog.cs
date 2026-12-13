@@ -41,11 +41,22 @@ public static class FluentDialog
             if (owner.XamlRoot is not { } root)
                 return ContentDialogResult.None;
             dialog.XamlRoot = root;
-            return await dialog.ShowAsync();
+            dialog.RequestedTheme = owner.ActualTheme;
+            owner.ActualThemeChanged += SyncTheme;
+            try
+            {
+                return await dialog.ShowAsync();
+            }
+            finally
+            {
+                owner.ActualThemeChanged -= SyncTheme;
+            }
         }
         finally
         {
             gate.Release();
         }
+
+        void SyncTheme(FrameworkElement sender, object args) => dialog.RequestedTheme = sender.ActualTheme;
     }
 }

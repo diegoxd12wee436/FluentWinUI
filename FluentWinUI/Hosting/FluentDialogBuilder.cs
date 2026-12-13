@@ -107,9 +107,11 @@ public sealed class FluentDialogBuilder
 
     private ContentDialog Build()
     {
-        var dialog = _size is { } size ? new SizedDialog(size.Width, size.Height) : new ContentDialog();
+        var dialog = new ContentDialog();
         dialog.Title = _title;
-        dialog.Content = _content;
+        dialog.Content = _content is string text
+            ? new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }
+            : _content;
         dialog.CloseButtonText = _closeText;
         dialog.PrimaryButtonText = _primaryText ?? "";
         dialog.DefaultButton = _primaryText is null ? ContentDialogButton.Close : ContentDialogButton.Primary;
@@ -132,6 +134,8 @@ public sealed class FluentDialogBuilder
             if (_primaryForeground is UiColor primaryForeground)
                 SetAccentBrushes(dialog, "AccentButtonForeground", primaryForeground);
         }
+        if (_size is { } size)
+            SizePanelWhenOpened(dialog, size.Width, size.Height);
         return dialog;
     }
 
@@ -152,57 +156,52 @@ public sealed class FluentDialogBuilder
             throw new ArgumentOutOfRangeException(name);
     }
 
-    private sealed partial class SizedDialog : ContentDialog
+    private static void SizePanelWhenOpened(ContentDialog dialog, double width, double height)
     {
-        private readonly double _width;
-        private readonly double _height;
-        private FrameworkElement? _panel;
-        private XamlRoot? _observedRoot;
-
-        internal SizedDialog(double width, double height)
+        FrameworkElement? panel = null;
+        XamlRoot? root = null;
+        dialog.Opened += (_, _) =>
         {
-            _width = width;
-            _height = height;
-            Opened += (_, _) =>
-            {
-                _observedRoot = XamlRoot;
-                if (_observedRoot is not null)
-                    _observedRoot.Changed += RootChanged;
-                ResizePanel();
-            };
-            Closed += (_, _) =>
-            {
-                if (_observedRoot is not null)
-                    _observedRoot.Changed -= RootChanged;
-                _observedRoot = null;
-            };
-        }
-
-        protected override void OnApplyTemplate()
-        {
-            base.OnApplyTemplate();
-            // The outer ContentDialog owns the overlay. Size the panel inside it.
-            _panel = GetTemplateChild("BackgroundElement") as FrameworkElement;
-            if (_panel is not { } panel)
+            panel = FindPanel(dialog);
+            if (panel is null)
                 return;
             panel.MinWidth = 0;
             panel.MinHeight = 0;
             panel.MaxWidth = double.PositiveInfinity;
             panel.MaxHeight = double.PositiveInfinity;
+            root = dialog.XamlRoot;
+            if (root is not null)
+                root.Changed += RootChanged;
             ResizePanel();
-        }
-
-        private void RootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ResizePanel();
-
-        private void ResizePanel()
+        };
+        dialog.Closed += (_, _) =>
         {
-            if (_panel is not { } panel)
-                return;
+            if (root is not null)
+                root.Changed -= RootChanged;
+            root = null;
+            panel = null;
+        };
 
+        void RootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ResizePanel();
+
+        void ResizePanel()
+        {
             const double margin = 32;
-            var available = XamlRoot?.Size;
-            panel.Width = available is { Width: > 0 } size ? Math.Min(_width, Math.Max(1, size.Width - margin)) : _width;
-            panel.Height = available is { Height: > 0 } bounds ? Math.Min(_height, Math.Max(1, bounds.Height - margin)) : _height;
+            var available = root?.Size;
+            panel!.Width = available is { Width: > 0 } size ? Math.Min(width, Math.Max(1, size.Width - margin)) : width;
+            panel.Height = available is { Height: > 0 } bounds ? Math.Min(height, Math.Max(1, bounds.Height - margin)) : height;
         }
+    }
+
+    private static FrameworkElement? FindPanel(DependencyObject parent)
+    {
+        if (parent is FrameworkElement { Name: "BackgroundElement" } panel)
+            return panel;
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            if (FindPanel(VisualTreeHelper.GetChild(parent, index)) is { } descendant)
+                return descendant;
+        }
+        return null;
     }
 }

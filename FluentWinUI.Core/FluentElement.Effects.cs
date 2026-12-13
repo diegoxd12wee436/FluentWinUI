@@ -1,9 +1,10 @@
 namespace FluentWinUI.Core;
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private LinearGradient? _gradient;
     private ElementBorder _border;
+    private ThemeColor? _borderToken;
     private ElementShadow _shadow;
     private BackdropMaterial _backdrop;
     private float _hoverElevation;
@@ -28,12 +29,22 @@ public sealed partial class FluentElement
         if (!double.IsFinite(angle))
             throw new ArgumentOutOfRangeException(nameof(angle));
         _gradient = new(UiColor.Parse(from), UiColor.Parse(to), (float)(angle % 360));
+        _backgroundToken = null;
         return this;
     }
 
     public FluentElement Border(string color, double width = 1)
     {
         _border = new(UiColor.Parse(color), FluentNumber.NonNegative(width, nameof(width)));
+        _borderToken = null;
+        return this;
+    }
+
+    public FluentElement Border(ThemeColor color, double width = 1)
+    {
+        var token = RequireThemeColor(color);
+        _border = new(default, FluentNumber.NonNegative(width, nameof(width)));
+        _borderToken = token;
         return this;
     }
 

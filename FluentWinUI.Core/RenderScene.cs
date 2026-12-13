@@ -13,5 +13,13 @@ public sealed partial class RenderScene : IFluentParent
         _clock = clock;
     }
 
+    private FluentPalette _palette = FluentPalette.Light;
+
+    public FluentPalette Palette
+    {
+        get => _palette;
+        set => _palette = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
     public void Add(RenderNode node) => RenderNode.AddChild(_roots, node);
 }

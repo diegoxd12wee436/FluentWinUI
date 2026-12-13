@@ -1,10 +1,15 @@
 namespace FluentWinUI.Core;
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private UiColor? _background;
     private UiColor? _foreground;
     private UiColor? _hover;
+    private ThemeColor? _backgroundToken;
+    private ThemeColor? _foregroundToken;
+    private ThemeColor? _hoverToken;
+    private ThemeColor? _pressedToken;
+    private FluentButtonVariant? _buttonVariant;
     private float? _radius;
     private float _hoverScale = 1;
     private (AnimationCurve Curve, TimeSpan Duration) _transition;
@@ -12,6 +17,15 @@ public sealed partial class FluentElement
     public FluentElement Background(string color)
     {
         _background = UiColor.Parse(color);
+        _backgroundToken = null;
+        _gradient = null;
+        return this;
+    }
+
+    public FluentElement Background(ThemeColor color)
+    {
+        _backgroundToken = RequireThemeColor(color);
+        _background = null;
         _gradient = null;
         return this;
     }
@@ -19,6 +33,14 @@ public sealed partial class FluentElement
     public FluentElement TextColor(string color)
     {
         _foreground = UiColor.Parse(color);
+        _foregroundToken = null;
+        return this;
+    }
+
+    public FluentElement TextColor(ThemeColor color)
+    {
+        _foregroundToken = RequireThemeColor(color);
+        _foreground = null;
         return this;
     }
 
@@ -32,10 +54,40 @@ public sealed partial class FluentElement
     {
         var hoverScale = scale is double factor ? FluentNumber.Positive(factor, nameof(scale)) : _hoverScale;
         if (bg is not null)
+        {
             _hover = UiColor.Parse(bg);
+            _hoverToken = null;
+        }
         _hoverScale = hoverScale;
         return this;
     }
+
+    public FluentElement Hover(ThemeColor color, double? scale = null)
+    {
+        var token = RequireThemeColor(color);
+        Hover(scale: scale);
+        _hoverToken = token;
+        _hover = null;
+        return this;
+    }
+
+    public FluentElement PressedColor(ThemeColor color)
+    {
+        _pressedToken = RequireThemeColor(color);
+        return this;
+    }
+
+    /// <summary>Opts a button into the palette. Local color settings override the variant.</summary>
+    public FluentElement UseButtonTheme(FluentButtonVariant variant = FluentButtonVariant.Standard)
+    {
+        if (!Enum.IsDefined(variant))
+            throw new ArgumentOutOfRangeException(nameof(variant));
+        _buttonVariant = variant;
+        return AsButton();
+    }
+
+    private static ThemeColor RequireThemeColor(ThemeColor color) => Enum.IsDefined(color)
+        ? color : throw new ArgumentOutOfRangeException(nameof(color));
 
     public FluentElement Animate(AnimationCurve curve, int durationMs = 160)
     {
@@ -46,15 +98,28 @@ public sealed partial class FluentElement
 
     private ElementStyle ResolveStyle()
     {
+        bool plainButton = _isButton && !_backdrop.HasBlur && _backdrop.Tint.Alpha == 0;
+        bool defaultFill = plainButton && _gradient is null && _background is null && _backgroundToken is null;
+        bool themed = _buttonVariant is not null;
+        bool accent = _buttonVariant == FluentButtonVariant.Accent;
         return new ElementStyle(
-            _background ?? (_isButton && !_backdrop.HasBlur && _backdrop.Tint.Alpha == 0
-                ? new UiColor(0, 81, 194) : default),
+            _background ?? (plainButton ? new UiColor(0, 81, 194) : default),
             _foreground ?? (_isButton ? new UiColor(255, 255, 255) : new UiColor(27, 30, 35)),
-            _hover ?? (_isButton && _background is null && _gradient is null &&
-                !_backdrop.HasBlur && _backdrop.Tint.Alpha == 0 ? new UiColor(0, 63, 156) : null),
+            _hover ?? (!themed && defaultFill ? new UiColor(0, 63, 156) : null),
             _radius ?? (_isButton ? 8 : 0))
         {
             HoverScale = _hoverScale,
+            HasCustomForeground = _foreground is not null || _foregroundToken is not null,
+            BackgroundToken = _backgroundToken ?? (themed && defaultFill
+                ? accent ? ThemeColor.AccentButton : ThemeColor.Button : null),
+            ForegroundToken = _foregroundToken ?? (themed && _foreground is null
+                ? accent ? ThemeColor.OnAccent : ThemeColor.Text : null),
+            HoverToken = _hoverToken ?? (themed && defaultFill && _hover is null
+                ? accent ? ThemeColor.AccentButtonHover : ThemeColor.ButtonHover : null),
+            PressedToken = _pressedToken ?? (themed && defaultFill && _hover is null && _hoverToken is null
+                ? accent ? ThemeColor.AccentButtonPressed : ThemeColor.ButtonPressed : null),
+            BorderToken = _borderToken,
+            ThemedFocus = themed,
             Typography = _typography,
             TextAlignment = _textAlignment,
             Gradient = _gradient,
@@ -62,7 +127,8 @@ public sealed partial class FluentElement
             Shadow = _shadow,
             Backdrop = _backdrop,
             HoverElevation = _hoverElevation,
-            Image = _image
+            Image = _image,
+            Icon = _icon
         };
     }
 }

@@ -1,6 +1,6 @@
 # Plan de FluentWinUI
 
-**Estado al 9 de diciembre de 2026.** Sobre los cortes de render, animación y tipografía, `motor/paridad-fluentwinforms` añade layout adaptable, imágenes con presupuesto y materiales raster/GPU.
+**Estado al 13 de diciembre de 2026.** La base de integración incluye Cantera, layout adaptable con columnas explícitas, edición de texto nativa y temas en vivo. [ESTADO.md](ESTADO.md) registra las comprobaciones y la fase en curso.
 
 ## Metas
 
@@ -181,6 +181,8 @@ Son dos arranques independientes de la misma escena. La RAM es el total privado 
 En tres arranques alternados por backend en Release x64, Auto en Intel UHD tuvo una mediana de RAM privada de 71.1 MiB (69.9–71.9) y Raster de 44.6 MiB (44.5–61.8). Los seis procesos registraron cero cuadros en la ventana de reposo. La caché GPU de Skia se mantuvo en 9.09 MiB en Auto. Release compiló y ejecutó el laboratorio con trimming y emitió el aviso `IL2104` en `SkiaSharp.Views.WinUI.Native.Projection`. Debug compiló sin avisos.
 
 ## Paso a paso
+
+La fase 5 ya cuenta con listas virtualizadas, columnas fijas, automáticas y proporcionales, y temas en vivo verificados en Cantera. El siguiente bloque del motor empieza con transformaciones de pintura que preservan el layout, continúa con valores evaluados al pintar y termina con un reloj para animaciones en bucle. Cada tarea se verifica con una prueba sin ventana antes de pasar a la siguiente.
 
 | Fase | Trabajo | Criterio de salida |
 | --- | --- | --- |

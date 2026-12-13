@@ -14,7 +14,15 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <PropertyGroup Condition="'$(FluentWinUITestHost)' == 'true'">
+    <DefineConstants>$(DefineConstants);FLUENT_WINUI_TEST_HOST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FluentWinUITestHost)' == 'true'">
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\TextBoxProbe.cs" Link="Tests\TextBoxProbe.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <Content Include="Assets\SplashScreen.scale-200.png" />
@@ -25,6 +33,7 @@
     <Content Include="Assets\Square44x44Logo.targetsize-48_altform-lightunplated.png" />
     <Content Include="Assets\StoreLogo.png" />
     <Content Include="Assets\AppIcon.ico" />
+    <Content Include="Assets\Play.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
   </ItemGroup>
 

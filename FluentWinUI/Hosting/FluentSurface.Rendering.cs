@@ -33,10 +33,16 @@ internal sealed partial class FluentSurface
 
     internal void SetPageBackground(FluentElement background, BackdropMaterial material)
     {
-        var scene = new RenderScene();
+        var scene = new RenderScene { Palette = Palette };
         background.Apply(scene);
         _pageBackground = scene;
         _pageMaterial = material;
+        _layoutDirty = true;
+        RequestFrame();
+    }
+
+    internal void InvalidateSceneLayout()
+    {
         _layoutDirty = true;
         RequestFrame();
     }
@@ -207,7 +213,7 @@ internal sealed partial class FluentSurface
 
         if (_selectedGpu is not null)
             _scene.SetHardwareCardsEnabled(true);
-        SKColor background = ActualTheme == ElementTheme.Light ? new SKColor(248, 248, 248) : new SKColor(32, 32, 32);
+        SKColor background = Palette.IsDark ? new SKColor(32, 32, 32) : new SKColor(248, 248, 248);
         PaintScene(canvas, FluentRenderBackend.Gpu, background, scaleX, scaleY);
         context.GetResourceCacheUsage(out _, out long cacheBytes);
         GpuCacheBytes = cacheBytes;
@@ -307,6 +313,7 @@ internal sealed partial class FluentSurface
             _layoutWidth = width;
             _layoutHeight = height;
             _layoutDirty = false;
+            ArrangeTextBoxes(width, height);
         }
     }
 
@@ -314,7 +321,7 @@ internal sealed partial class FluentSurface
     {
         foreach (ref readonly var box in _scene.Boxes)
         {
-            if (!box.Node.Style.Backdrop.HasBlur)
+            if (box.IsHidden || box.EffectiveOpacity == 0 || !box.Node.Style.Backdrop.HasBlur)
                 continue;
 
             var bounds = box.Bounds;

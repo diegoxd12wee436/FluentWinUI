@@ -16,24 +16,49 @@ public sealed partial class SkiaRenderer
     public TextMeasurement MeasureText(string text, TextStyle style) =>
         text.Length == 0 ? default : GetTextRun(text, style).Measurement;
 
-    private void DrawLabel(SKCanvas canvas, in LayoutBox box, SKRect rect)
+    private void DrawLabel(SKCanvas canvas, in LayoutBox box, SKRect rect, ElementStyle style)
     {
         string label = box.Node.Text;
-        if (label.Length == 0 || canvas.QuickReject(rect))
+        if ((label.Length == 0 && style.Icon is null) || canvas.QuickReject(rect))
             return;
 
-        var style = box.Node.Style;
-        var run = GetTextRun(label, style.Typography);
+        var run = label.Length == 0 ? default : GetTextRun(label, style.Typography);
         float baseline = rect.Top + (rect.Height - run.Measurement.Height) / 2 + run.Baseline;
         float inset = box.Node.IsButton ? Math.Min(12, rect.Width / 2) : 0;
         var alignment = style.TextAlignment == TextAlignment.Auto
             ? (box.Node.IsButton ? TextAlignment.Center : TextAlignment.Left)
             : style.TextAlignment;
 
-        _paint.Color = ToSkia(style.Foreground);
         canvas.Save();
         canvas.ClipRect(rect);
-        foreach (var line in run.Lines)
+        if (style.Icon is { } icon)
+        {
+            float available = rect.Width - inset * 2;
+            float size = Math.Min(icon.Size, Math.Min(rect.Height, available));
+            float reserve = size + Math.Min(label.Length == 0 ? 0 : icon.Gap, Math.Max(0, available - size));
+            float width = Math.Min(available, run.Measurement.Width + reserve);
+            float x = alignment switch
+            {
+                TextAlignment.Center => rect.MidX - width / 2,
+                TextAlignment.Right => rect.Right - inset - width,
+                _ => rect.Left + inset
+            };
+            if (size > 0)
+            {
+                var target = SKRect.Create(x, rect.MidY - size / 2, size, size);
+                if (DrawImage(canvas, target, canvas.TotalMatrix.MapRect(target), style with { Image = icon.Source, Radius = 0 }, 0))
+                {
+                    rect.Left = x + reserve;
+                    rect.Right = x + width;
+                    inset = 0;
+                    alignment = TextAlignment.Left;
+                    canvas.ClipRect(rect);
+                }
+            }
+        }
+
+        _paint.Color = ToSkia(style.Foreground);
+        foreach (var line in run.Lines ?? [])
         {
             float x = alignment switch
             {

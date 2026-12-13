@@ -9,6 +9,20 @@ public partial class FluentWindow : Window, IFluentParent
 
     public FluentWindow() => Content = _surface;
 
+    /// <summary>Selects the window theme on its UI thread. System follows the Windows app color mode.</summary>
+    public FluentTheme Theme
+    {
+        get => _surface.Theme;
+        set => _surface.Theme = value;
+    }
+
+    public FluentPalette Palette => _surface.Palette;
+    public event EventHandler? PaletteChanged
+    {
+        add => _surface.PaletteChanged += value;
+        remove => _surface.PaletteChanged -= value;
+    }
+
     public FluentRenderBackend RenderBackend
     {
         get => _surface.RenderBackend;
@@ -30,6 +44,11 @@ public partial class FluentWindow : Window, IFluentParent
 
     public void Add(RenderNode node) => _surface.Add(node);
 
+    internal void SetBackground(FluentElement background) => _surface.SetPageBackground(background, default);
+
     /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
     public void InvalidateDrawing() => _surface.RequestFrame();
+
+    /// <summary>Requests layout and redraw from the UI thread after changing layout input.</summary>
+    public void InvalidateSceneLayout() => _surface.InvalidateSceneLayout();
 }

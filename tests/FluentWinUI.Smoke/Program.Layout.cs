@@ -8,7 +8,9 @@ internal static partial class Program
 {
     private static void CheckLayout()
     {
+        CheckChildComposition();
         using var renderer = new SkiaRenderer();
+        CheckAdaptiveLayout(renderer);
         var scene = new RenderScene();
         var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
         string? clicked = null;
@@ -58,7 +60,156 @@ internal static partial class Program
         RequireNear(rowBox.Bounds.Right - autoBox.Bounds.Right, 12, "An automatic sibling fills the remaining padded width");
 
         CheckAncestorClip(renderer);
+        CheckCenteredStrip(renderer);
         Console.WriteLine("Grid, stack alignment, reflow, hit testing and ancestor clip passed.");
+    }
+
+    private static void CheckAdaptiveLayout(SkiaRenderer renderer)
+    {
+        try
+        {
+            FluentElement.Panel("invalid").Grid("40, , *");
+            throw new InvalidOperationException("A grid with an empty column was accepted.");
+        }
+        catch (ArgumentException) { }
+
+        var scene = new RenderScene();
+        var visibility = ElementVisibility.Hidden;
+        FluentElement.Panel("tracks").Grid("60, Auto, *, 2*", gap: 8).Child(
+            FluentElement.Panel("fixed").Height(20).Margin(4, 3),
+            FluentElement.Panel("auto").Size(50, 20).Margin(5, 0),
+            FluentElement.Panel("one").Height(20),
+            FluentElement.Panel("two").Height(20)).Apply(scene);
+        FluentElement.Panel("vertical-spacer").Height(100).VStack(5).Child(
+            FluentElement.Panel("top").Height(20), FluentElement.Spacer("spring"),
+            FluentElement.Panel("bottom").Height(20)).Apply(scene);
+        FluentElement.Panel("horizontal-spacer").Width(200).HStack(5).Child(
+            FluentElement.Panel("lead").Size(35, 20), FluentElement.Spacer("horizontal-spring"),
+            FluentElement.Panel("trail").Size(40, 20)).Apply(scene);
+        FluentElement.Panel("group").VStack(4).Child(
+            FluentElement.Panel("switch").Visibility(() => visibility).Child(
+                FluentElement.Button("concealed").Size(60, 20)),
+            FluentElement.Button("survivor").Size(60, 20)).Apply(scene);
+
+        scene.Arrange(360, 360, renderer);
+        var tracks = FindBox(scene, "tracks").Bounds;
+        var fixedBox = FindBox(scene, "fixed").Bounds;
+        RequireNear(fixedBox.X, tracks.X + 4, "Margin offsets the element inside its track");
+        RequireNear(fixedBox.Width, 52, "The fixed track includes both horizontal margins");
+        RequireNear(FindBox(scene, "one").Bounds.X, tracks.X + 136, "Auto uses the child's intrinsic width and margins");
+        RequireNear(FindBox(scene, "two").Bounds.Width, 2 * FindBox(scene, "one").Bounds.Width, "Star columns split space by weight");
+        RequireNear(FindBox(scene, "bottom").Bounds.Bottom, FindBox(scene, "vertical-spacer").Bounds.Bottom,
+            "A vertical spacer fills a fixed-height stack");
+        RequireNear(FindBox(scene, "trail").Bounds.Right, FindBox(scene, "horizontal-spacer").Bounds.Right,
+            "A horizontal spacer pushes the last child to the far edge");
+        var hidden = FindBox(scene, "concealed");
+        var (x, y) = Center(hidden);
+        Require(hidden.IsHidden && !scene.PressPointer(x, y) && !scene.FocusNode(hidden.Node),
+            "Hidden ancestors suppress painting, hit testing and focus for descendants");
+        float previousY = FindBox(scene, "survivor").Bounds.Y;
+        visibility = ElementVisibility.Collapsed;
+        scene.Arrange(296, 360, renderer);
+        RequireNear(FindBox(scene, "survivor").Bounds.Y, previousY - 24, "Collapsed releases the subtree's space and gap");
+        RequireNear(FindBox(scene, "fixed").Bounds.Width, 52, "Fixed widths survive resizing");
+
+        var emptyTrack = new RenderScene();
+        FluentElement.Panel("empty-track").Grid("*, 50", gap: 8)
+            .Child(FluentElement.Panel("filled-track").Height(10)).Apply(emptyTrack);
+        emptyTrack.Arrange(300, 100, renderer);
+        RequireNear(FindBox(emptyTrack, "filled-track").Bounds.Width, 194, "An explicit fixed track survives without a child");
+
+        var opacity = new RenderScene();
+        FluentElement.Panel("fade").Overlay().Size(50, 50).Background("#FFFFFF").Opacity(.5)
+            .Child(FluentElement.Panel("opaque-child").Size(25, 25).Background("#FFFFFF")).Apply(opacity);
+        opacity.Arrange(110, 110, renderer);
+        using var bitmap = new SKBitmap(110, 110);
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.Black);
+        renderer.Draw(canvas, opacity);
+        byte overlap = bitmap.GetPixel(30, 30).Red;
+        byte parentOnly = bitmap.GetPixel(62, 62).Red;
+        Require(overlap is >= 126 and <= 129 && parentOnly == overlap, "Opacity composites overlapping children once as a group");
+
+        var carousel = new RenderScene();
+        FluentElement.Panel("readable-strip").CenteredStrip(() => 0, offset: null, itemWidthRatio: .5,
+            gap: 8, minimumItemWidth: 180).Child(FluentElement.Panel("view").Height(32)).Apply(carousel);
+        carousel.Arrange(280, 120, renderer);
+        RequireNear(FindBox(carousel, "view").Bounds.Width, 180, "The selected card keeps its minimum width in a compact strip");
+        carousel.Arrange(180, 120, renderer);
+        RequireNear(FindBox(carousel, "view").Bounds.Width, 132, "The selected card fits when the strip is narrower than its minimum");
+    }
+
+    private static void CheckCenteredStrip(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        int selection = 1;
+        double offset = 0;
+        ElementPointerEvent pointer = default;
+        FluentElement.Panel("strip").CenteredStrip(() => selection, () => offset, itemWidthRatio: .52).Height(64).Padding(8)
+            .Child(
+                FluentElement.Button("previous").Height(48).OnClick(() => selection = 0),
+                FluentElement.Button("featured").Height(48).OnPointer(input => pointer = input),
+                FluentElement.Button("next").Height(48)).Apply(scene);
+
+        scene.Arrange(360, 160, renderer);
+        var strip = FindBox(scene, "strip").Bounds;
+        var left = FindBox(scene, "previous");
+        var center = FindBox(scene, "featured");
+        var right = FindBox(scene, "next");
+        RequireNear(Center(center).X, strip.X + strip.Width / 2, "Selected card is centered");
+        Require(left.ClipBounds is { } clip && left.Bounds.X < clip.X && right.Bounds.Right > clip.Right,
+            "Both neighbors extend beyond the clipped track.");
+        var (x, centerY) = Center(center);
+        Require(scene.PressPointer(x, centerY), "The featured card captures the pointer.");
+        offset = 24;
+        scene.Arrange(360, 160, renderer);
+        RequireNear(Center(FindBox(scene, "featured")).X, x + 24, "The strip follows the drag offset");
+        scene.MovePointer(x + 24, centerY);
+        RequireNear(pointer.SceneX, x + 24, "Scene coordinates remain stable as the card moves");
+        RequireNear(pointer.Position.X, center.Bounds.Width / 2, "Local coordinates track the card's new position");
+        scene.CancelPointer();
+        offset = 0;
+        scene.Arrange(360, 160, renderer);
+        var y = Center(left).Y;
+        Require(!scene.PressPointer(strip.X + 4, y), "Clipped artwork cannot receive clicks outside the track.");
+        Require(scene.PressPointer(strip.X + 12, y), "The visible portion of a neighbor takes clicks.");
+        scene.ReleasePointer(strip.X + 12, y)?.Invoke();
+        Require(selection == 0, "The neighboring button changes the selection.");
+
+        scene.Arrange(270, 160, renderer);
+        strip = FindBox(scene, "strip").Bounds;
+        RequireNear(Center(FindBox(scene, "previous")).X, strip.X + strip.Width / 2, "A new selection stays centered after resizing");
+        Require(FindBox(scene, "next").Bounds.X < strip.X, "The preceding neighbor wraps around.");
+    }
+
+    private static void CheckChildComposition()
+    {
+        var scene = new RenderScene();
+        int clicks = 0;
+        var row = FluentElement.Panel("row").HStack(8).Child(
+            FluentElement.Button("first").Text("Primero").OnClick(() => clicks++),
+            FluentElement.Panel("section").Child(FluentElement.Design("label").Text("Segundo")));
+
+        try
+        {
+            row.Child(FluentElement.Design("partial"), FluentElement.Design("first"));
+            throw new Exception("Child accepted a duplicate sibling ID.");
+        }
+        catch (InvalidOperationException)
+        {
+            // A failed batch must leave the existing children in place.
+        }
+
+        row.Apply(scene);
+        scene.Arrange(360, 160);
+        var boxes = scene.Boxes;
+        Require(boxes.Length == 4 && boxes[0].Node.Id == "row" && boxes[1].Node.Id == "first" &&
+            boxes[2].Node.Id == "section" && boxes[3].Node.Id == "label", "Child preserves order and mounts nested controls.");
+        Require(boxes[1].Bounds.Right < boxes[2].Bounds.X, "Child respects the parent layout.");
+        var (x, y) = Center(boxes[1]);
+        Require(scene.PressPointer(x, y), "A button mounted using Child takes input.");
+        scene.ReleasePointer(x, y)?.Invoke();
+        Require(clicks == 1, "Child preserves the button callback.");
     }
 
     private static void CheckAncestorClip(SkiaRenderer renderer)

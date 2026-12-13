@@ -48,6 +48,9 @@ internal sealed partial class FluentSurface
 
     private void PressPointer(object sender, PointerRoutedEventArgs e)
     {
+        if (IsEditorSource(e.OriginalSource))
+            return;
+
         var point = e.GetCurrentPoint(this);
         if (_activePointer is not null || (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse &&
             point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed))

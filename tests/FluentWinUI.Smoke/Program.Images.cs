@@ -58,6 +58,7 @@ internal static partial class Program
             Require(renderer.RasterImageCacheBytes == beforeInvalid, "Failed decodes do not grow the pixel cache.");
 
             CheckImageCachePressure();
+            CheckInlineIcons(imagePath);
             Console.WriteLine("PNG loading, image fit, rounded clip, invalid files and pixel cache budget passed.");
 
             void Paint(RenderScene scene)
@@ -70,6 +71,53 @@ internal static partial class Program
         {
             File.Delete(imagePath);
             File.Delete(invalidPath);
+        }
+    }
+
+    private static void CheckInlineIcons(string pngPath)
+    {
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        string svg = Path.Combine(folder, "test.svg");
+        string jpeg = Path.Combine(folder, "test.jpg");
+        string webp = Path.Combine(folder, "test.webp");
+        try
+        {
+            File.WriteAllText(svg, """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="red"/></svg>""");
+            using (var source = new SKBitmap(24, 24))
+            {
+                source.Erase(SKColors.Red);
+                using var jpgData = source.Encode(SKEncodedImageFormat.Jpeg, 95);
+                using var webpData = source.Encode(SKEncodedImageFormat.Webp, 95);
+                File.WriteAllBytes(jpeg, jpgData.ToArray());
+                File.WriteAllBytes(webp, webpData.ToArray());
+            }
+
+            using var renderer = new SkiaRenderer();
+            using var bitmap = new SKBitmap(220, 100);
+            using var canvas = new SKCanvas(bitmap);
+            foreach (string path in new[] { svg, pngPath, jpeg, webp })
+            {
+                var scene = new RenderScene();
+                FluentElement.Button("icon").Text("Abrir").TextAlign(TextAlignment.Left).Icon(path, 20, 8).Apply(scene);
+                scene.Arrange(220, 100, renderer);
+                var bounds = FindBox(scene, "icon").Bounds;
+                canvas.Clear(SKColors.Transparent);
+                renderer.Draw(canvas, scene);
+                int x = (int)bounds.X + 22;
+                int y = (int)(bounds.Y + bounds.Height / 2);
+                var color = bitmap.GetPixel(x, y);
+                Require(path == pngPath ? color.Green > 200 : color.Red > 200,
+                    $"{Path.GetExtension(path)} draws the icon before the text.");
+                Require(Enumerable.Range(x + 19, 42).Any(px => Enumerable.Range(y - 8, 16)
+                    .Any(py => bitmap.GetPixel(px, py) == SKColors.White)), "The label remains visible to the right.");
+            }
+        }
+        finally
+        {
+            File.Delete(svg);
+            File.Delete(jpeg);
+            File.Delete(webp);
+            Directory.Delete(folder);
         }
     }
 

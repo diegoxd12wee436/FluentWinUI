@@ -1,6 +1,6 @@
 namespace FluentWinUI.Core;
 
-public sealed partial class FluentElement
+public partial class FluentElement
 {
     private TextStyle _typography = new();
     private TextAlignment _textAlignment;

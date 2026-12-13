@@ -16,6 +16,13 @@ public abstract partial class FluentPage : Page, IFluentParent
 
     protected abstract void Compose();
 
+    /// <summary>Selects the page theme on its UI thread. System follows the Windows app color mode.</summary>
+    public FluentTheme Theme
+    {
+        get => _surface.Theme;
+        set => _surface.Theme = value;
+    }
+
     public FluentRenderBackend RenderBackend
     {
         get => _surface.RenderBackend;
