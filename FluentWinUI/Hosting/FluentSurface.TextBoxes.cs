@@ -12,6 +12,7 @@ namespace FluentWinUI.Hosting;
 internal sealed partial class FluentSurface
 {
     private readonly Dictionary<RenderNode, NativeTextBox> _textBoxes = [];
+    private readonly Action<RenderNode, float, UiColor?> _paintTextBox;
     private Canvas? _editorLayer;
     private int _editorLayoutVersion;
 
@@ -87,6 +88,12 @@ internal sealed partial class FluentSurface
         editor.Clip = new RectangleGeometry { Rect = new Rect(left - content.X, top - content.Y, right - left, bottom - top) };
     }
 
+    private void PaintTextBox(RenderNode node, float opacity, UiColor? foreground)
+    {
+        if (_textBoxes.TryGetValue(node, out var editor))
+            editor.ApplyPaint(opacity, foreground);
+    }
+
     private bool IsEditorSource(object? source)
     {
         if (_editorLayer is null)
@@ -126,11 +133,15 @@ internal sealed partial class FluentSurface
     private sealed class NativeTextBox : IDisposable
     {
         private readonly FluentTextBox _field;
+        private readonly bool _hasPaintBackground;
+        private SolidColorBrush? _foregroundBrush;
+        private UiColor? _appliedForeground;
         private bool _syncing;
 
         internal NativeTextBox(FluentTextBox field, RenderNode node)
         {
             _field = field;
+            _hasPaintBackground = node.HasPaintBackground;
             var style = node.Style;
             var typography = style.Typography;
             Control = new TextBox
@@ -165,10 +176,14 @@ internal sealed partial class FluentSurface
             {
                 if (style.HasCustomForeground)
                 {
-                    var color = style.Foreground;
-                    Control.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue));
+                    if (_foregroundBrush is null)
+                    {
+                        _foregroundBrush = new SolidColorBrush();
+                        Control.Foreground = _foregroundBrush;
+                    }
+                    ApplyForeground(style.Foreground);
                 }
-                if (style.Background.Alpha > 0 || style.Gradient is not null || style.Backdrop.HasBlur)
+                if (_hasPaintBackground || style.Background.Alpha > 0 || style.Gradient is not null || style.Backdrop.HasBlur)
                 {
                     var transparent = new SolidColorBrush(Colors.Transparent);
                     Control.Background = transparent;
@@ -176,6 +191,28 @@ internal sealed partial class FluentSurface
                     Control.Resources["TextControlBackgroundFocused"] = transparent;
                 }
             }
+            else if (_foregroundBrush is not null)
+            {
+                Control.ClearValue(TextBox.ForegroundProperty);
+                _foregroundBrush = null;
+                _appliedForeground = null;
+            }
+        }
+
+        internal void ApplyPaint(float opacity, UiColor? foreground)
+        {
+            if (Control.Opacity != opacity)
+                Control.Opacity = opacity;
+            if (foreground is { } color)
+                ApplyForeground(color);
+        }
+
+        private void ApplyForeground(UiColor color)
+        {
+            if (_foregroundBrush is not { } brush || _appliedForeground == color)
+                return;
+            brush.Color = Windows.UI.Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue);
+            _appliedForeground = color;
         }
 
         internal TextBox Control { get; }

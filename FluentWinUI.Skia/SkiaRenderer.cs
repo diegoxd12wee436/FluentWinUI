@@ -7,56 +7,75 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 {
     private readonly SKPaint _paint = new() { IsAntialias = true };
     private readonly SKPaint _opacityPaint = new();
-    private readonly Stack<int> _opacityLayers = new();
+    private readonly Stack<(int End, float InheritedOpacity, bool Saved)> _opacityLayers = new();
 
-    public void Draw(SKCanvas canvas, RenderScene scene)
+    public void Draw(SKCanvas canvas, RenderScene scene) => Draw(canvas, scene, null);
+
+    /// <summary>Draws the scene and optionally reports opacity and dynamic foregrounds to native editors.</summary>
+    public void Draw(SKCanvas canvas, RenderScene scene, Action<RenderNode, float, UiColor?>? paintTextBox)
     {
         var boxes = scene.Boxes;
         var scrollbars = scene.ScrollbarPaintOrder;
         int nextScrollbar = 0;
+        float inheritedOpacity = 1;
         try
         {
             for (int i = 0; i < boxes.Length; i++)
             {
                 ref readonly var box = ref boxes[i];
-                if (!box.IsHidden && box.EffectiveOpacity > 0)
+                UiColor? foreground = null;
+                bool visible = !box.IsHidden && box.EffectiveOpacity > 0 && inheritedOpacity > 0;
+                if (visible)
                 {
-                    if (box.LayerOpacity < 1)
+                    float dynamicOpacity = box.Node.ResolvePaintOpacity();
+                    float opacity = box.LayerOpacity * dynamicOpacity;
+                    bool saved = opacity is > 0 and < 1;
+                    if (saved)
                     {
-                        _opacityPaint.Color = SKColors.White.WithAlpha((byte)Math.Round(box.LayerOpacity * 255));
+                        _opacityPaint.Color = SKColors.White.WithAlpha((byte)Math.Round(opacity * 255));
                         canvas.SaveLayer(_opacityPaint);
-                        _opacityLayers.Push(box.LastDescendantIndex);
                     }
-                    DrawClippedBox(canvas, scene, box);
+                    if (saved || dynamicOpacity != 1)
+                        _opacityLayers.Push((box.LastDescendantIndex, inheritedOpacity, saved));
+                    inheritedOpacity *= dynamicOpacity;
+                    visible = inheritedOpacity > 0;
+                    if (visible)
+                        foreground = DrawClippedBox(canvas, scene, box);
                 }
+                if (box.Node.TextBox is not null)
+                    paintTextBox?.Invoke(box.Node, visible ? box.EffectiveOpacity * inheritedOpacity : 0, foreground);
+
                 while (nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == i)
                 {
                     var viewport = scrollbars[nextScrollbar++];
-                    if (!box.IsHidden && box.EffectiveOpacity > 0 && scene.IsAvailable(viewport.Node))
+                    if (visible && scene.IsAvailable(viewport.Node))
                         DrawScrollbar(canvas, viewport);
                 }
-                while (_opacityLayers.TryPeek(out int end) && end == i)
+                while (_opacityLayers.TryPeek(out var layer) && layer.End == i)
                 {
                     _opacityLayers.Pop();
-                    canvas.Restore();
+                    inheritedOpacity = layer.InheritedOpacity;
+                    if (layer.Saved)
+                        canvas.Restore();
                 }
             }
         }
         finally
         {
-            while (_opacityLayers.TryPop(out _))
-                canvas.Restore();
+            while (_opacityLayers.TryPop(out var layer))
+                if (layer.Saved)
+                    canvas.Restore();
         }
     }
 
-    private void DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box)
+    private UiColor? DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box)
     {
         var bounds = box.Bounds;
         var clip = box.ClipBounds;
         if (bounds.Width <= 0 || bounds.Height <= 0 || clip is { Width: <= 0 } or { Height: <= 0 })
-            return;
+            return null;
 
-        var transform = box.Node.Transform;
+        var transform = box.Node.ResolvePaintTransform();
         bool transformed = !transform.IsIdentity;
         bool restore = clip is not null || transformed;
         int saved = restore ? canvas.Save() : 0;
@@ -75,9 +94,15 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             }
 
             if (box.GpuCard is null || scene.HardwareCardsEnabled)
-                DrawBox(canvas, box, scene);
+            {
+                var style = box.Node.ResolvePaintStyle(scene.Palette);
+                DrawBox(canvas, box, scene, style);
+                if (box.Node.TextBox is not null && box.Node.HasPaintForeground)
+                    return style.Foreground;
+            }
             else if (box.GpuCard == box.Node)
                 DrawUnavailableCard(canvas, box);
+            return null;
         }
         finally
         {
@@ -115,10 +140,9 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DrawFill(canvas, indicator, 2.5f, new SKColor(140, 164, 184, 200));
     }
 
-    private void DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene)
+    private void DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene, ElementStyle style)
     {
         var state = scene.GetVisualState(box.Node);
-        var style = box.Node.Style.ResolveColors(scene.Palette);
         var bounds = box.Bounds;
         var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
         var imageDeviceBounds = style.Image is null ? default : canvas.TotalMatrix.MapRect(rect);

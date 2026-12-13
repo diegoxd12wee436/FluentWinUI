@@ -18,6 +18,7 @@ internal static partial class Program
             CheckTypography();
             CheckEffects();
             CheckLayout();
+            CheckPaintValues();
             CheckVirtualLists();
             CheckGpuCardsAndControls();
             CheckImageFiles();

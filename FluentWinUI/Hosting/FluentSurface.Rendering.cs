@@ -260,7 +260,7 @@ internal sealed partial class FluentSurface
                 _renderer.Draw(canvas, _pageBackground);
                 _renderer.DrawPageBackdrop(canvas, _layoutWidth, _layoutHeight, _pageMaterial);
             }
-            _renderer.Draw(canvas, _scene);
+            _renderer.Draw(canvas, _scene, _textBoxes.Count == 0 ? null : _paintTextBox);
         }
         finally
         {

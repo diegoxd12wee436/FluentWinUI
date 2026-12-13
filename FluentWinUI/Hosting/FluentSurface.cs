@@ -19,6 +19,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
     public FluentSurface()
     {
         _drawQueuedFrame = DrawQueuedFrame;
+        _paintTextBox = PaintTextBox;
         Background = new SolidColorBrush(Colors.Transparent);
         IsTabStop = true;
         TabFocusNavigation = KeyboardNavigationMode.Once;

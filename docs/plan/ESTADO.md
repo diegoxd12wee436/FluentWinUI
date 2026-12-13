@@ -51,6 +51,18 @@ FluentElement.Design("indicator").Size(40, 40).Background(ThemeColor.AccentButto
 
 La prueba raster de Release verifica el giro de 45°, la combinación de escala, giro y traslación con un pivote en la esquina, el recorte por el padre y los límites de interacción. El dibujo transformado registró 0 bytes administrados en 256 repintados en caliente, en la mejor de tres muestras.
 
+### Valores calculados al pintar
+
+`Rotate`, `Translate`, `Scale`, `Opacity`, `Background` y `TextColor` aceptan funciones de C#. Cambia el estado y llama a `InvalidateDrawing()` desde el hilo de interfaz. El siguiente cuadro usa los valores nuevos con el layout existente.
+
+```csharp
+FluentElement.Design("indicator").Size(40, 40)
+    .Rotate(() => angle).Opacity(() => isVisible ? 1 : 0)
+    .Background(() => indicatorColor).Apply(window);
+```
+
+El smoke de Release comprueba las funciones y que se omite el dibujo de los grupos totalmente transparentes. El dibujo dinámico registró 0 bytes administrados en 256 repintados en caliente, en la mejor de tres muestras. El smoke de WinUI en Debug x64 comprobó que el editor nativo recibe la opacidad y el color nuevos al repintar y conserva su selección al pasar de Raster a GPU.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -76,7 +88,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Incorporar valores evaluados al pintar y animaciones en bucle.
+1. Incorporar un reloj para animaciones en bucle.
 2. Incorporar puntos de quiebre por contenedor y completar el layout.
 3. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
 4. Medir CPU, GPU y memoria durante scroll en una escena grande.

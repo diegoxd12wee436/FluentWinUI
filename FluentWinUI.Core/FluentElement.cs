@@ -111,6 +111,9 @@ public partial class FluentElement : IFluentParent
             Transition = _transition,
             Layout = _layout,
             Transform = _transform,
+            Paint = _paintRotation is null && _paintTranslation is null && _paintScale is null &&
+                _paintOpacity is null && _paintBackground is null && _paintForeground is null
+                ? null : new(_paintRotation, _paintTranslation, _paintScale, _paintOpacity, _paintBackground, _paintForeground),
             VirtualList = _virtualList,
             IsCard = _isCard,
             Control = _controlFactory?.Invoke(),

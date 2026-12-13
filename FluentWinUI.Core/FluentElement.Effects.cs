@@ -30,6 +30,7 @@ public partial class FluentElement
             throw new ArgumentOutOfRangeException(nameof(angle));
         _gradient = new(UiColor.Parse(from), UiColor.Parse(to), (float)(angle % 360));
         _backgroundToken = null;
+        _paintBackground = null;
         return this;
     }
 

@@ -145,12 +145,24 @@ public partial class FluentElement
         return this;
     }
 
+    private Func<double>? _paintOpacity;
+
     /// <summary>Composites the element and its children with opacity from zero to one.</summary>
     public FluentElement Opacity(double value)
     {
         if (!double.IsFinite(value) || value < 0 || value > 1)
             throw new ArgumentOutOfRangeException(nameof(value));
         _layout = _layout with { Opacity = (float)value };
+        _paintOpacity = null;
+        return this;
+    }
+
+    /// <summary>Reads the opacity for the element and its children when they are drawn.</summary>
+    public FluentElement Opacity(Func<double> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        _layout = _layout with { Opacity = 1 };
+        _paintOpacity = value;
         return this;
     }
 

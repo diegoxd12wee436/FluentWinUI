@@ -1,6 +1,6 @@
 namespace FluentWinUI.Core;
 
-public sealed class RenderNode
+public sealed partial class RenderNode
 {
     internal RenderNode(string id, string text, bool isButton, ElementStyle style, Action? click, RenderNode[] children)
     {

@@ -3,6 +3,9 @@ namespace FluentWinUI.Core;
 public partial class FluentElement
 {
     private ElementTransform _transform = ElementTransform.Identity;
+    private Func<double>? _paintRotation;
+    private Func<(double X, double Y)>? _paintTranslation;
+    private Func<double>? _paintScale;
 
     /// <summary>Rotates this element's drawing clockwise in degrees around its pivot.</summary>
     /// <remarks>Paint transforms apply to the element itself. Layout and hit testing use its original bounds.</remarks>
@@ -11,6 +14,15 @@ public partial class FluentElement
         if (!double.IsFinite(degrees))
             throw new ArgumentOutOfRangeException(nameof(degrees));
         _transform = _transform with { Rotation = (float)(degrees % 360) };
+        _paintRotation = null;
+        return this;
+    }
+
+    /// <summary>Reads the clockwise angle in degrees when the element is drawn.</summary>
+    public FluentElement Rotate(Func<double> degrees)
+    {
+        ArgumentNullException.ThrowIfNull(degrees);
+        _paintRotation = degrees;
         return this;
     }
 
@@ -22,6 +34,15 @@ public partial class FluentElement
             TranslationX = FluentNumber.Finite(x, nameof(x)),
             TranslationY = FluentNumber.Finite(y, nameof(y))
         };
+        _paintTranslation = null;
+        return this;
+    }
+
+    /// <summary>Reads the translation in DIPs when the element is drawn.</summary>
+    public FluentElement Translate(Func<(double X, double Y)> offset)
+    {
+        ArgumentNullException.ThrowIfNull(offset);
+        _paintTranslation = offset;
         return this;
     }
 
@@ -36,6 +57,15 @@ public partial class FluentElement
             ScaleX = FluentNumber.Positive(x, nameof(x)),
             ScaleY = FluentNumber.Positive(y, nameof(y))
         };
+        _paintScale = null;
+        return this;
+    }
+
+    /// <summary>Reads a uniform scale factor when the element is drawn.</summary>
+    public FluentElement Scale(Func<double> factor)
+    {
+        ArgumentNullException.ThrowIfNull(factor);
+        _paintScale = factor;
         return this;
     }
 

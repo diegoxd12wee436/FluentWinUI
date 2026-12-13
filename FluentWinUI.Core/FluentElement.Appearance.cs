@@ -5,6 +5,8 @@ public partial class FluentElement
     private UiColor? _background;
     private UiColor? _foreground;
     private UiColor? _hover;
+    private Func<UiColor>? _paintBackground;
+    private Func<UiColor>? _paintForeground;
     private ThemeColor? _backgroundToken;
     private ThemeColor? _foregroundToken;
     private ThemeColor? _hoverToken;
@@ -19,6 +21,7 @@ public partial class FluentElement
         _background = UiColor.Parse(color);
         _backgroundToken = null;
         _gradient = null;
+        _paintBackground = null;
         return this;
     }
 
@@ -27,6 +30,18 @@ public partial class FluentElement
         _backgroundToken = RequireThemeColor(color);
         _background = null;
         _gradient = null;
+        _paintBackground = null;
+        return this;
+    }
+
+    /// <summary>Reads the solid background color when the element is drawn.</summary>
+    public FluentElement Background(Func<UiColor> color)
+    {
+        ArgumentNullException.ThrowIfNull(color);
+        _paintBackground = color;
+        _background = null;
+        _backgroundToken = null;
+        _gradient = null;
         return this;
     }
 
@@ -34,6 +49,7 @@ public partial class FluentElement
     {
         _foreground = UiColor.Parse(color);
         _foregroundToken = null;
+        _paintForeground = null;
         return this;
     }
 
@@ -41,6 +57,17 @@ public partial class FluentElement
     {
         _foregroundToken = RequireThemeColor(color);
         _foreground = null;
+        _paintForeground = null;
+        return this;
+    }
+
+    /// <summary>Reads the text color when the element is drawn.</summary>
+    public FluentElement TextColor(Func<UiColor> color)
+    {
+        ArgumentNullException.ThrowIfNull(color);
+        _paintForeground = color;
+        _foreground = null;
+        _foregroundToken = null;
         return this;
     }
 
@@ -99,7 +126,8 @@ public partial class FluentElement
     private ElementStyle ResolveStyle()
     {
         bool plainButton = _isButton && !_backdrop.HasBlur && _backdrop.Tint.Alpha == 0;
-        bool defaultFill = plainButton && _gradient is null && _background is null && _backgroundToken is null;
+        bool defaultFill = plainButton && _gradient is null && _background is null &&
+            _backgroundToken is null && _paintBackground is null;
         bool themed = _buttonVariant is not null;
         bool accent = _buttonVariant == FluentButtonVariant.Accent;
         return new ElementStyle(
@@ -109,10 +137,10 @@ public partial class FluentElement
             _radius ?? (_isButton ? 8 : 0))
         {
             HoverScale = _hoverScale,
-            HasCustomForeground = _foreground is not null || _foregroundToken is not null,
+            HasCustomForeground = _foreground is not null || _foregroundToken is not null || _paintForeground is not null,
             BackgroundToken = _backgroundToken ?? (themed && defaultFill
                 ? accent ? ThemeColor.AccentButton : ThemeColor.Button : null),
-            ForegroundToken = _foregroundToken ?? (themed && _foreground is null
+            ForegroundToken = _foregroundToken ?? (themed && _foreground is null && _paintForeground is null
                 ? accent ? ThemeColor.OnAccent : ThemeColor.Text : null),
             HoverToken = _hoverToken ?? (themed && defaultFill && _hover is null
                 ? accent ? ThemeColor.AccentButtonHover : ThemeColor.ButtonHover : null),
