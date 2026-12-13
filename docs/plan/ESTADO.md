@@ -1,6 +1,6 @@
 # Estado de FluentWinUI
 
-## Base publicada
+## Base de integración · 13 de diciembre de 2026
 
 - `FluentWinUI.Core` define la API fluida, el árbol, layout adaptable, puntero, animación y tipografía.
 - `FluentWinUI.Skia` dibuja texto, imágenes y materiales, con caché de píxeles de 32 MiB.
@@ -8,6 +8,8 @@
 - `tests/FluentWinUI.Smoke` verifica sin ventana el dibujo, la interacción y el layout.
 - La galería local tiene tres botones, blur, acrylic y una lista virtualizada de 100 000 filas.
 - El Grid admite columnas fijas, `Auto` y proporcionales. El `FluentTextBox` usa un editor nativo de WinUI.
+- Cantera calcula sus puntos de quiebre a partir del ancho del host WinUI.
+- El host recorre el foco con Tab y Shift+Tab, activa con Enter y Espacio, y ajusta el slider con flechas, Inicio y Fin.
 
 ## Temas y tokens
 
@@ -62,8 +64,10 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Medir CPU, GPU y memoria durante scroll en una escena grande.
-2. Validar teclado, accesibilidad y pantallas objetivo.
+1. Implementar transformaciones de pintura, valores evaluados al pintar y animaciones en bucle.
+2. Incorporar puntos de quiebre por contenedor y completar el layout.
+3. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
+4. Medir CPU, GPU y memoria durante scroll en una escena grande.
 
 ## Compilar y probar
 
