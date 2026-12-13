@@ -16,7 +16,7 @@ public sealed partial class SkiaRenderer
     private void DrawEffects(SKCanvas canvas, SKRect rect, ElementStyle style, ElementVisualState state,
         SKRect imageDeviceBounds, TimeSpan elapsed)
     {
-        DrawShadow(canvas, rect, style, state);
+        DrawOuterShadows(canvas, rect, style, state);
         DrawBackdrop(canvas, rect, style);
 
         if (style.HasGradient)
@@ -39,6 +39,7 @@ public sealed partial class SkiaRenderer
         }
 
         DrawImage(canvas, rect, imageDeviceBounds, style, state.Press);
+        DrawInsetShadows(canvas, rect, style);
         if (style.Border is { Width: > 0, Color.Alpha: > 0 } border)
             DrawBorder(canvas, rect, style.Radius, border);
     }
@@ -75,32 +76,6 @@ public sealed partial class SkiaRenderer
         }
 
         DrawFill(canvas, rect, style.Radius, ToSkia(material.Tint));
-    }
-
-    private void DrawShadow(SKCanvas canvas, SKRect rect, ElementStyle style, ElementVisualState state)
-    {
-        var shadow = style.Shadow;
-        if (style.HoverElevation > 0 && state.Hover > 0)
-        {
-            float amount = Math.Clamp(state.Hover, 0, 1);
-            // Quantize sigma to avoid loading a different resource every animation frame.
-            float blur = MathF.Round(shadow.BlurAmount + (style.HoverElevation * 3 - shadow.BlurAmount) * amount);
-            shadow = shadow with { OffsetY = shadow.OffsetY + (style.HoverElevation * 2 - shadow.OffsetY) * amount,
-                BlurAmount = blur };
-        }
-        if (shadow.Color.Alpha == 0)
-            return;
-
-        rect.Offset(shadow.OffsetX, shadow.OffsetY);
-        _effectPaint.Color = ToSkia(shadow.Color);
-        if (shadow.BlurAmount > 0)
-        {
-            _effectPaint.MaskFilter = GetOrCreate(_shadowFilters, shadow.BlurAmount,
-                static amount => SKMaskFilter.CreateBlur(SKBlurStyle.Normal, amount));
-        }
-
-        canvas.DrawRoundRect(rect, style.Radius, style.Radius, _effectPaint);
-        _effectPaint.MaskFilter = null;
     }
 
     private void DrawGradient(SKCanvas canvas, SKRect rect, float radius, LinearGradient gradient)
@@ -184,6 +159,9 @@ public sealed partial class SkiaRenderer
         _roundedClip.Dispose();
         ClearEffects(_backdropFilters);
         ClearEffects(_shadowFilters);
+        _shadowImages.Clear();
+        _shadowPaint.Dispose();
+        _shadowCutPaint.Dispose();
         ClearEffects(_gradients);
         _gradientShaders.Clear();
     }

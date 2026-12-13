@@ -86,6 +86,19 @@ FluentElement.Panel("ring")
 
 Los ángulos lineal y cónico también aceptan `Motion`. Los smoke tests de Release verificaron el muestreo raster al 100 % y 200 %, el recorte redondeado y el desplazamiento de una lista bajo rellenos opacos y traslúcidos. Un botón cuyo degradado cambió de ángulo registró 0 bytes administrados en 256 repintados en caliente. Las tres muestras se comprobaron visualmente en la galería Release x64 con identidad de paquete, en Raster y en GPU mediante ANGLE sobre Intel UHD.
 
+### Sombras en capas
+
+`Shadow(color, offsetX, offsetY, blur)` establece la sombra exterior principal. La sobrecarga con `inset` añade capas. Las exteriores se dibujan antes del fondo y las interiores después del relleno y la imagen, dentro del contorno redondeado.
+
+```csharp
+FluentElement.Panel("card").BorderRadius(14).Background(ThemeColor.SurfaceRaised)
+    .Shadow("#68000000", offsetY: 6, blur: 7)
+    .Shadow("#323B9C98", inset: false, offsetY: 1, blur: 3)
+    .Shadow("#26DBFAF4", inset: true, offsetY: 2, blur: 1);
+```
+
+El renderer reutiliza imágenes de sombras estáticas en una caché de hasta 16 MiB. Si la sombra supera el presupuesto, se dibuja directamente. El smoke Release verificó las capas, los recortes y la caché. A 100 % y 200 % se registraron 0 bytes administrados en 256 repintados en caliente, en la mejor de tres muestras de cada escala. La tarjeta de la galería se comprobó en Release x64 con identidad de paquete, en Raster y GPU.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -111,7 +124,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Ampliar sombras y radios.
+1. Incorporar radios por esquina y bordes avanzados.
 2. Incorporar puntos de quiebre por contenedor y completar el layout.
 3. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
 4. Medir CPU, GPU y memoria durante scroll en una escena grande.

@@ -167,6 +167,9 @@ public sealed partial class HomePage : FluentPage
             .ConicGradient((.5, .5), -90, ("#75E5BC", 0), ("#2AA48D", .72), ("#2D4558", .72), ("#2D4558", 1))
             .Child(FluentElement.Panel("ring-center").Size(54, 54).BorderRadius(27).Background(surface));
         FluentElement.Panel("gradients").VStack(5).Padding(10).Background(surface).Border("#365164").BorderRadius(14)
+            .Shadow("#68000000", offsetY: 6, blur: 7)
+            .Shadow("#323B9C98", inset: false, offsetY: 1, blur: 3)
+            .Shadow("#26DBFAF4", inset: true, offsetY: 2, blur: 1)
             .Child(
                 FluentElement.Design("caption").Text("Radial y cónico").Height(22)
                     .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor("#F1F6FB"),

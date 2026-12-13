@@ -29,6 +29,7 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     public bool HasGradient => Gradient is not null || GradientFill is not null;
     public ElementBorder Border { get; init; }
     public ElementShadow Shadow { get; init; }
+    public ReadOnlySpan<ElementShadow> AdditionalShadows => ShadowLayers;
     public BackdropMaterial Backdrop { get; init; }
     public float HoverElevation { get; init; }
     public ElementImage? Image { get; init; }
@@ -40,6 +41,7 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     internal ThemeColor? PressedToken { get; init; }
     internal ThemeColor? BorderToken { get; init; }
     internal bool ThemedFocus { get; init; }
+    internal ElementShadow[]? ShadowLayers { get; init; }
     internal ElementIcon? Icon { get; init; }
 
     public ElementStyle ResolveColors(FluentPalette palette)
@@ -62,7 +64,10 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
 
 public readonly record struct LinearGradient(UiColor Start, UiColor End, float Angle);
 public readonly record struct ElementBorder(UiColor Color, float Width);
-public readonly record struct ElementShadow(UiColor Color, float OffsetX, float OffsetY, float BlurAmount);
+public readonly record struct ElementShadow(UiColor Color, float OffsetX, float OffsetY, float BlurAmount)
+{
+    public bool IsInset { get; init; }
+}
 public readonly record struct BackdropMaterial(float BlurAmount, UiColor Tint)
 {
     public bool HasBlur => BlurAmount > 0;

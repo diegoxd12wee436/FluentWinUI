@@ -157,6 +157,7 @@ public partial class FluentElement
             GradientFill = _gradientFill,
             Border = _border,
             Shadow = _shadow,
+            ShadowLayers = _shadowLayers?.ToArray(),
             Backdrop = _backdrop,
             HoverElevation = _hoverElevation,
             Image = _image,

@@ -7,6 +7,7 @@ public partial class FluentElement
     private ElementBorder _border;
     private ThemeColor? _borderToken;
     private ElementShadow _shadow;
+    private List<ElementShadow>? _shadowLayers;
     private BackdropMaterial _backdrop;
     private float _hoverElevation;
 
@@ -82,12 +83,24 @@ public partial class FluentElement
         return this;
     }
 
+    /// <summary>Sets the primary outer shadow, which can respond to hover elevation.</summary>
     public FluentElement Shadow(string color = "#40000000", double offsetX = 0, double offsetY = 4, double blur = 8)
     {
-        _shadow = new(UiColor.Parse(color), FluentNumber.Finite(offsetX, nameof(offsetX)),
-            FluentNumber.Finite(offsetY, nameof(offsetY)), FluentNumber.NonNegative(blur, nameof(blur)));
+        _shadow = CreateShadow(color, offsetX, offsetY, blur);
         return this;
     }
+
+    /// <summary>Adds a shadow layer. Outer layers paint behind the fill, and inner layers paint above it.</summary>
+    public FluentElement Shadow(string color, bool inset, double offsetX = 0, double offsetY = 4, double blur = 8)
+    {
+        var shadow = CreateShadow(color, offsetX, offsetY, blur) with { IsInset = inset };
+        (_shadowLayers ??= []).Add(shadow);
+        return this;
+    }
+
+    private static ElementShadow CreateShadow(string color, double offsetX, double offsetY, double blur) =>
+        new(UiColor.Parse(color), FluentNumber.Finite(offsetX, nameof(offsetX)),
+            FluentNumber.Finite(offsetY, nameof(offsetY)), FluentNumber.NonNegative(blur, nameof(blur)));
 
     public FluentElement Glow(string color, double radius = 12) => Shadow(color, 0, 0, radius);
 
