@@ -158,12 +158,22 @@ public sealed partial class RenderScene
         {
             double available = heightLimit is float listHeight
                 ? (double)listHeight - padding.Top - padding.Bottom - labelHeight
-                : Math.Min(virtualList.Extent, (double)(clip ?? _viewport).Bottom - childY - padding.Bottom);
+                : AvailableScrollHeight(childY, padding.Bottom, clip);
             if (fixedHeight is null)
                 available = Math.Min(available, virtualList.Extent);
             childHeight = Coordinate(available);
             if (!_measuring)
                 ArrangeVirtualRows(node, virtualList, new(innerX, childY, innerWidth, childHeight), textMeasurer, clip);
+        }
+        else if (node.ScrollPosition is { } scrollPosition)
+        {
+            double viewportLimit = heightLimit is { } scrollHeight
+                ? (double)scrollHeight - padding.Top - padding.Bottom - labelHeight
+                : AvailableScrollHeight(childY, padding.Bottom, clip);
+            float viewportMinimum = fixedHeight is not null ? Coordinate(viewportLimit)
+                : Coordinate((double)layout.MinimumHeight - padding.Top - padding.Bottom - labelHeight);
+            childHeight = ArrangeScrollContent(node, layout, scrollPosition, new(innerX, childY, innerWidth, 0),
+                Coordinate(viewportLimit), viewportMinimum, textMeasurer, clip, index);
         }
         else if (node.Children.Length > 0)
         {
@@ -180,14 +190,7 @@ public sealed partial class RenderScene
             }
 
             var children = UncollapsedChildren(node.Children, innerWidth);
-            childHeight = children.Length == 0 ? 0 : layout.Mode switch
-            {
-                LayoutMode.Horizontal => ArrangeHorizontal(children, childArea, layout.Gap, textMeasurer, childClip, childHeightLimit),
-                LayoutMode.CenteredStrip => ArrangeCenteredStrip(children, childArea, layout, textMeasurer, childClip, childHeightLimit),
-                LayoutMode.Grid => ArrangeGrid(children, childArea, layout, textMeasurer, childClip, childHeightLimit),
-                LayoutMode.Overlay => ArrangeOverlay(children, childArea, textMeasurer, childClip, childHeightLimit),
-                _ => ArrangeVertical(children, childArea, layout.Gap, textMeasurer, childClip, childHeightLimit)
-            };
+            childHeight = ArrangeChildren(children, childArea, layout, textMeasurer, childClip, childHeightLimit);
         }
 
         float height = fixedHeight ?? Coordinate(layout.ConstrainHeight((double)padding.Top + labelHeight + childHeight + padding.Bottom));
@@ -220,6 +223,17 @@ public sealed partial class RenderScene
         }
         return occupied;
     }
+
+    private float ArrangeChildren(RenderNode[] children, UiRect area, ElementLayout layout, ITextMeasurer? textMeasurer,
+        UiRect? clip, float? childHeightLimit = null) =>
+        children.Length == 0 ? 0 : layout.Mode switch
+        {
+            LayoutMode.Horizontal => ArrangeHorizontal(children, area, layout.Gap, textMeasurer, clip, childHeightLimit),
+            LayoutMode.CenteredStrip => ArrangeCenteredStrip(children, area, layout, textMeasurer, clip, childHeightLimit),
+            LayoutMode.Grid => ArrangeGrid(children, area, layout, textMeasurer, clip, childHeightLimit),
+            LayoutMode.Overlay => ArrangeOverlay(children, area, textMeasurer, clip, childHeightLimit),
+            _ => ArrangeVertical(children, area, layout.Gap, textMeasurer, clip, childHeightLimit)
+        };
 
     private ElementVisibility ResolveVisibility(RenderNode node, float? containerWidth = null)
     {

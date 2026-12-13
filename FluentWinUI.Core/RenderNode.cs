@@ -20,12 +20,14 @@ public sealed partial class RenderNode
     public FluentTextBox? TextBox { get; internal init; }
     public UiColor? RippleColor { get; internal init; }
     public ElementStyle Style { get; }
+    public bool IsScrollContainer => ScrollPosition is not null || VirtualList is not null;
     public ElementTransform Transform { get; internal init; } = ElementTransform.Identity;
     internal Action? Click { get; }
     internal RenderNode[] Children { get; }
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
     internal ElementLayout Layout { get; init; }
     internal VirtualListDefinition? VirtualList { get; init; }
+    internal ScrollPosition? ScrollPosition { get; init; }
     internal Delegate? Drawing { get; init; }
     internal Func<ElementPointerPosition, bool>? ContainsPoint { get; init; }
     internal Action<ElementPointerEvent>? PointerHandler { get; init; }

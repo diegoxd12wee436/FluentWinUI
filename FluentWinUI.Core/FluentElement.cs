@@ -117,6 +117,7 @@ public partial class FluentElement : IFluentParent
                 ? null : new(_paintRotation, _paintTranslation, _paintScale, _paintOpacity, _paintBackground, _paintForeground,
                     _rotationMotion, _scaleMotion, _opacityMotion),
             VirtualList = _virtualList,
+            ScrollPosition = _scrolls ? _scrollPosition ?? new ScrollPosition() : null,
             IsCard = _isCard,
             Control = _controlFactory?.Invoke(),
             TextBox = this as FluentTextBox,
