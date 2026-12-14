@@ -221,6 +221,7 @@ internal sealed partial class FluentSurface
         protected override string GetNameCore() => node.TabPanelOwner?.Text ??
             (string.IsNullOrWhiteSpace(node.Text) ? node.Id : node.Text);
         protected override string GetHelpTextCore() => node.TooltipText ?? "";
+        protected override string GetItemStatusCore() => node.BadgeText ?? "";
         protected override string GetAutomationIdCore() => node.Id;
         protected override AutomationControlType GetAutomationControlTypeCore() => Control?.Kind switch
         {

@@ -11,6 +11,7 @@ public partial class FluentElement : IFluentParent
     private readonly List<RenderNode> _children = [];
     private string _text = "";
     private string? _tooltipText;
+    private string? _badgeText;
     private bool _isButton;
     private bool _isCard;
     private Action? _click;
@@ -53,6 +54,13 @@ public partial class FluentElement : IFluentParent
     public FluentElement Tooltip(string? text)
     {
         _tooltipText = string.IsNullOrWhiteSpace(text) ? null : text;
+        return this;
+    }
+
+    /// <summary>Shows a label over the upper-right corner without affecting layout. Pass null to clear it.</summary>
+    public FluentElement Badge(string? text)
+    {
+        _badgeText = string.IsNullOrWhiteSpace(text) ? null : text;
         return this;
     }
 
@@ -126,6 +134,7 @@ public partial class FluentElement : IFluentParent
         new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } click ? GuardAsyncClick(click) : _click, children)
         {
             TooltipText = _tooltipText,
+            BadgeText = _badgeText,
             Transition = _transition,
             Layout = _layout,
             Transform = _transform,

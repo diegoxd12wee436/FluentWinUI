@@ -42,25 +42,19 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                     inheritedOpacity *= dynamicOpacity;
                     visible = inheritedOpacity > 0;
                     if (visible)
-                        foreground = DrawClippedBox(canvas, scene, box, elapsed);
+                        foreground = DrawClippedBox(canvas, scene, box, elapsed, i);
                 }
                 if (box.Node.TextBox is not null)
                     paintTextBox?.Invoke(box.Node, visible ? box.EffectiveOpacity * inheritedOpacity : 0, foreground);
 
-                while (nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == i)
-                {
-                    var viewport = scrollbars[nextScrollbar++];
-                    RestoreOpacityLayers(canvas, i, viewport.OwnerBoxIndex, ref inheritedOpacity);
-                    ref readonly var owner = ref boxes[viewport.OwnerBoxIndex];
-                    if (!owner.IsHidden && owner.EffectiveOpacity > 0 && inheritedOpacity > 0 && scene.IsAvailable(viewport.Node))
-                        DrawScrollbar(canvas, viewport);
-                }
+                DrawTrailingDecorations(canvas, scene, i, ref nextScrollbar, ref inheritedOpacity);
                 RestoreOpacityLayers(canvas, i, -1, ref inheritedOpacity);
             }
         }
         finally
         {
             scene.EndPaintMotionFrame();
+            _badges.Clear();
             while (_opacityLayers.TryPop(out var layer))
                 if (layer.Saved)
                     canvas.Restore();
@@ -78,7 +72,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         }
     }
 
-    private UiColor? DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box, TimeSpan elapsed)
+    private UiColor? DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box, TimeSpan elapsed, int index)
     {
         var bounds = box.Bounds;
         var clip = box.ClipBounds;
@@ -92,21 +86,14 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 
         try
         {
-            if (clip is { } ancestor)
-                canvas.ClipRect(SKRect.Create(ancestor.X, ancestor.Y, ancestor.Width, ancestor.Height));
-            if (transformed)
-            {
-                float pivotX = (float)Math.Min(float.MaxValue, bounds.X + (double)bounds.Width * transform.PivotX);
-                float pivotY = (float)Math.Min(float.MaxValue, bounds.Y + (double)bounds.Height * transform.PivotY);
-                canvas.Translate(transform.TranslationX, transform.TranslationY);
-                canvas.RotateDegrees(transform.Rotation, pivotX, pivotY);
-                canvas.Scale(transform.ScaleX, transform.ScaleY, pivotX, pivotY);
-            }
+            ApplyClipAndTransform(canvas, box, transform);
 
             if (box.GpuCard is null || scene.HardwareCardsEnabled)
             {
                 var style = box.Node.ResolvePaintStyle(scene.Palette);
-                DrawBox(canvas, box, scene, style, elapsed);
+                float scale = DrawBox(canvas, box, scene, style, elapsed);
+                if (box.Node.BadgeText is not null)
+                    _badges.Push(new(index, box.LastDescendantIndex, transform, scale));
                 if (box.Node.TextBox is not null && box.Node.HasPaintForeground)
                     return style.Foreground;
             }
@@ -119,6 +106,21 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             if (restore)
                 canvas.RestoreToCount(saved);
         }
+    }
+
+    private static void ApplyClipAndTransform(SKCanvas canvas, in LayoutBox box, ElementTransform transform)
+    {
+        if (box.ClipBounds is { } ancestor)
+            canvas.ClipRect(SKRect.Create(ancestor.X, ancestor.Y, ancestor.Width, ancestor.Height));
+        if (transform.IsIdentity)
+            return;
+
+        var bounds = box.Bounds;
+        float pivotX = (float)Math.Min(float.MaxValue, bounds.X + (double)bounds.Width * transform.PivotX);
+        float pivotY = (float)Math.Min(float.MaxValue, bounds.Y + (double)bounds.Height * transform.PivotY);
+        canvas.Translate(transform.TranslationX, transform.TranslationY);
+        canvas.RotateDegrees(transform.Rotation, pivotX, pivotY);
+        canvas.Scale(transform.ScaleX, transform.ScaleY, pivotX, pivotY);
     }
 
     private void DrawUnavailableCard(SKCanvas canvas, in LayoutBox box)
@@ -150,7 +152,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DrawFill(canvas, indicator, 2.5f, new SKColor(140, 164, 184, 200));
     }
 
-    private void DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene, ElementStyle style, TimeSpan elapsed)
+    private float DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene, ElementStyle style, TimeSpan elapsed)
     {
         var state = scene.GetVisualState(box.Node);
         var bounds = box.Bounds;
@@ -176,6 +178,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             DrawBorder(canvas, rect, style.Corners, new ElementBorder(style.FocusColor ?? new UiColor(192, 229, 255), 2));
         if (scaled)
             canvas.Restore();
+        return scaled ? scale : 1;
     }
 
     private void DrawCustom(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene, ElementStyle style,

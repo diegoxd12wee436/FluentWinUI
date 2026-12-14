@@ -15,6 +15,7 @@ internal static partial class Program
         CheckResponsiveLayout(renderer);
         CheckGridCells(renderer);
         CheckPopupLayer(renderer);
+        CheckBadge(renderer);
         CheckTooltip(renderer);
         var scene = new RenderScene();
         var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
@@ -198,6 +199,66 @@ internal static partial class Program
         RequireNear(centered.Y, 35, "Unanchored popups are centered vertically");
         Require(scene.Focused is null && scene.MoveFocus(reverse: false), "A passive popup still prevents Tab from leaving its scope.");
         Console.WriteLine("Popup stacking, paint order, viewport clipping, focus capture and outside dismissal passed.");
+    }
+
+    private static void CheckBadge(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(240, 160);
+        using var canvas = new SKCanvas(bitmap);
+        var plain = Build(null);
+        var decorated = Build("3");
+        var owner = FindBox(decorated, "badged");
+        Require(owner.Bounds == FindBox(plain, "badged").Bounds &&
+            FindBox(decorated, "badge-neighbor").Bounds == FindBox(plain, "badge-neighbor").Bounds &&
+            decorated.Boxes.Length == plain.Boxes.Length,
+            "Badge paint leaves size, sibling positions and the scene's layout entries unchanged.");
+
+        int sampleX = (int)owner.Bounds.Right - 9;
+        int sampleY = (int)owner.Bounds.Y + 2;
+        renderer.Draw(canvas, plain);
+        Require(bitmap.GetPixel(sampleX, sampleY) == SKColors.Red, "An opaque child occupies the owner's upper corner.");
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, decorated);
+        var token = decorated.Palette[ThemeColor.AccentButton];
+        var accent = new SKColor(token.Red, token.Green, token.Blue);
+        Require(bitmap.GetPixel(sampleX, sampleY) == accent, "The badge paints above the opaque descendant.");
+        Require(bitmap.GetPixel(sampleX, (int)owner.Bounds.Y - 2) == accent &&
+            !decorated.PressPointer(sampleX, owner.Bounds.Y - 2), "The overhang draws without expanding pointer input.");
+        Require(decorated.MoveFocus(reverse: false) && decorated.Focused?.Id == "badge-neighbor",
+            "A badge on a panel adds no separate focus stop.");
+
+        var faded = Build("3", opacity: .5);
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, faded);
+        Require(bitmap.GetPixel(sampleX, sampleY).Alpha is >= 126 and <= 129,
+            "The badge and child both paint through the owner's group opacity.");
+
+        var clipped = Build("3", clip: true);
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, clipped);
+        Require(bitmap.GetPixel(sampleX, sampleY) == accent && bitmap.GetPixel(sampleX, (int)owner.Bounds.Y - 2).Alpha == 0,
+            "The badge can extend over the owner while honoring an ancestor's clip.");
+
+        var translated = Build("3", translation: 16);
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, translated);
+        Require(bitmap.GetPixel(sampleX + 16, sampleY) == accent && bitmap.GetPixel(sampleX, sampleY) != accent,
+            "The badge follows the owner's paint translation without changing layout.");
+        Console.WriteLine("Badge layout, layering, opacity, clipping, transform and pointer behavior passed.");
+
+        RenderScene Build(string? badge, double opacity = 1, bool clip = false, double translation = 0)
+        {
+            var scene = new RenderScene();
+            var panel = FluentElement.Panel("badged").Size(100, 36).Badge(badge).Opacity(opacity).Translate(translation, 0)
+                .Child(FluentElement.Panel("cover").Size(100, 36).Background("#FF0000"));
+            if (clip)
+                FluentElement.Panel("clip-box").Size(128, 64).Child(panel).Apply(scene);
+            else
+                panel.Apply(scene);
+            FluentElement.Button("badge-neighbor").Size(100, 30).Apply(scene);
+            scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+            return scene;
+        }
     }
 
     private static void CheckTooltip(SkiaRenderer renderer)

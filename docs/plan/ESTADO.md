@@ -211,6 +211,14 @@ El smoke de Release verificó los píxeles de la barra y el anillo, una lectura 
 
 En la galería Release x64 empaquetada, mover **Intensidad** cambió el valor accesible de los dos indicadores de `0.35` a `0.75`. Al activar **Cargando**, el anillo giró y dejó de exponer un porcentaje. Al desactivarlo recuperó `0.75`.
 
+### Insignias
+
+`.Badge("3")` dibuja una insignia temática en la esquina superior derecha de un elemento. Se superpone al contenido, sigue las transformaciones y la opacidad del elemento, y respeta el recorte de sus contenedores. `Badge(null)` la quita. En los controles accesibles, WinUI publica el texto como estado del mismo control.
+
+El smoke de Release comprobó que la insignia se pinta por encima de un hijo opaco y sigue una traslación, una opacidad de grupo y el recorte. El tamaño, la posición de los vecinos, el área de clic y el recorrido del foco se conservaron.
+
+En la galería Release x64 empaquetada, el contador **3** quedó visible en la esquina de **Notificación**, separado de la barra de desplazamiento. El árbol de accesibilidad mantuvo la entrada del botón.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |

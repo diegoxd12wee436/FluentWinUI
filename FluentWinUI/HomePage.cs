@@ -45,7 +45,7 @@ public sealed partial class HomePage : FluentPage
         double progress = .35;
         FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad")
             .OnValueChanged(value => progress = value / 100).Apply(widgets);
-        FluentElement.Button("toast").Text("Notificación").Ripple().OnClick(() =>
+        FluentElement.Button("toast").Text("Notificación").Badge("3").Margin(0, 0, 18, 0).Ripple().OnClick(() =>
         {
             if (!FluentNotification.Show("FluentWinUI", "Pulsa para abrir la galería.", "open-gallery"))
                 ShowMessage("Notificación", "Windows no pudo mostrar la notificación.");
