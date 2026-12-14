@@ -14,6 +14,8 @@ internal readonly record struct ElementLayout(
     public (Func<int> Selection, float ItemWidthRatio, Func<double>? Offset, float MinimumItemWidth) Strip { get; init; }
     public LayoutPadding Margin { get; init; }
     public GridTrack[]? Columns { get; init; }
+    public GridTrack[]? Rows { get; init; }
+    public GridCell? Cell { get; init; }
     public bool IsSpacer { get; init; }
     public ElementVisibility Visibility { get; init; }
     public Func<ElementVisibility>? ResolveVisibility { get; init; }
@@ -53,16 +55,35 @@ public partial class FluentElement
     {
         float columnWidth = FluentNumber.Positive(minColumnWidth, nameof(minColumnWidth));
         SetLayout(LayoutMode.Grid, gap);
-        _layout = _layout with { MinColumnWidth = columnWidth, Columns = null };
+        _layout = _layout with { MinColumnWidth = columnWidth, Columns = null, Rows = null };
         return this;
     }
 
     /// <summary>Sets fixed, Auto, and proportional columns, for example "240, Auto, *, 2*".</summary>
-    public FluentElement Grid(string columns, double? gap = null)
+    public FluentElement Grid(string columns, double? gap) => Grid(columns, gap, rows: null);
+
+    /// <summary>Sets column and row tracks with fixed, Auto, or proportional sizes.</summary>
+    /// <remarks>Proportional rows size to content when the grid has no allocated height.</remarks>
+    public FluentElement Grid(string columns, double? gap = null, string? rows = null)
     {
-        var tracks = GridTrack.Parse(columns);
+        var tracks = GridTrack.Parse(columns, nameof(columns));
+        var rowTracks = rows is null ? null : GridTrack.Parse(rows, nameof(rows));
         SetLayout(LayoutMode.Grid, gap);
-        _layout = _layout with { Columns = tracks };
+        _layout = _layout with { Columns = tracks, Rows = rowTracks };
+        return this;
+    }
+
+    /// <summary>Places this child in its parent's grid using zero-based indices and positive spans.</summary>
+    /// <remarks>Explicit cells can overlap and extend the grid. Other children fill free cells in row-major order.</remarks>
+    public FluentElement Cell(int row, int column, int rowSpan = 1, int columnSpan = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rowSpan);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columnSpan);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rowSpan, int.MaxValue - row);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(columnSpan, int.MaxValue - column);
+        _layout = _layout with { Cell = new(row, column, rowSpan, columnSpan) };
         return this;
     }
 

@@ -145,6 +145,18 @@ FluentElement.Panel("content").VStack(12).Scroll(ScrollAxis.Vertical, position)
 
 Reutiliza la misma instancia de `ScrollPosition` al reconstruir el contenedor para conservar el desplazamiento. El smoke test comprobó el recorte, la barra, la rueda, la paginación, el límite tras redimensionar y la conservación de la posición al montar un árbol nuevo. En la galería Release x64 empaquetada se verificaron PageUp, PageDown, el arrastre de la barra con el ratón y la rueda dentro y fuera de la lista virtual. La ruta del gesto táctil se comprobó en el motor.
 
+### Filas y celdas de Grid
+
+```csharp
+FluentElement.Panel("tablero")
+    .Grid(columns: "240, *", rows: "Auto, *, 60", gap: 8)
+    .Child(FluentElement.Panel("resumen").Cell(row: 1, column: 0, columnSpan: 2));
+```
+
+Las filas y columnas admiten tamaños fijos, `Auto` y pesos proporcionales. Las filas proporcionales se ajustan al contenido si el Grid no tiene una altura asignada. Las celdas explícitas usan índices desde cero y pueden superponerse. Los hijos sin `.Cell` ocupan los huecos libres de izquierda a derecha y generan filas `Auto` cuando hacen falta.
+
+El smoke de Release comprobó las proporciones, el crecimiento de las pistas `Auto` con contenido que abarca varias celdas, el clic dentro de un span, las filas vacías declaradas, la medición de Grid anidado y el cambio de plantilla por ancho del contenedor.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -170,9 +182,8 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Completar el Grid con filas y elementos que ocupen varias celdas.
-2. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
-3. Medir CPU, GPU y memoria durante scroll en una escena grande.
+1. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
+2. Medir CPU, GPU y memoria durante scroll en una escena grande.
 
 ## Compilar y probar
 

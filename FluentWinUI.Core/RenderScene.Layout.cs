@@ -87,7 +87,8 @@ public sealed partial class RenderScene
     }
 
     private UiRect ArrangeNode(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,
-        UiRect? clip, bool fillWidth, float? rowHeight = null, float? alignmentHeight = null, float? containerWidth = null)
+        UiRect? clip, bool fillWidth, float? rowHeight = null, float? alignmentHeight = null, float? containerWidth = null,
+        Align? defaultVerticalAlignment = null)
     {
         float parentWidth = containerWidth ?? slot.Width;
         var visibility = ResolveVisibility(node, parentWidth);
@@ -124,7 +125,7 @@ public sealed partial class RenderScene
         float? fixedHeight = rowHeight is { } outerHeight
             ? Coordinate(Math.Min((double)outerHeight - verticalMargin, layout.ConstrainHeight((double)outerHeight - verticalMargin)))
             : layout.Height is { } explicitHeight ? Coordinate(layout.ConstrainHeight(explicitHeight)) : null;
-        if (alignmentHeight is { } cellHeight && layout.VerticalAlignment is { } vertical)
+        if (alignmentHeight is { } cellHeight && (layout.VerticalAlignment ?? defaultVerticalAlignment) is { } vertical)
         {
             float available = Coordinate((double)cellHeight - verticalMargin);
             double desired = fixedHeight ?? (vertical == Align.Stretch
@@ -175,7 +176,7 @@ public sealed partial class RenderScene
             childHeight = ArrangeScrollContent(node, layout, scrollPosition, new(innerX, childY, innerWidth, 0),
                 Coordinate(viewportLimit), viewportMinimum, textMeasurer, clip, index);
         }
-        else if (node.Children.Length > 0)
+        else if (node.Children.Length > 0 || layout.Mode == LayoutMode.Grid && layout.Rows is not null)
         {
             var childArea = new UiRect(innerX, childY, innerWidth, 0);
             float? childHeightLimit = fixedHeight is { } fixedLimit
@@ -226,7 +227,7 @@ public sealed partial class RenderScene
 
     private float ArrangeChildren(RenderNode[] children, UiRect area, ElementLayout layout, ITextMeasurer? textMeasurer,
         UiRect? clip, float? childHeightLimit = null) =>
-        children.Length == 0 ? 0 : layout.Mode switch
+        children.Length == 0 && (layout.Mode != LayoutMode.Grid || layout.Rows is null) ? 0 : layout.Mode switch
         {
             LayoutMode.Horizontal => ArrangeHorizontal(children, area, layout.Gap, textMeasurer, clip, childHeightLimit),
             LayoutMode.CenteredStrip => ArrangeCenteredStrip(children, area, layout, textMeasurer, clip, childHeightLimit),
@@ -420,6 +421,8 @@ public sealed partial class RenderScene
         double fit = Math.Floor((area.Width + (double)gap) / (layout.MinColumnWidth + (double)gap));
         int columns = layout.Columns is { } tracks ? tracks.Length
             : (int)Math.Clamp(fit, 1, nodes.Length);
+        if (UsesGridCells(layout, nodes))
+            return ArrangeGridCells(nodes, area, layout, columns, textMeasurer, clip, availableHeight);
         if (layout.Columns is not null && columns > 1)
             gap = Math.Min(gap, area.Width / (columns - 1));
         float columnWidth = Coordinate((area.Width - (columns - 1d) * gap) / columns);
@@ -528,8 +531,13 @@ public sealed partial class RenderScene
             label = Math.Max(160, MeasureTextWidth(editor.Label, node.Style.Typography, textMeasurer));
 
         if (layout.Mode == LayoutMode.Grid && layout.Columns is { } tracks)
-            return margin + layout.ConstrainWidth(padding +
-                Math.Max(label, PreferredGridWidth(UncollapsedChildren(node.Children), tracks, layout.Gap, textMeasurer)));
+        {
+            var gridChildren = UncollapsedChildren(node.Children);
+            double contentWidth = UsesGridCells(layout, gridChildren)
+                ? PreferredGridCellWidth(gridChildren, tracks, layout.Gap, textMeasurer)
+                : PreferredGridWidth(gridChildren, tracks, layout.Gap, textMeasurer);
+            return margin + layout.ConstrainWidth(padding + Math.Max(label, contentWidth));
+        }
 
         double children = 0;
         int count = 0;

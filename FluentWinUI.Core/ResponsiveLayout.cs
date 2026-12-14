@@ -6,6 +6,7 @@ public sealed class ResponsiveLayout
     private LayoutMode? _mode;
     private float? _gap;
     private GridTrack[]? _columns;
+    private GridTrack[]? _rows;
     private float? _minColumnWidth;
 
     internal ResponsiveLayout() { }
@@ -19,15 +20,20 @@ public sealed class ResponsiveLayout
         float width = FluentNumber.Positive(minColumnWidth, nameof(minColumnWidth));
         SetMode(LayoutMode.Grid, gap);
         _columns = null;
+        _rows = null;
         _minColumnWidth = width;
         return this;
     }
 
-    public ResponsiveLayout Grid(string columns, double? gap = null)
+    public ResponsiveLayout Grid(string columns, double? gap) => Grid(columns, gap, rows: null);
+
+    public ResponsiveLayout Grid(string columns, double? gap = null, string? rows = null)
     {
-        var tracks = GridTrack.Parse(columns);
+        var tracks = GridTrack.Parse(columns, nameof(columns));
+        var rowTracks = rows is null ? null : GridTrack.Parse(rows, nameof(rows));
         SetMode(LayoutMode.Grid, gap);
         _columns = tracks;
+        _rows = rowTracks;
         _minColumnWidth = null;
         return this;
     }
@@ -47,17 +53,18 @@ public sealed class ResponsiveLayout
     }
 
     internal ResponsiveRule CreateRule(Func<double, bool> condition) =>
-        new(condition, _mode, _gap, _columns, _minColumnWidth);
+        new(condition, _mode, _gap, _columns, _rows, _minColumnWidth);
 }
 
 internal readonly record struct ResponsiveRule(Func<double, bool> Condition, LayoutMode? Mode,
-    float? Gap, GridTrack[]? Columns, float? MinColumnWidth)
+    float? Gap, GridTrack[]? Columns, GridTrack[]? Rows, float? MinColumnWidth)
 {
     public ElementLayout Apply(ElementLayout layout) => layout with
     {
         Mode = Mode ?? layout.Mode,
         Gap = Gap ?? layout.Gap,
         Columns = Mode == LayoutMode.Grid ? Columns : layout.Columns,
+        Rows = Mode == LayoutMode.Grid ? Rows : layout.Rows,
         MinColumnWidth = Mode == LayoutMode.Grid && MinColumnWidth is { } width ? width : layout.MinColumnWidth
     };
 }

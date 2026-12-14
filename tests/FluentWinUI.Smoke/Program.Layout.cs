@@ -13,6 +13,7 @@ internal static partial class Program
         CheckAdaptiveLayout(renderer);
         CheckLayoutConstraints(renderer);
         CheckResponsiveLayout(renderer);
+        CheckGridCells(renderer);
         var scene = new RenderScene();
         var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
         string? clicked = null;
@@ -64,7 +65,81 @@ internal static partial class Program
         CheckAncestorClip(renderer);
         CheckCenteredStrip(renderer);
         CheckPaintTransforms(renderer);
-        Console.WriteLine("Grid, stack alignment, reflow, hit testing and ancestor clip passed.");
+        Console.WriteLine("Grid tracks and spans, stack alignment, reflow, hit testing and ancestor clip passed.");
+    }
+
+    private static void CheckGridCells(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        bool clicked = false;
+        FluentElement.Panel("tracks").Grid(columns: "80, Auto, *, 2*", rows: "30, Auto, *, 2*", gap: 10).Child(
+            FluentElement.Panel("automatic"),
+            FluentElement.Panel("header").Cell(0, 0, columnSpan: 2).Height(50),
+            FluentElement.Panel("intrinsic").Cell(1, 1).Size(50, 40),
+            FluentElement.Panel("centered").Cell(2, 0).Height(10).VAlign(Align.Center),
+            FluentElement.Button("span").Cell(2, 1, rowSpan: 2, columnSpan: 2).OnClick(() => clicked = true),
+            FluentElement.Panel("last-star").Cell(3, 3),
+            FluentElement.Panel("collapsed").Cell(8, 8).VisibleWhen(_ => false)).Apply(scene);
+        scene.ArrangeBackground(320, 220, renderer);
+
+        var header = FindBox(scene, "header").Bounds;
+        var automatic = FindBox(scene, "automatic").Bounds;
+        var intrinsic = FindBox(scene, "intrinsic").Bounds;
+        var span = FindBox(scene, "span").Bounds;
+        var last = FindBox(scene, "last-star").Bounds;
+        RequireNear(header.Width, 140, "A span includes the gap between its columns");
+        RequireNear(header.Height, 30, "Fixed rows cap child height");
+        RequireNear(automatic.X, 150, "Explicit children reserve cells before automatic placement");
+        RequireNear(intrinsic.Y, 40, "Auto rows follow the fixed row and its gap");
+        RequireNear(automatic.Width * 2, last.Width, "Star columns divide remaining width by weight");
+        RequireNear(last.Height, 80, "Star rows divide remaining height by weight");
+        RequireNear(span.Height, 130, "A row span includes both star rows and the gap between them");
+        RequireNear(FindBox(scene, "centered").Bounds.Y, 105, "Explicit alignment uses the allocated row height");
+        Require(scene.PressPointer(120, 135), "A spanning button is hit-testable across the internal row gap.");
+        scene.ReleasePointer(120, 135)?.Invoke();
+        Require(clicked, "The spanning button receives the click.");
+
+        var natural = new RenderScene();
+        FluentElement.Panel("auto-height").Grid(columns: "Auto, Auto", rows: "Auto, Auto, *, 2*", gap: 8).Child(
+            FluentElement.Panel("first-row").Cell(0, 0).Size(30, 20),
+            FluentElement.Panel("auto-span").Cell(0, 0, rowSpan: 2, columnSpan: 2).Size(108, 72),
+            FluentElement.Panel("natural-star").Cell(2, 0).Height(18),
+            FluentElement.Panel("natural-two-stars").Cell(3, 0).Height(60),
+            FluentElement.Panel("implicit-row").Cell(4, 1).Height(12)).Apply(natural);
+        natural.Arrange(320, 280, renderer);
+        var grid = FindBox(natural, "auto-height").Bounds;
+        RequireNear(FindBox(natural, "auto-span").Bounds.Width, 108, "Auto columns grow to fit spanning content");
+        RequireNear(FindBox(natural, "natural-star").Bounds.Y - grid.Y, 80, "Auto rows grow to fit spanning content");
+        RequireNear(FindBox(natural, "implicit-row").Bounds.Y - grid.Y, 186,
+            "Unbounded star rows preserve proportions and are followed by implicit Auto rows");
+
+        var responsive = new RenderScene();
+        FluentElement.Panel("variants").Grid("*, *", null).Gap(0)
+            .When(width => width >= 240, layout => layout.Grid(columns: "120, *", rows: "25, 40"))
+            .When(width => width < 150, layout => layout.Grid("*, *", null)).Child(
+                FluentElement.Panel("switching").Height(10),
+                FluentElement.Panel("second").Height(10),
+                FluentElement.Panel("third").Height(10)).Apply(responsive);
+        responsive.Arrange(320, 120, renderer);
+        var variant = FindBox(responsive, "variants").Bounds;
+        RequireNear(FindBox(responsive, "third").Bounds.Y - variant.Y, 25, "Breakpoints can apply row tracks");
+        responsive.Arrange(120, 120, renderer);
+        variant = FindBox(responsive, "variants").Bounds;
+        RequireNear(FindBox(responsive, "third").Bounds.Y - variant.Y, 10, "Column-only grids keep their natural row heights");
+
+        var empty = new RenderScene();
+        FluentElement.Panel("empty-grid").Grid(columns: "*", rows: "20, 30", gap: 8).Apply(empty);
+        empty.Arrange(160, 120, renderer);
+        RequireNear(FindBox(empty, "empty-grid").Bounds.Height, 58, "Declared fixed rows exist without children");
+
+        var nested = new RenderScene();
+        FluentElement.Panel("outer").Grid("Auto, *", gap: 0).Child(
+            FluentElement.Panel("nested").Grid(columns: "Auto, Auto", rows: "Auto", gap: 5).Child(
+                FluentElement.Panel("nested-span").Cell(0, 0, columnSpan: 2).Size(100, 25)),
+            FluentElement.Panel("nested-neighbor")).Apply(nested);
+        nested.Arrange(200, 120, renderer);
+        RequireNear(FindBox(nested, "nested-neighbor").Bounds.X - FindBox(nested, "outer").Bounds.X, 100,
+            "A parent Auto column measures a nested grid's spanning content");
     }
 
     private static void CheckPaintTransforms(SkiaRenderer renderer)
