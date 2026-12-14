@@ -75,6 +75,7 @@ public sealed partial class RenderScene
         _viewport = new(0, 0, width, height);
         _boxes.Clear();
         _hasEnabledRules = false;
+        _hasCursorTargets = false;
         _hasTooltipTargets = false;
         _visibility.Clear();
         _widthVisibility.Clear();
@@ -226,6 +227,7 @@ public sealed partial class RenderScene
         };
         _hasTooltipTargets |= node.TooltipText is not null;
         _hasEnabledRules |= !layout.IsEnabled || layout.ResolveEnabled is not null;
+        _hasCursorTargets |= node.Cursor is not null;
         bool hidden = visibility == ElementVisibility.Hidden;
         if (node.IsCard || hidden || layout.Opacity != 1)
         {

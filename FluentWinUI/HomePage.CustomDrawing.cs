@@ -18,6 +18,7 @@ public sealed partial class HomePage
 
         FluentElement.Design("diamond-track").Height(108).Background("#142337")
             .Border("#365164").BorderRadius(8)
+            .Cursor(CursorKind.ResizeEW)
             .DrawShapes(draw =>
             {
                 var (start, end) = Track(draw.Width);

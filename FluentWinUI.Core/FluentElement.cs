@@ -156,6 +156,7 @@ public partial class FluentElement : IFluentParent
             Drawing = Drawing,
             ContainsPoint = _containsPoint,
             PointerHandler = _pointerHandler,
+            Cursor = _cursor,
             Drag = _drag,
             Swipes = _swipes
         };

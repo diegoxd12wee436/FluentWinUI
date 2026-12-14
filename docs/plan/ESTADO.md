@@ -251,6 +251,12 @@ El smoke de Release comprobó los umbrales, los ejes, la velocidad final y su ca
 
 En Cantera Release x64 empaquetado, arrastrar con el ratón a la izquierda centró **Refugio al anochecer** y arrastrar a la derecha volvió a **Señales del abismo**. Un arrastre corto dejó la tarjeta centrada. Ninguno abrió un diálogo y el clic siguiente abrió el hallazgo. También se comprobó que Enter abre la tarjeta recién seleccionada tras arrastrar.
 
+### Cursores
+
+`.Cursor(CursorKind.Hand)` asigna un cursor a un elemento dibujado. Las opciones incluyen flecha, mano, cursor de texto, cruz y cursores de redimensionado. `.Cursor(null)` retira la asignación. Una zona que solo define un cursor deja pasar los clics. Si el elemento pulsado tiene cursor, lo conserva hasta soltar o cancelar.
+
+El smoke de Release verificó la forma interactiva personalizada, el orden de superposición, los cambios con el puntero quieto al deshabilitar o recortar elementos y la restauración al salir o soltar. La galería usa `CursorKind.ResizeEW` en el rombo arrastrable.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |

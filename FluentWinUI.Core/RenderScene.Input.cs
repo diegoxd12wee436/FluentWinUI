@@ -8,9 +8,13 @@ public sealed partial class RenderScene
     private bool _pointerInScene;
     private LayoutBox? _customHover;
     private LayoutBox? _customCapture;
+    private bool _hasCursorTargets;
 
     public RenderNode? Hovered => _hovered;
     public RenderNode? Pressed => _pressed;
+    /// <summary>The scene cursor override for the current pointer, or null for the host default.</summary>
+    public CursorKind? PointerCursor { get; private set; }
+    internal event Action<CursorKind?>? PointerCursorChanged;
     public bool HardwareCardsEnabled { get; private set; }
 
     public void SetHardwareCardsEnabled(bool enabled)
@@ -128,6 +132,7 @@ public sealed partial class RenderScene
         var previous = _customHover;
         _customHover = hit?.Node.PointerHandler is null ? null : hit;
         UpdatePointerState(hit?.Node, pressed);
+        UpdatePointerCursor(pressed);
         if (previous?.Node == _customHover?.Node)
             return;
 
@@ -176,7 +181,22 @@ public sealed partial class RenderScene
         canceledGesture?.Cancel();
     }
 
-    private LayoutBox? HitTest(float x, float y, bool includeTooltips = false)
+    private void UpdatePointerCursor(RenderNode? pressed)
+    {
+        var cursor = pressed?.Cursor;
+        if (cursor is null && _pointerInScene && _hasCursorTargets)
+        {
+            var (x, y) = _lastPointerPosition;
+            cursor = HitTest(x, y, forCursor: true)?.Node.Cursor;
+        }
+        if (PointerCursor == cursor)
+            return;
+
+        PointerCursor = cursor;
+        PointerCursorChanged?.Invoke(cursor);
+    }
+
+    private LayoutBox? HitTest(float x, float y, bool includeTooltips = false, bool forCursor = false)
     {
         if (!_viewport.Contains(x, y))
             return null;
@@ -193,8 +213,10 @@ public sealed partial class RenderScene
                     return null;
                 continue;
             }
+            bool cursorTarget = forCursor && (node.TextBox is not null || (box.IsEnabled && node.Cursor is not null));
             if (box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true) &&
-                (node.PointerHandler is not null || node.HasGestures || node.Click is not null || node.Style.HoverBackground is not null ||
+                (cursorTarget || node.PointerHandler is not null || node.HasGestures || node.Click is not null ||
+                 node.Style.HoverBackground is not null ||
                  node.Style.HoverToken is not null || (node.IsScrollContainer && IsFocusable(box)) ||
                  node.Style.HoverScale != 1 || node.Style.HoverElevation > 0 || node.IsButton ||
                  (includeTooltips && node.TooltipText is not null)) &&

@@ -15,6 +15,7 @@ internal static partial class Program
         int clicks = 0;
         FluentElement.Button("behind").Size(60, 48).Background("#000000").BorderRadius(0).Apply(overlay);
         FluentElement.Design("shape").AsButton().Size(40, 40).Background("#00000000")
+            .Cursor(CursorKind.ResizeEW)
             .Draw(context =>
             {
                 using var paint = new SKPaint { Color = context.IsPressed ? SKColors.Yellow : SKColors.Lime };
@@ -62,9 +63,16 @@ internal static partial class Program
             "Fixed shapes share one color and keep their original geometry after the source array changes.");
 
         scene.MovePointer(shape.X + 2, shape.Y + 2);
-        Require(scene.Hovered?.Id == "behind" && events.Count == 0, "A miss reaches the underlying element.");
+        Require(scene.Hovered?.Id == "behind" && events.Count == 0 && scene.PointerCursor is null,
+            "A miss reaches the underlying element and leaves its default cursor.");
         float x = shape.X + 20;
         float y = shape.Y + 20;
+        scene.MovePointer(x, y);
+        Require(scene.PointerCursor == CursorKind.ResizeEW, "A cursor follows custom hit geometry.");
+        events.Clear();
+        scene.LeavePointer();
+        Require(scene.PointerCursor is null, "Leaving the scene restores the default cursor.");
+        events.Clear();
         Require(scene.PressPointer(x, y), "The visible shape accepts a press.");
         Require(events.Select(input => input.Kind).SequenceEqual(new[]
         {
@@ -76,10 +84,12 @@ internal static partial class Program
 
         float outside = shape.Right + 15;
         Require(scene.MovePointer(outside, y), "A captured drag requests redraw outside the shape.");
+        Require(scene.PointerCursor == CursorKind.ResizeEW, "A captured target keeps its cursor outside the shape.");
         Require(events[^1] is { Kind: ElementPointerEventKind.Moved, IsOver: false, Position.X: 55 },
             "The pressed target receives movement outside its bounds.");
         Require(scene.ReleasePointer(outside, y) is null &&
-            events[^1] is { Kind: ElementPointerEventKind.Released, IsOver: false } && clicks == 0,
+            events[^1] is { Kind: ElementPointerEventKind.Released, IsOver: false } && clicks == 0 &&
+            scene.PointerCursor is null,
             "Releasing outside ends capture without activating the button.");
 
         scene.PressPointer(x, y);
@@ -95,9 +105,39 @@ internal static partial class Program
         scene.ReleasePointer(x, y)?.Invoke();
         Require(clicks == 1, "A custom shape can still use normal button activation.");
         Console.WriteLine("Custom drawing, clipping, hit geometry, drag and cancellation passed.");
+        CheckPointerCursors(renderer);
         CheckPointerGestures(renderer);
 
         SKColor Pixel(float screenX, float screenY) => bitmap.GetPixel((int)(screenX * scale), (int)(screenY * scale));
+    }
+
+    private static void CheckPointerCursors(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        bool enabled = true;
+        int clicks = 0;
+        FluentElement.Panel("overlay").Overlay().Child(
+            FluentElement.Button("link").Size(120, 50).Cursor(CursorKind.Hand).OnClick(() => clicks++),
+            FluentElement.Design("cursor-zone").Size(70, 50).Cursor(CursorKind.IBeam).Enabled(() => enabled)
+        ).Apply(scene);
+        scene.Arrange(200, 130, renderer);
+        var bounds = FindBox(scene, "cursor-zone").Bounds;
+        float x = bounds.X + 10;
+        float y = bounds.Y + 10;
+        scene.MovePointer(x, y);
+        Require(scene.PointerCursor == CursorKind.IBeam && scene.Hovered?.Id == "link",
+            "A cursor-only overlay takes visual precedence while passing pointer input through.");
+        scene.PressPointer(x, y);
+        Require(scene.PointerCursor == CursorKind.Hand, "The pressed target owns its explicit cursor.");
+        scene.ReleasePointer(x, y)?.Invoke();
+        Require(clicks == 1 && scene.PointerCursor == CursorKind.IBeam,
+            "Release restores the hovered cursor and activates the underlying button.");
+        enabled = false;
+        scene.RefreshEnabled();
+        Require(scene.PointerCursor == CursorKind.Hand, "Disabling a cursor target updates a stationary pointer.");
+        scene.Arrange(0, 0, renderer);
+        Require(scene.PointerCursor is null, "Clipping away a cursor target restores the default.");
+        Console.WriteLine("Pointer cursor precedence, passive hit testing and stationary updates passed.");
     }
 
     private static void CheckPointerGestures(SkiaRenderer renderer)

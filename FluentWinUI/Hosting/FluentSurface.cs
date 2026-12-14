@@ -25,6 +25,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         IsTabStop = true;
         TabFocusNavigation = KeyboardNavigationMode.Once;
         RegisterPointerHandlers();
+        _scene.PointerCursorChanged += ApplyPointerCursor;
         _scene.TooltipChanged += (_, _) => UpdateTooltipTimer();
         _scene.ControlValueChanged += (node, _, current) =>
         {
@@ -116,6 +117,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         _scrollGesture = null;
         _tooltipTimer?.Stop();
         _scene.CancelPointer();
+        StopObservingCursorWindow();
         _scene.FinishAnimations();
         ListenForAnimationFrames(false);
         ResetGpuSelection();
