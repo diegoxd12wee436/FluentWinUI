@@ -40,6 +40,7 @@ public sealed partial class HomePage : FluentPage
         FluentElement.Toggle("toggle").Text("Activar").Variant(ToggleVariant.Outline)
             .ToggleColors("#4ABF9F", "#304B63").ToggleSize(58, 22)
             .Ripple().Apply(widgets);
+        FluentElement.Checkbox("checkbox", isChecked: null, isThreeState: true).Text("Seleccionar todo").Apply(widgets);
         FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad").Apply(widgets);
         FluentElement.Button("toast").Text("Notificación").Ripple().OnClick(() =>
         {

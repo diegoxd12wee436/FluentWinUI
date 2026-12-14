@@ -54,6 +54,11 @@ public sealed partial class SkiaRenderer
             DrawFill(canvas, thumb, MathF.Min(knob / 2, radius), ToSkia(appearance.Thumb ?? new UiColor(255, 255, 255)));
             label.Right = track.Left - 6;
         }
+        else if (node.Control is { Kind: ControlKind.Checkbox } checkbox)
+        {
+            DrawCheckbox(canvas, rect, checkbox.IsChecked, node.Text.Length > 0 || node.Style.Icon is not null,
+                scene.Palette, ref label);
+        }
         else if (node.Control is { Kind: ControlKind.Slider } slider && rect.Width > 24)
         {
             float y = node.Text.Length == 0 ? rect.MidY : rect.Bottom - 11;
@@ -65,5 +70,37 @@ public sealed partial class SkiaRenderer
             canvas.DrawCircle(track.Left + width, y, 6, _paint);
             label.Bottom = y - 6;
         }
+    }
+
+    private void DrawCheckbox(SKCanvas canvas, SKRect rect, bool? isChecked, bool hasLabel,
+        FluentPalette palette, ref SKRect label)
+    {
+        float size = Math.Min(18, Math.Min(rect.Width, rect.Height) - 6);
+        if (size <= 0)
+            return;
+
+        float left = hasLabel ? rect.Left + Math.Min(12, (rect.Width - size) / 2) : rect.MidX - size / 2;
+        var mark = SKRect.Create(left, rect.MidY - size / 2, size, size);
+        bool active = isChecked != false;
+        DrawFill(canvas, mark, 3, ToSkia(palette[active ? ThemeColor.AccentButton : ThemeColor.SurfaceRaised]));
+        if (!active)
+            DrawBorder(canvas, mark, 3, new ElementBorder(palette[ThemeColor.SecondaryText], 1));
+        else if (isChecked is null)
+            DrawFill(canvas, SKRect.Create(mark.Left + size * .24f, mark.MidY - size * .06f, size * .52f, size * .12f),
+                1, ToSkia(palette[ThemeColor.OnAccent]));
+        else
+        {
+            _paint.Color = ToSkia(palette[ThemeColor.OnAccent]);
+            _paint.StrokeWidth = size / 9;
+            _paint.StrokeCap = SKStrokeCap.Round;
+            var joint = new SKPoint(mark.Left + size * .44f, mark.Top + size * .68f);
+            canvas.DrawLine(new SKPoint(mark.Left + size * .24f, mark.Top + size * .48f), joint, _paint);
+            canvas.DrawLine(joint, new SKPoint(mark.Left + size * .76f, mark.Top + size * .32f), _paint);
+            _paint.StrokeCap = SKStrokeCap.Butt;
+            _paint.StrokeWidth = 1;
+        }
+
+        if (hasLabel)
+            label.Left = Math.Max(label.Left, mark.Right + 4);
     }
 }

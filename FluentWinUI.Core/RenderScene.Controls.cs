@@ -8,6 +8,9 @@ public sealed partial class RenderScene
     private (RenderNode Node, float X, float Y, long Start)? _ripple;
     public RenderNode? Focused { get; private set; }
 
+    /// <summary>Reports the control and its previous and current values after a change.</summary>
+    public event Action<RenderNode, double, double>? ControlValueChanged;
+
     public bool IsAvailable(RenderNode node)
     {
         foreach (var box in _boxes)
@@ -128,8 +131,19 @@ public sealed partial class RenderScene
 
     private void ActivateControl(RenderNode node)
     {
-        if (node.Control is { Kind: ControlKind.Toggle } toggle)
-            SetValue(node, toggle, 1 - toggle.Value);
+        if (node.Control is { } control)
+        {
+            switch (control.Kind)
+            {
+                case ControlKind.Toggle:
+                    SetValue(node, control, 1 - control.Value);
+                    break;
+                case ControlKind.Checkbox:
+                    var next = control.IsChecked switch { false => 1, true when control.IsThreeState => 2, _ => 0 };
+                    SetValue(node, control, next);
+                    break;
+            }
+        }
         node.Click?.Invoke();
     }
 
@@ -137,8 +151,12 @@ public sealed partial class RenderScene
     {
         long now = _clock.GetTimestamp();
         float from = control.Kind == ControlKind.Toggle ? GetTogglePosition(node, now) : 0;
+        double previous = control.Value;
         if (!control.SetValue(value))
             return false;
+        double current = control.Value;
+        ControlValueChanged?.Invoke(node, previous, current);
+        control.NotifyValueChanged(current);
         if (control.Kind == ControlKind.Toggle)
             _toggleAnimations[node] = (from, now);
         return true;

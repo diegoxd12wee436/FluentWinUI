@@ -64,7 +64,67 @@ internal static partial class Program
         Require(!scene.HasActiveAnimations, "Control animations can return to idle.");
         CheckFractionalButton(renderer);
         CheckAsyncClick(renderer);
+        CheckCheckbox(renderer);
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
+    }
+
+    private static void CheckCheckbox(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(260, 160);
+        using var canvas = new SKCanvas(bitmap);
+        var scene = new RenderScene();
+        var changed = new List<bool?>();
+        var transitions = new List<(double From, double To)>();
+        scene.ControlValueChanged += (node, from, to) =>
+        {
+            if (node.Id == "three-state")
+                transitions.Add((from, to));
+        };
+        FluentElement.Checkbox("three-state", isThreeState: true).Text("Select all")
+            .Size(180, 44).OnCheckedChanged(changed.Add).Apply(scene);
+        FluentElement.Checkbox("two-state", isChecked: null).Text("Two states").Size(180, 44).Apply(scene);
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        var first = FindBox(scene, "three-state");
+        var three = first.Node;
+        var two = FindBox(scene, "two-state").Node;
+        Require(three.Control?.IsChecked == false && two.Control?.IsChecked is null && changed.Count == 0,
+            "A checkbox can start unchecked or mixed without firing a change callback.");
+        Require(scene.MoveFocus(reverse: false) && scene.Focused == three,
+            "Tab reaches the checkbox.");
+
+        int markX = (int)first.Bounds.X + 12;
+        int markY = (int)(first.Bounds.Y + (first.Bounds.Height - 18) / 2);
+        renderer.Draw(canvas, scene);
+        var uncheckedPixel = bitmap.GetPixel(markX + 8, markY + 4);
+        Require(scene.Activate(three) && three.Control?.IsChecked == true,
+            "Keyboard activation checks the checkbox.");
+        renderer.Draw(canvas, scene);
+        var checkedPixel = bitmap.GetPixel(markX + 8, markY + 4);
+        Require(uncheckedPixel != checkedPixel && bitmap.GetPixel(markX + 8, markY + 12).Red > 150,
+            "The checked checkbox has an accent fill and a light check mark.");
+
+        var (x, y) = Center(first);
+        Require(scene.PressPointer(x, y), "Clicking the label presses the checkbox.");
+        scene.ReleasePointer(x, y)?.Invoke();
+        Require(three.Control?.IsChecked is null, "The next pointer activation reaches the mixed state.");
+        renderer.Draw(canvas, scene);
+        Require(bitmap.GetPixel(markX + 8, markY + 9) == SKColors.White &&
+            bitmap.GetPixel(markX + 8, markY + 12) == checkedPixel, "The mixed state uses a horizontal bar.");
+        scene.Palette = FluentPalette.Dark;
+        renderer.Draw(canvas, scene);
+        var darkAccent = scene.Palette[ThemeColor.AccentButton];
+        Require(bitmap.GetPixel(markX + 8, markY + 4) == new SKColor(darkAccent.Red, darkAccent.Green, darkAccent.Blue),
+            "The checkbox switches to the active theme colors without changing state.");
+
+        Require(scene.Activate(three) && three.Control?.IsChecked == false &&
+            changed.SequenceEqual(new bool?[] { true, null, false }) &&
+            transitions.SequenceEqual(new[] { (0d, 1d), (1d, 2d), (2d, 0d) }),
+            "Tri-state activation wraps and each change is reported once with the correct previous and current state.");
+        Require(scene.Activate(two) && two.Control?.IsChecked == false &&
+            scene.Activate(two) && two.Control?.IsChecked == true &&
+            scene.Activate(two) && two.Control?.IsChecked == false,
+            "A two-state checkbox can start mixed and then alternate between unchecked and checked.");
+        Console.WriteLine("Checkbox pointer, keyboard, states, change notifications and theme painting passed.");
     }
 
     private static void CheckAsyncClick(SkiaRenderer renderer)

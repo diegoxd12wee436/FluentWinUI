@@ -35,6 +35,7 @@ public sealed partial class RenderScene
 {
     private const float Padding = 24;
     private const float Gap = 8;
+    private const float CheckboxIndicatorSpace = 28;
     private readonly List<LayoutBox> _boxes = [];
     private UiRect _viewport;
     private readonly Dictionary<RenderNode, ElementVisibility> _visibility = [];
@@ -116,9 +117,10 @@ public sealed partial class RenderScene
         var text = MeasureLabel(node, textMeasurer);
         var icon = node.Style.Icon;
         double iconWidth = icon is { } glyph ? (double)glyph.Size + (node.Text.Length == 0 ? 0 : glyph.Gap) : 0;
+        double indicatorWidth = node.Control?.Kind == ControlKind.Checkbox ? CheckboxIndicatorSpace : 0;
         double desiredWidth = node.IsButton && node.Children.Length == 0 && !fillWidth &&
             layout.HorizontalAlignment != Align.Stretch
-            ? Math.Max(160, Coordinate((double)text.Width + iconWidth + 24 + padding.Left + padding.Right))
+            ? Math.Max(160, Coordinate((double)text.Width + iconWidth + indicatorWidth + 24 + padding.Left + padding.Right))
             : slot.Width;
         if (layout.Width is null && layout.HorizontalAlignment is Align.Start or Align.Center or Align.End &&
             (node.IsButton || node.TextBox is not null || node.Text.Length > 0))
@@ -529,6 +531,8 @@ public sealed partial class RenderScene
         double label = MeasureLabel(node, textMeasurer).Width;
         if (node.Style.Icon is { } icon)
             label += icon.Size + (node.Text.Length == 0 ? 0 : icon.Gap);
+        if (node.Control?.Kind == ControlKind.Checkbox)
+            label += CheckboxIndicatorSpace;
         double padding = (double)layout.Padding.Left + layout.Padding.Right;
         if (node.IsButton)
             label = Math.Max(160, label + 24 + padding) - padding;

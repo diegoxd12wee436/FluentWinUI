@@ -1,7 +1,7 @@
 namespace FluentWinUI.Core;
 
 public enum ToggleVariant { Classic, Compact, Pill, Square, Outline, Soft, Bold, Minimal, Segmented, Contrast }
-public enum ControlKind { Toggle, Slider }
+public enum ControlKind { Toggle, Slider, Checkbox }
 
 internal readonly record struct ToggleAppearance(UiColor? On, UiColor? Off, UiColor? Thumb,
     float? Width, float? Height, float? Radius, float? ThumbInset);
@@ -19,6 +19,17 @@ public partial class FluentElement
         var element = Button(id);
         element._controlFactory = () => new(ControlKind.Toggle, element._variant, 0, 1, 1,
             isOn ? 1 : 0, element._valueChanged) { ToggleAppearance = element._toggleAppearance };
+        return element;
+    }
+
+    /// <summary>Creates a checkbox. A null value represents the indeterminate state.</summary>
+    /// <remarks>Enable <paramref name="isThreeState"/> to include the indeterminate state when cycling by input.</remarks>
+    public static FluentElement Checkbox(string id, bool? isChecked = false, bool isThreeState = false)
+    {
+        var element = Button(id).UseButtonTheme().TextAlign(TextAlignment.Left);
+        double initialValue = isChecked switch { false => 0, true => 1, null => 2 };
+        element._controlFactory = () => new(ControlKind.Checkbox, default, 0, 2, 1,
+            initialValue, element._valueChanged) { IsThreeState = isThreeState };
         return element;
     }
 
@@ -87,6 +98,13 @@ public partial class FluentElement
         return OnValueChanged(value => handler(value != 0));
     }
 
+    /// <summary>Receives the new checkbox value, including null for indeterminate.</summary>
+    public FluentElement OnCheckedChanged(Action<bool?> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return OnValueChanged(value => handler(ElementControl.ReadCheckedState(value)));
+    }
+
     public FluentElement Ripple(string color = "#42FFFFFF")
     {
         _rippleColor = UiColor.Parse(color);
@@ -116,7 +134,11 @@ public sealed class ElementControl
     public double Maximum { get; }
     public double Step { get; }
     public double Value { get; private set; }
+    public bool IsThreeState { get; internal init; }
+    public bool? IsChecked => Kind is ControlKind.Checkbox or ControlKind.Toggle ? ReadCheckedState(Value) : null;
     internal ToggleAppearance ToggleAppearance { get; init; }
+
+    internal static bool? ReadCheckedState(double value) => value switch { 1 => true, 2 => null, _ => false };
 
     internal bool SetValue(double value)
     {
@@ -124,9 +146,10 @@ public sealed class ElementControl
         if (value == Value)
             return false;
         Value = value;
-        _changed?.Invoke(value);
         return true;
     }
+
+    internal void NotifyValueChanged(double value) => _changed?.Invoke(value);
 
     private double Snap(double value)
     {

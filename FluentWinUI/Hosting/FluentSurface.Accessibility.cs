@@ -15,7 +15,12 @@ namespace FluentWinUI.Hosting;
 
 internal sealed partial class FluentSurface
 {
-    protected override AutomationPeer OnCreateAutomationPeer() => new SurfacePeer(this);
+    protected override AutomationPeer OnCreateAutomationPeer()
+    {
+        var peer = new SurfacePeer(this);
+        _scene.ControlValueChanged += peer.OnControlValueChanged;
+        return peer;
+    }
 
     private void OnFocusNavigationKeyDown(object sender, KeyRoutedEventArgs args)
     {
@@ -87,6 +92,13 @@ internal sealed partial class FluentSurface
     {
         private readonly Dictionary<RenderNode, ElementPeer> _peers = [];
 
+        public void OnControlValueChanged(RenderNode node, double previous, double current)
+        {
+            if (node.Control?.Kind is ControlKind.Toggle or ControlKind.Checkbox && _peers.TryGetValue(node, out var peer))
+                peer.RaisePropertyChangedEvent(TogglePatternIdentifiers.ToggleStateProperty,
+                    ToToggleState(previous), ToToggleState(current));
+        }
+
         protected override IList<AutomationPeer> GetChildrenCore()
         {
             foreach (var node in _peers.Keys.ToArray())
@@ -127,7 +139,7 @@ internal sealed partial class FluentSurface
         protected override string GetAutomationIdCore() => node.Id;
         protected override AutomationControlType GetAutomationControlTypeCore() => Control?.Kind switch
         {
-            ControlKind.Toggle => AutomationControlType.CheckBox,
+            ControlKind.Toggle or ControlKind.Checkbox => AutomationControlType.CheckBox,
             ControlKind.Slider => AutomationControlType.Slider,
             _ => node.IsScrollContainer ? AutomationControlType.Pane : AutomationControlType.Button
         };
@@ -140,7 +152,7 @@ internal sealed partial class FluentSurface
         protected override object? GetPatternCore(PatternInterface patternInterface) => patternInterface switch
         {
             PatternInterface.Invoke when Control is null && !node.IsScrollContainer => this,
-            PatternInterface.Toggle when Control?.Kind == ControlKind.Toggle => this,
+            PatternInterface.Toggle when Control?.Kind is ControlKind.Toggle or ControlKind.Checkbox => this,
             PatternInterface.RangeValue when Control?.Kind == ControlKind.Slider => this,
             _ => null
         };
@@ -183,7 +195,7 @@ internal sealed partial class FluentSurface
 
         void IInvokeProvider.Invoke() => Activate();
         void IToggleProvider.Toggle() => Activate();
-        public ToggleState ToggleState => Control?.Value == 1 ? ToggleState.On : ToggleState.Off;
+        public ToggleState ToggleState => ToToggleState(Control?.Value ?? 0);
         public bool IsReadOnly => IsOffscreenCore();
         public double LargeChange => SmallChange * 10;
         public double SmallChange => Control?.Step ?? 0;
@@ -205,4 +217,11 @@ internal sealed partial class FluentSurface
                 surface.RequestFrame();
         }
     }
+
+    private static ToggleState ToToggleState(double value) => value switch
+    {
+        1 => ToggleState.On,
+        2 => ToggleState.Indeterminate,
+        _ => ToggleState.Off
+    };
 }

@@ -165,6 +165,14 @@ Los paneles flotantes se dibujan sobre la escena y su recorte exterior es el de 
 
 En la galería Release x64 empaquetada se abrió **Menú** con ratón y Enter. Tab y Shift+Tab ciclaron entre sus dos acciones, Esc devolvió el foco a **Menú** y un clic sobre **Guardar** cerró el panel sin activar ese botón.
 
+### Casilla de verificación
+
+`FluentElement.Checkbox(id, isChecked: false)` alterna entre desmarcada y marcada. `isChecked: null` representa el estado indeterminado. Con `isThreeState: true`, la activación recorre los tres estados. `OnCheckedChanged` entrega un `bool?` tras cada cambio. El host WinUI expone la casilla con el patrón Toggle de UI Automation y comunica sus cambios de estado.
+
+El smoke de Release verificó el foco, el clic sobre la etiqueta, la ruta de activación usada por el teclado, las notificaciones de cambio y el dibujo con los colores de ambos temas.
+
+En la galería Release x64 empaquetada, **Seleccionar todo** apareció como casilla en el árbol de accesibilidad. Se comprobó en pantalla el paso de indeterminada a desmarcada con un clic en la etiqueta, a marcada con Espacio y de vuelta a indeterminada con Enter.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
