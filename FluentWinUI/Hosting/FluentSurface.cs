@@ -26,6 +26,11 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         TabFocusNavigation = KeyboardNavigationMode.Once;
         RegisterPointerHandlers();
         _scene.TooltipChanged += (_, _) => UpdateTooltipTimer();
+        _scene.ControlValueChanged += (node, _, current) =>
+        {
+            if (node.Control?.Kind == ControlKind.Tab && current == 1)
+                InvalidateSceneLayout();
+        };
         _scene.PopupChanged += (_, _) =>
         {
             _popupFocusDirty = true;

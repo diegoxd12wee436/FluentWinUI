@@ -113,10 +113,16 @@ public partial class FluentElement : IFluentParent
         parent.Add(CreateNode());
     }
 
-    internal RenderNode CreateNode() =>
-        _radioGroup is { } group ? CreateRadioGroup(group.Labels, group.SelectedIndex, group.Changed) : CreateNode(_children.ToArray());
+    internal RenderNode CreateNode()
+    {
+        if (_radioGroup is { } group)
+            return CreateRadioGroup(group.Labels, group.SelectedIndex, group.Changed);
+        if (_tabs is { } tabs)
+            return CreateTabs(tabs.Items, tabs.SelectedIndex, tabs.Changed);
+        return CreateNode(_children.ToArray());
+    }
 
-    private RenderNode CreateNode(RenderNode[] children, RadioSelection? radioSelection = null) =>
+    private RenderNode CreateNode(RenderNode[] children, ChoiceSelection? choiceSelection = null) =>
         new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } click ? GuardAsyncClick(click) : _click, children)
         {
             TooltipText = _tooltipText,
@@ -132,7 +138,7 @@ public partial class FluentElement : IFluentParent
             ScrollPosition = _scrolls ? _scrollPosition ?? new ScrollPosition() : null,
             IsCard = _isCard,
             Control = _controlFactory?.Invoke(),
-            RadioSelection = radioSelection,
+            ChoiceSelection = choiceSelection,
             TextBox = this as FluentTextBox,
             RippleColor = _rippleColor,
             Drawing = Drawing,

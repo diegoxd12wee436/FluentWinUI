@@ -51,9 +51,14 @@ public sealed partial class RenderScene
         return false;
     }
 
-    public bool TryGetRadioGroupBox(RenderNode node, out LayoutBox box)
+    public bool TryGetRadioGroupBox(RenderNode node, out LayoutBox box) => TryGetNonInteractiveBox(node, node.IsRadioGroup, out box);
+
+    public bool TryGetTabBox(RenderNode node, out LayoutBox box) =>
+        TryGetNonInteractiveBox(node, node.IsTabGroup || node.TabPanelOwner is not null, out box);
+
+    private bool TryGetNonInteractiveBox(RenderNode node, bool eligible, out LayoutBox box)
     {
-        if (node.IsRadioGroup)
+        if (eligible)
         {
             foreach (var candidate in _boxes)
             {
@@ -82,7 +87,7 @@ public sealed partial class RenderScene
 
     public bool MoveFocus(bool reverse)
     {
-        var currentGroup = Focused?.Control?.RadioSelection;
+        var currentGroup = Focused?.Control?.ChoiceSelection;
         int start = reverse ? _boxes.Count : -1;
         for (int i = 0; Focused is not null && i < _boxes.Count; i++)
         {
@@ -96,7 +101,7 @@ public sealed partial class RenderScene
         for (int i = start + step; i >= 0 && i < _boxes.Count; i += step)
         {
             var box = _boxes[i];
-            var group = box.Node.Control?.RadioSelection;
+            var group = box.Node.Control?.ChoiceSelection;
             if ((group is not null && group == currentGroup) || !IsFocusable(box))
                 continue;
             Focused = group is not null && TryGetInteractiveBox(group.Selected, out _) ? group.Selected : box.Node;
@@ -113,14 +118,27 @@ public sealed partial class RenderScene
     }
 
     /// <summary>Moves focus and selection within the focused radio group, wrapping at its ends.</summary>
-    public bool MoveRadioFocus(bool reverse)
+    public bool MoveRadioFocus(bool reverse) => MoveChoiceFocus(ControlKind.Radio, reverse, toEdge: false);
+
+    /// <summary>Moves focus and selection among tabs. Set toEdge to go to the first or last tab.</summary>
+    public bool MoveTabFocus(bool reverse, bool toEdge = false) => MoveChoiceFocus(ControlKind.Tab, reverse, toEdge);
+
+    private bool MoveChoiceFocus(ControlKind kind, bool reverse, bool toEdge)
     {
-        if (Focused?.Control is not { RadioSelection: { } group } control)
+        if (Focused?.Control is not { ChoiceSelection: { } group } control || control.Kind != kind)
             return false;
 
-        int index = control.RadioIndex;
+        int index = control.ChoiceIndex;
         int step = reverse ? -1 : 1;
-        for (int remaining = group.Options.Length - 1; remaining > 0; remaining--)
+        int remaining = group.Options.Length - 1;
+        if (toEdge)
+        {
+            index = reverse ? -1 : group.Options.Length;
+            step = -step;
+            remaining++;
+        }
+
+        for (; remaining > 0; remaining--)
         {
             index += step;
             if (index < 0)
@@ -194,6 +212,7 @@ public sealed partial class RenderScene
                     SetValue(node, control, next);
                     break;
                 case ControlKind.Radio:
+                case ControlKind.Tab:
                     SetValue(node, control, 1);
                     break;
                 case ControlKind.Dropdown:
@@ -206,16 +225,16 @@ public sealed partial class RenderScene
 
     private bool SetValue(RenderNode node, ElementControl control, double value)
     {
-        if (control.RadioSelection is { } group)
+        if (control.ChoiceSelection is { } group)
         {
-            if (value <= .5 || group.SelectedIndex == control.RadioIndex)
+            if (value <= .5 || group.SelectedIndex == control.ChoiceIndex)
                 return false;
 
             var previousOption = group.Selected;
-            group.Select(control.RadioIndex);
+            group.Select(control.ChoiceIndex);
             ControlValueChanged?.Invoke(previousOption, 1, 0);
             ControlValueChanged?.Invoke(node, 0, 1);
-            group.NotifyChanged(control.RadioIndex);
+            group.NotifyChanged(control.ChoiceIndex);
             return true;
         }
 

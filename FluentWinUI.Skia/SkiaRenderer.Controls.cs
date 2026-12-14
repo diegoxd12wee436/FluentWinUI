@@ -59,6 +59,11 @@ public sealed partial class SkiaRenderer
             DrawChoiceIndicator(canvas, rect, choice, node.Text.Length > 0 || node.Style.Icon is not null,
                 scene.Palette, ref label);
         }
+        else if (node.Control is { Kind: ControlKind.Tab, Value: 1 } && rect.Width > 12 && rect.Height >= 4)
+        {
+            var indicator = SKRect.Create(rect.Left + 6, rect.Bottom - 3, rect.Width - 12, 3);
+            DrawFill(canvas, indicator, 1.5f, ToSkia(scene.Palette[ThemeColor.AccentButton]));
+        }
         else if (node.Control?.Kind == ControlKind.Dropdown && rect.Width > 28 && rect.Height > 14)
         {
             float x = rect.Right - 15;

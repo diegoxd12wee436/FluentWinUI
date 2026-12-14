@@ -64,6 +64,10 @@ public sealed partial class HomePage : FluentPage
         AddDiagnosticButton(diagnostics, "gpu-settings", "GPU de Windows", OpenGraphicsSettings);
         AddDiagnosticButton(diagnostics, "render-status", "Estado", ShowDiagnostics);
         diagnostics.Apply(page);
+        FluentElement.Tabs("gallery-tabs", [
+            new("Vista", FluentElement.Toggle("gallery-details").Text("Mostrar detalles").Width(216)),
+            new("Opciones", FluentElement.Checkbox("gallery-labels", isChecked: true).Text("Mostrar etiquetas").Width(216))])
+            .Text("Pestañas de ejemplo").TextColor("#D3E6F2").Apply(page);
         page.Apply(this);
     }
 

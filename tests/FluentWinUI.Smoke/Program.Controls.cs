@@ -67,6 +67,7 @@ internal static partial class Program
         CheckCheckbox(renderer);
         CheckRadioGroup(renderer);
         CheckDropdown(renderer);
+        CheckTabs(renderer);
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
     }
 
@@ -257,6 +258,68 @@ internal static partial class Program
         RequireNear(FindBox(bottom, "dropdown-menu").Bounds.Bottom, 190,
             "A dropdown opens above its trigger when there is more space above");
         Console.WriteLine("Dropdown popup placement, scrolling, keyboard and pointer selection, and dismissal passed.");
+    }
+
+    private static void CheckTabs(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(360, 300);
+        using var canvas = new SKCanvas(bitmap);
+        var changes = new List<int>();
+        var tabs = FluentElement.Tabs("workspace", [
+            new("Vista", FluentElement.Slider("zoom", 0, 10, 1, 2)),
+            new("Opciones", FluentElement.Checkbox("labels").Text("Mostrar etiquetas"))], selectionChanged: changes.Add);
+        var scene = new RenderScene();
+        FluentElement.Button("before-tabs").Apply(scene);
+        tabs.Apply(scene);
+        FluentElement.Button("after-tabs").Apply(scene);
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+
+        var owner = FindBox(scene, "workspace").Node;
+        var first = FindBox(scene, "tab-0");
+        var second = FindBox(scene, "tab-1");
+        var slider = FindBox(scene, "zoom").Node;
+        Require(owner.IsTabGroup && owner.SelectedTab == first.Node && first.Node.ChoiceGroup == owner &&
+            scene.TryGetTabBox(first.Node.TabPanel!, out _) && !scene.TryGetTabBox(second.Node.TabPanel!, out _) && changes.Count == 0,
+            "Only the selected tab panel participates in layout and accessibility.");
+
+        renderer.Draw(canvas, scene);
+        var accent = scene.Palette[ThemeColor.AccentButton];
+        var indicator = new SKColor(accent.Red, accent.Green, accent.Blue);
+        Require(bitmap.GetPixel((int)(first.Bounds.X + first.Bounds.Width / 2), (int)first.Bounds.Bottom - 2) == indicator &&
+            bitmap.GetPixel((int)(second.Bounds.X + second.Bounds.Width / 2), (int)second.Bounds.Bottom - 2) != indicator,
+            "The selected header has the themed indicator.");
+
+        Require(scene.MoveFocus(reverse: false) && scene.Focused?.Id == "before-tabs" &&
+            scene.MoveFocus(reverse: false) && scene.Focused == first.Node &&
+            scene.MoveFocus(reverse: false) && scene.Focused == slider &&
+            scene.MoveFocus(reverse: true) && scene.Focused == first.Node,
+            "Tab enters on the selected header, skips other headers, and proceeds into the visible panel.");
+        Require(scene.SetControlValue(slider, 7), "The first tab's slider can change before switching panels.");
+        var (x, y) = Center(second);
+        Require(scene.PressPointer(x, y), "Clicking another header selects its tab.");
+        scene.ReleasePointer(x, y)?.Invoke();
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        Require(scene.Focused == second.Node && owner.SelectedTab == second.Node && !scene.FocusNode(slider) &&
+            !scene.Activate(slider) && scene.MoveFocus(reverse: false) && scene.Focused?.Id == "labels" &&
+            scene.Activate(scene.Focused), "A collapsed panel cannot take input and the newly selected panel can.");
+
+        Require(scene.MoveFocus(reverse: true) && scene.Focused == second.Node && scene.MoveTabFocus(reverse: false),
+            "Arrow navigation wraps from the last tab to the first.");
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        Require(scene.Focused == first.Node && FindBox(scene, "zoom").Node == slider && slider.Control?.Value == 7,
+            "Returning to the first tab restores its existing control and value.");
+        Require(scene.MoveTabFocus(reverse: false, toEdge: true), "End moves to the last tab.");
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        Require(FindBox(scene, "labels").Node.Control?.IsChecked == true && scene.MoveTabFocus(reverse: true, toEdge: true),
+            "The second panel also retains its state and Home returns to the first tab.");
+        Require(changes.SequenceEqual(new[] { 1, 0, 1, 0 }), "Each distinct selection is reported exactly once.");
+
+        var other = new RenderScene();
+        tabs.Apply(other);
+        other.Arrange(360, 300, renderer);
+        Require(FindBox(other, "zoom").Node.Control?.Value == 2,
+            "A second mount gets its own tab selection and panel control state.");
+        Console.WriteLine("Tabs show one panel, preserve state, paint selection and support pointer and keyboard navigation.");
     }
 
     private static void CheckAsyncClick(SkiaRenderer renderer)

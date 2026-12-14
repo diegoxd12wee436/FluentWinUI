@@ -23,13 +23,19 @@ public sealed partial class RenderNode
     public UiColor? RippleColor { get; internal init; }
     public ElementStyle Style { get; }
     public bool IsScrollContainer => ScrollPosition is not null || VirtualList is not null;
-    public bool IsRadioGroup => RadioSelection is not null;
-    public RenderNode? SelectedRadioOption => RadioSelection?.Selected;
-    public RenderNode? RadioGroup => Control?.RadioSelection?.Owner;
+    public bool IsRadioGroup => ChoiceSelection is { TabPanels: null };
+    public bool IsTabGroup => ChoiceSelection?.TabPanels is not null;
+    public RenderNode? SelectedRadioOption => IsRadioGroup ? ChoiceSelection?.Selected : null;
+    public RenderNode? SelectedTab => IsTabGroup ? ChoiceSelection?.Selected : null;
+    public RenderNode? RadioGroup => Control?.Kind == ControlKind.Radio ? ChoiceGroup : null;
+    public RenderNode? ChoiceGroup => Control?.ChoiceSelection?.Owner;
+    public RenderNode? TabPanel => Control is { Kind: ControlKind.Tab, ChoiceSelection.TabPanels: { } panels } control
+        ? panels[control.ChoiceIndex] : null;
+    public RenderNode? TabPanelOwner { get; internal set; }
     public RenderNode? DropdownOwner { get; internal set; }
     public ElementTransform Transform { get; internal init; } = ElementTransform.Identity;
     internal Action? Click { get; }
-    internal RadioSelection? RadioSelection { get; init; }
+    internal ChoiceSelection? ChoiceSelection { get; init; }
     internal RenderNode[] Children { get; }
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
     internal ElementLayout Layout { get; init; }

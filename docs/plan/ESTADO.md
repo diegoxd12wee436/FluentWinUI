@@ -195,7 +195,13 @@ En la galería Release x64 empaquetada, el aviso de **Guardar** apareció al dej
 
 Enter, Espacio o un clic abren la lista. Las flechas, Inicio y Fin mueven el foco. Enter, Espacio o un clic en una opción confirman el cambio. Esc o un clic fuera cierran la lista conservando la selección previa. WinUI expone el estado expandido y el valor seleccionado con UI Automation.
 
-El smoke de Release comprobó la colocación encima y debajo del botón, el desplazamiento al enfocar una opción fuera del área visible, la selección por puntero y teclado, el regreso del foco y el cierre sin activar el fondo. En la galería Release x64 empaquetada, el árbol de accesibilidad mostró **Idioma** como cuadro combinado con valor **Español**.
+El smoke de Release comprobó la colocación encima y debajo del botón, el desplazamiento al enfocar una opción fuera del área visible, la selección por puntero y teclado, el regreso del foco y el cierre sin activar el fondo. En la galería Release x64 empaquetada, el árbol de accesibilidad mostró **Idioma** como cuadro combinado con valor **Español**. Flecha abajo enfocó **English**, y Enter confirmó ese valor y devolvió el foco al desplegable.
+
+### Pestañas
+
+`FluentElement.Tabs(id, items, selectedIndex, selectionChanged)` recibe pares `FluentTab` de etiqueta y contenido. La selección conserva montados los controles de cada panel. Solo el panel activo participa en el layout y en la navegación. Tab entra por el encabezado seleccionado y continúa al panel. Las flechas izquierda y derecha cambian de pestaña, e Inicio y Fin van a los extremos. WinUI expone el grupo, sus encabezados y el panel activo en el árbol de accesibilidad.
+
+El smoke de Release comprobó el indicador de selección, la navegación, el aislamiento entre montajes y la conservación del estado de ambos paneles. En la galería Release x64 empaquetada, el árbol de accesibilidad mostró el panel activo bajo su pestaña. Tras abrir **Opciones** con el ratón y volver a **Vista** con Flecha izquierda, **Mostrar detalles** seguía activado. Tab llevó el foco a ese control.
 
 ## Mediciones registradas
 

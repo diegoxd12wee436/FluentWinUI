@@ -1,7 +1,7 @@
 namespace FluentWinUI.Core;
 
 public enum ToggleVariant { Classic, Compact, Pill, Square, Outline, Soft, Bold, Minimal, Segmented, Contrast }
-public enum ControlKind { Toggle, Slider, Checkbox, Radio, Dropdown }
+public enum ControlKind { Toggle, Slider, Checkbox, Radio, Dropdown, Tab }
 
 internal readonly record struct ToggleAppearance(UiColor? On, UiColor? Off, UiColor? Thumb,
     float? Width, float? Height, float? Radius, float? ThumbInset);
@@ -134,20 +134,20 @@ public sealed class ElementControl
     public double Minimum { get; }
     public double Maximum { get; }
     public double Step { get; }
-    public double Value => RadioSelection is { } group ? Convert.ToDouble(group.SelectedIndex == RadioIndex) : _value;
+    public double Value => ChoiceSelection is { } group ? Convert.ToDouble(group.SelectedIndex == ChoiceIndex) : _value;
     public bool IsThreeState { get; internal init; }
     public bool? IsChecked => Kind is ControlKind.Checkbox or ControlKind.Toggle or ControlKind.Radio ? ReadCheckedState(Value) : null;
     public string? SelectedLabel => DropdownItems?[(int)Value];
     public string? GetDropdownLabel(int index) => DropdownItems?[index];
     internal ToggleAppearance ToggleAppearance { get; init; }
     internal string[]? DropdownItems { get; init; }
-    internal RadioSelection? RadioSelection { get; private set; }
-    internal int RadioIndex { get; private set; }
+    internal ChoiceSelection? ChoiceSelection { get; private set; }
+    internal int ChoiceIndex { get; private set; }
 
-    internal void JoinRadioGroup(RadioSelection group, int index)
+    internal void JoinChoiceGroup(ChoiceSelection group, int index)
     {
-        RadioSelection = group;
-        RadioIndex = index;
+        ChoiceSelection = group;
+        ChoiceIndex = index;
     }
 
     internal static bool? ReadCheckedState(double value) => value switch { 1 => true, 2 => null, _ => false };

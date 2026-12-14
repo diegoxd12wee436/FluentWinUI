@@ -32,11 +32,11 @@ public partial class FluentElement
 
     private RenderNode CreateRadioGroup(string[] labels, int selectedIndex, Action<int>? changed)
     {
-        var selection = new RadioSelection(labels.Length, selectedIndex, changed);
+        var selection = new ChoiceSelection(labels.Length, selectedIndex, changed);
         for (int i = 0; i < labels.Length; i++)
         {
             var option = Radio($"option-{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}").Text(labels[i]).CreateNode();
-            option.Control!.JoinRadioGroup(selection, i);
+            option.Control!.JoinChoiceGroup(selection, i);
             selection.Options[i] = option;
         }
 
@@ -47,10 +47,11 @@ public partial class FluentElement
     }
 }
 
-internal sealed class RadioSelection(int optionCount, int selectedIndex, Action<int>? changed)
+internal sealed class ChoiceSelection(int optionCount, int selectedIndex, Action<int>? changed)
 {
     public RenderNode? Owner { get; set; }
     public RenderNode[] Options { get; } = new RenderNode[optionCount];
+    public RenderNode[]? TabPanels { get; init; }
     public int SelectedIndex { get; private set; } = selectedIndex;
     public RenderNode Selected => Options[SelectedIndex];
 
