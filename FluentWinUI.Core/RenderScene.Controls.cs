@@ -56,6 +56,9 @@ public sealed partial class RenderScene
     public bool TryGetTabBox(RenderNode node, out LayoutBox box) =>
         TryGetNonInteractiveBox(node, node.IsTabGroup || node.TabPanelOwner is not null, out box);
 
+    public bool TryGetProgressBox(RenderNode node, out LayoutBox box) =>
+        TryGetNonInteractiveBox(node, node.Control?.IsProgressIndicator == true, out box);
+
     private bool TryGetNonInteractiveBox(RenderNode node, bool eligible, out LayoutBox box)
     {
         if (eligible)
@@ -174,7 +177,7 @@ public sealed partial class RenderScene
     }
 
     public bool SetControlValue(RenderNode node, double value) =>
-        double.IsFinite(value) && node.Control is { } control &&
+        double.IsFinite(value) && node.Control is { IsProgressIndicator: false } control &&
         TryGetInteractiveBox(node, out _) && SetValue(node, control, value);
 
     public (float X, float Y, float Progress)? GetRipple(RenderNode node) =>

@@ -28,9 +28,26 @@ public sealed partial class RenderScene
 
     public TimeSpan GetPaintMotionElapsed(in LayoutBox box)
     {
-        if (!_paintMotionEnabled ||
-            (box.Node.Paint is not { HasMotion: true } && box.Node.Style.GradientFill is not { HasMotion: true }) ||
-            !IsVisible(box, box.Bounds))
+        bool hasMotion = box.Node.Paint is { HasMotion: true } || box.Node.Style.GradientFill is { HasMotion: true };
+        var control = box.Node.Control;
+        bool progress = control?.IsProgressIndicator == true;
+        if ((!hasMotion && !progress) || !IsVisible(box, box.Bounds))
+            return default;
+
+        if (progress)
+        {
+            if (control!.ProgressSource is { } sample)
+            {
+                double? previous = control.ProgressValue;
+                double? current = ElementControl.NormalizeProgress(sample());
+                control.ProgressValue = current;
+                if (previous is double from && current is double to && from != to)
+                    ControlValueChanged?.Invoke(box.Node, from, to);
+            }
+            hasMotion |= control!.ProgressValue is null;
+        }
+
+        if (!_paintMotionEnabled || !hasMotion)
             return default;
 
         if (!_hasPaintMotion)

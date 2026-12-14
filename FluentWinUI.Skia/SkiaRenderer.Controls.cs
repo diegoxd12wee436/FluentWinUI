@@ -5,7 +5,7 @@ namespace FluentWinUI.Skia;
 
 public sealed partial class SkiaRenderer
 {
-    private void DrawControl(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene, ref SKRect label)
+    private void DrawControl(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene, TimeSpan elapsed, ref SKRect label)
     {
         if (scene.GetRipple(node) is { } ripple && node.RippleColor is { } color)
         {
@@ -17,7 +17,12 @@ public sealed partial class SkiaRenderer
             canvas.Restore();
         }
 
-        if (node.Control is { Kind: ControlKind.Toggle } toggle)
+        if (node.Control is { IsProgressIndicator: true } progress)
+        {
+            DrawProgress(canvas, rect, progress, scene.Palette, elapsed);
+            label = SKRect.Empty;
+        }
+        else if (node.Control is { Kind: ControlKind.Toggle } toggle)
         {
             var (width, height, radius, inset, outlined) = toggle.Variant switch
             {
@@ -90,6 +95,47 @@ public sealed partial class SkiaRenderer
             canvas.DrawCircle(track.Left + width, y, 6, _paint);
             label.Bottom = y - 6;
         }
+    }
+
+    private void DrawProgress(SKCanvas canvas, SKRect rect, ElementControl progress, FluentPalette palette, TimeSpan elapsed)
+    {
+        var track = ToSkia(palette[ThemeColor.Border]);
+        var accent = ToSkia(palette[ThemeColor.AccentButton]);
+        double? fraction = progress.ProgressValue;
+        float phase = (float)(elapsed.TotalMilliseconds % 1200 / 1200);
+        if (progress.Kind == ControlKind.ProgressBar)
+        {
+            DrawFill(canvas, rect, rect.Height / 2, track);
+            float width = rect.Width * (float)(fraction ?? .3);
+            float start = fraction is null ? (rect.Width - width) * (1 - Math.Abs(2 * phase - 1)) : 0;
+            if (width > 0)
+                DrawFill(canvas, SKRect.Create(rect.Left + start, rect.Top, width, rect.Height), rect.Height / 2, accent);
+            return;
+        }
+
+        float size = Math.Min(rect.Width, rect.Height);
+        if (size <= 0)
+            return;
+        float stroke = Math.Min(4, size / 5);
+        float diameter = size - stroke;
+        var circle = SKRect.Create(rect.MidX - diameter / 2, rect.MidY - diameter / 2, diameter, diameter);
+        _paint.Style = SKPaintStyle.Stroke;
+        _paint.StrokeWidth = stroke;
+        _paint.StrokeCap = SKStrokeCap.Round;
+        _paint.Color = track;
+        canvas.DrawOval(circle, _paint);
+        float sweep = (float)(fraction ?? .28) * 360;
+        if (sweep > 0)
+        {
+            _paint.Color = accent;
+            if (sweep >= 360)
+                canvas.DrawOval(circle, _paint);
+            else
+                canvas.DrawArc(circle, -90 + (fraction is null ? 360 * phase : 0), sweep, false, _paint);
+        }
+        _paint.Style = SKPaintStyle.Fill;
+        _paint.StrokeWidth = 1;
+        _paint.StrokeCap = SKStrokeCap.Butt;
     }
 
     private void DrawChoiceIndicator(SKCanvas canvas, SKRect rect, ElementControl control, bool hasLabel,

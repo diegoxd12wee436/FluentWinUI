@@ -169,7 +169,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             DrawCustom(canvas, rect, box.Node, scene, style, draw);
         var content = box.ContentBounds;
         var labelBounds = SKRect.Create(content.X, content.Y, content.Width, content.Height);
-        DrawControl(canvas, rect, box.Node, scene, ref labelBounds);
+        DrawControl(canvas, rect, box.Node, scene, elapsed, ref labelBounds);
         if (labelBounds.Width > 0 && labelBounds.Height > 0)
             DrawLabel(canvas, box, labelBounds, style);
         if (scene.Focused == box.Node)

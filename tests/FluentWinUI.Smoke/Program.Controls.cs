@@ -68,6 +68,7 @@ internal static partial class Program
         CheckRadioGroup(renderer);
         CheckDropdown(renderer);
         CheckTabs(renderer);
+        CheckProgress(renderer);
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
     }
 
@@ -320,6 +321,69 @@ internal static partial class Program
         Require(FindBox(other, "zoom").Node.Control?.Value == 2,
             "A second mount gets its own tab selection and panel control state.");
         Console.WriteLine("Tabs show one panel, preserve state, paint selection and support pointer and keyboard navigation.");
+    }
+
+    private static void CheckProgress(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(240, 200);
+        using var canvas = new SKCanvas(bitmap);
+        var clock = new TestClock();
+        var scene = new RenderScene(clock);
+        double? value = .5;
+        int reads = 0;
+        FluentElement.ProgressBar("bar").Text("Progress").Width(160).Progress(() => { reads++; return value; }).Apply(scene);
+        FluentElement.ProgressRing("ring", .25).Apply(scene);
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        var bar = FindBox(scene, "bar");
+        var ring = FindBox(scene, "ring");
+        var accent = scene.Palette[ThemeColor.AccentButton];
+        var fill = new SKColor(accent.Red, accent.Green, accent.Blue);
+        int x = (int)bar.Bounds.X;
+        int y = (int)(bar.Bounds.Y + bar.Bounds.Height / 2);
+        int ringX = (int)(ring.Bounds.X + ring.Bounds.Width / 2);
+        int ringY = (int)(ring.Bounds.Y + ring.Bounds.Height / 2);
+        renderer.Draw(canvas, scene);
+        Require(reads == 1 && bar.Node.Control?.ProgressValue == .5 && !scene.HasActiveAnimations &&
+            bitmap.GetPixel(x + 24, y) == fill && bitmap.GetPixel(x + 120, y) != fill,
+            "The bar reads once per frame and fills half its track without scheduling animation.");
+        Require(bitmap.GetPixel(ringX + 9, ringY - 11) == fill && bitmap.GetPixel(ringX - 9, ringY - 11) != fill,
+            "The quarter ring fills only its first quadrant.");
+        Require(scene.TryGetProgressBox(bar.Node, out _) && !scene.MoveFocus(reverse: false) &&
+            !scene.SetControlValue(bar.Node, 1), "Progress is discoverable without becoming a tab stop or editable control.");
+
+        value = null;
+        renderer.Draw(canvas, scene);
+        Require(scene.HasActiveAnimations && bitmap.GetPixel(x + 24, y) == fill, "An indeterminate bar begins moving.");
+        clock.Advance(600);
+        renderer.Draw(canvas, scene);
+        Require(bitmap.GetPixel(x + 24, y) != fill && bitmap.GetPixel(x + 136, y) == fill,
+            "After half a cycle the indeterminate segment has moved to the other end.");
+        scene.PaintMotionEnabled = false;
+        renderer.Draw(canvas, scene);
+        Require(!scene.HasActiveAnimations && bitmap.GetPixel(x + 24, y) == fill,
+            "With animation disabled the indeterminate segment stays visible and still.");
+
+        scene.PaintMotionEnabled = true;
+        value = 2;
+        renderer.Draw(canvas, scene);
+        Require(bar.Node.Control?.ProgressValue == 1 && !scene.HasActiveAnimations && bitmap.GetPixel(x + 136, y) == fill,
+            "Returning to a determinate value clamps to full progress and stops the animation.");
+        int lastReads = reads;
+        scene.Arrange(bitmap.Width, 12, renderer);
+        renderer.Draw(canvas, scene);
+        Require(!scene.HasActiveAnimations && reads == lastReads, "An offscreen progress binding does not run or request frames.");
+
+        var spinning = new RenderScene(clock);
+        FluentElement.ProgressRing("spinner").Apply(spinning);
+        spinning.Arrange(bitmap.Width, bitmap.Height, renderer);
+        renderer.Draw(canvas, spinning);
+        Require(spinning.HasActiveAnimations && bitmap.GetPixel(ringX + 9, 40 - 11) == fill,
+            "A visible indeterminate ring starts in its first quadrant.");
+        clock.Advance(600);
+        renderer.Draw(canvas, spinning);
+        Require(bitmap.GetPixel(ringX + 9, 40 - 11) != fill && bitmap.GetPixel(ringX - 9, 40 + 11) == fill,
+            "The ring rotates as the clock advances.");
+        Console.WriteLine("Progress bar and ring paint determinate values, animate only when visible, and honor reduced motion.");
     }
 
     private static void CheckAsyncClick(SkiaRenderer renderer)

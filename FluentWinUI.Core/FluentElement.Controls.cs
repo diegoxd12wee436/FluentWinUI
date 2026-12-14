@@ -1,7 +1,7 @@
 namespace FluentWinUI.Core;
 
 public enum ToggleVariant { Classic, Compact, Pill, Square, Outline, Soft, Bold, Minimal, Segmented, Contrast }
-public enum ControlKind { Toggle, Slider, Checkbox, Radio, Dropdown, Tab }
+public enum ControlKind { Toggle, Slider, Checkbox, Radio, Dropdown, Tab, ProgressBar, ProgressRing }
 
 internal readonly record struct ToggleAppearance(UiColor? On, UiColor? Off, UiColor? Thumb,
     float? Width, float? Height, float? Radius, float? ThumbInset);
@@ -134,11 +134,15 @@ public sealed class ElementControl
     public double Minimum { get; }
     public double Maximum { get; }
     public double Step { get; }
-    public double Value => ChoiceSelection is { } group ? Convert.ToDouble(group.SelectedIndex == ChoiceIndex) : _value;
+    public double Value => IsProgressIndicator ? ProgressValue ?? double.NaN :
+        ChoiceSelection is { } group ? Convert.ToDouble(group.SelectedIndex == ChoiceIndex) : _value;
     public bool IsThreeState { get; internal init; }
     public bool? IsChecked => Kind is ControlKind.Checkbox or ControlKind.Toggle or ControlKind.Radio ? ReadCheckedState(Value) : null;
     public string? SelectedLabel => DropdownItems?[(int)Value];
+    public bool IsProgressIndicator => Kind is ControlKind.ProgressBar or ControlKind.ProgressRing;
+    public double? ProgressValue { get; internal set; }
     public string? GetDropdownLabel(int index) => DropdownItems?[index];
+    internal Func<double?>? ProgressSource { get; init; }
     internal ToggleAppearance ToggleAppearance { get; init; }
     internal string[]? DropdownItems { get; init; }
     internal ChoiceSelection? ChoiceSelection { get; private set; }
@@ -151,6 +155,8 @@ public sealed class ElementControl
     }
 
     internal static bool? ReadCheckedState(double value) => value switch { 1 => true, 2 => null, _ => false };
+    internal static double? NormalizeProgress(double? value) => value is double number && !double.IsNaN(number)
+        ? Math.Clamp(number, 0, 1) : null;
 
     internal bool SetValue(double value)
     {

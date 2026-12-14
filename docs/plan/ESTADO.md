@@ -203,6 +203,14 @@ El smoke de Release comprobó la colocación encima y debajo del botón, el desp
 
 El smoke de Release comprobó el indicador de selección, la navegación, el aislamiento entre montajes y la conservación del estado de ambos paneles. En la galería Release x64 empaquetada, el árbol de accesibilidad mostró el panel activo bajo su pestaña. Tras abrir **Opciones** con el ratón y volver a **Vista** con Flecha izquierda, **Mostrar detalles** seguía activado. Tab llevó el foco a ese control.
 
+### Indicadores de progreso
+
+`FluentElement.ProgressBar(id, value)` y `FluentElement.ProgressRing(id, value)` aceptan una fracción entre 0 y 1. `.Progress(() => value)` lee la fracción al pintar. Pasar o devolver `null` indica actividad sin porcentaje. Si el valor llega de una tarea externa, el host puede solicitar un cuadro con `InvalidateDrawing()`. `Text` asigna el nombre accesible, y UI Automation expone el rango como solo lectura cuando hay un valor determinado.
+
+El smoke de Release verificó los píxeles de la barra y el anillo, una lectura por cuadro visible, la transición a modo indeterminado y el regreso a un valor determinado. También comprobó que la animación se detiene con movimiento reducido y que el indicador fuera del área visible no mantiene el motor activo.
+
+En la galería Release x64 empaquetada, mover **Intensidad** cambió el valor accesible de los dos indicadores de `0.35` a `0.75`. Al activar **Cargando**, el anillo giró y dejó de exponer un porcentaje. Al desactivarlo recuperó `0.75`.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |

@@ -42,7 +42,9 @@ public sealed partial class HomePage : FluentPage
             .Ripple().Apply(widgets);
         FluentElement.Checkbox("checkbox", isChecked: null, isThreeState: true).Text("Seleccionar todo").Apply(widgets);
         FluentElement.Dropdown("language", ["Español", "English", "Français", "Português"]).Text("Idioma").Width(154).Apply(widgets);
-        FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad").Apply(widgets);
+        double progress = .35;
+        FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad")
+            .OnValueChanged(value => progress = value / 100).Apply(widgets);
         FluentElement.Button("toast").Text("Notificación").Ripple().OnClick(() =>
         {
             if (!FluentNotification.Show("FluentWinUI", "Pulsa para abrir la galería.", "open-gallery"))
@@ -68,6 +70,12 @@ public sealed partial class HomePage : FluentPage
             new("Vista", FluentElement.Toggle("gallery-details").Text("Mostrar detalles").Width(216)),
             new("Opciones", FluentElement.Checkbox("gallery-labels", isChecked: true).Text("Mostrar etiquetas").Width(216))])
             .Text("Pestañas de ejemplo").TextColor("#D3E6F2").Apply(page);
+        bool loading = false;
+        FluentElement.Panel("progress-examples").HStack(12).Child(
+            FluentElement.ProgressBar("progress-bar").Text("Progreso lineal").Width(210).VAlign(Align.Center).Progress(() => progress),
+            FluentElement.ProgressRing("progress-ring").Text("Progreso circular").VAlign(Align.Center)
+                .Progress(() => loading ? null : progress),
+            FluentElement.Toggle("progress-loading").Text("Cargando").Width(170).OnToggled(value => loading = value)).Apply(page);
         page.Apply(this);
     }
 

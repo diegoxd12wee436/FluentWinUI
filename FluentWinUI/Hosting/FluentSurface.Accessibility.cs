@@ -141,6 +141,8 @@ internal sealed partial class FluentSurface
             else if (node.Control is { Kind: ControlKind.Dropdown } dropdown)
                 peer.RaisePropertyChangedEvent(ValuePatternIdentifiers.ValueProperty,
                     dropdown.GetDropdownLabel((int)previous) ?? "", dropdown.GetDropdownLabel((int)current) ?? "");
+            else if (node.Control?.IsProgressIndicator == true)
+                peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, previous, current);
         }
 
         protected override IList<AutomationPeer> GetChildrenCore()
@@ -185,6 +187,7 @@ internal sealed partial class FluentSurface
                     continue;
                 if (!surface._scene.IsInteractive(box) && !surface._scene.TryGetRadioGroupBox(box.Node, out _) &&
                     !surface._scene.TryGetDropdownBox(box.Node, out _) && !surface._scene.TryGetTabBox(box.Node, out _) &&
+                    !surface._scene.TryGetProgressBox(box.Node, out _) &&
                     !(box.Node.IsScrollContainer && surface._scene.IsFocusable(box)))
                     continue;
                 children.Add(PeerFor(box.Node));
@@ -203,6 +206,7 @@ internal sealed partial class FluentSurface
             surface._scene.TryGetRadioGroupBox(node, out _) ||
             surface._scene.TryGetDropdownBox(node, out _) ||
             surface._scene.TryGetTabBox(node, out _) ||
+            surface._scene.TryGetProgressBox(node, out _) ||
             (node.IsScrollContainer && surface._scene.TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0);
     }
 
@@ -224,6 +228,7 @@ internal sealed partial class FluentSurface
             ControlKind.Radio => AutomationControlType.RadioButton,
             ControlKind.Tab => AutomationControlType.TabItem,
             ControlKind.Slider => AutomationControlType.Slider,
+            ControlKind.ProgressBar or ControlKind.ProgressRing => AutomationControlType.ProgressBar,
             ControlKind.Dropdown => AutomationControlType.ComboBox,
             _ when node.DropdownOwner is not null => AutomationControlType.ListItem,
             _ when node.IsRadioGroup => AutomationControlType.Group,
@@ -234,7 +239,7 @@ internal sealed partial class FluentSurface
         protected override bool IsControlElementCore() => true;
         protected override bool IsContentElementCore() => true;
         protected override bool IsKeyboardFocusableCore() => !node.IsRadioGroup && !node.IsTabGroup &&
-            node.TabPanelOwner is null && !IsOffscreenCore();
+            node.TabPanelOwner is null && Control?.IsProgressIndicator != true && !IsOffscreenCore();
         protected override bool HasKeyboardFocusCore() => surface._scene.Focused == node;
         protected override bool IsEnabledCore() => !IsOffscreenCore();
         protected override bool IsOffscreenCore() => !TryGetAccessibleBounds(out _);
@@ -244,6 +249,7 @@ internal sealed partial class FluentSurface
                 !node.IsRadioGroup && !node.IsTabGroup && node.TabPanelOwner is null => this,
             PatternInterface.Toggle when Control?.Kind is ControlKind.Toggle or ControlKind.Checkbox => this,
             PatternInterface.RangeValue when Control?.Kind == ControlKind.Slider => this,
+            PatternInterface.RangeValue when Control is { IsProgressIndicator: true, ProgressValue: not null } => this,
             PatternInterface.ExpandCollapse or PatternInterface.Value when Control?.Kind == ControlKind.Dropdown => this,
             PatternInterface.Selection when node.IsRadioGroup || node.IsTabGroup => this,
             PatternInterface.SelectionItem when Control?.Kind is ControlKind.Radio or ControlKind.Tab => this,
@@ -279,7 +285,8 @@ internal sealed partial class FluentSurface
         private bool TryGetAccessibleBounds(out UiRect bounds)
         {
             if (surface._scene.TryGetInteractiveBox(node, out var box) || surface._scene.TryGetRadioGroupBox(node, out box) ||
-                surface._scene.TryGetDropdownBox(node, out box) || surface._scene.TryGetTabBox(node, out box))
+                surface._scene.TryGetDropdownBox(node, out box) || surface._scene.TryGetTabBox(node, out box) ||
+                surface._scene.TryGetProgressBox(node, out box))
             {
                 bounds = box.Bounds;
                 return true;
@@ -355,15 +362,17 @@ internal sealed partial class FluentSurface
                 surface.RequestFrame();
         }
 
-        public bool IsReadOnly => IsOffscreenCore();
+        public bool IsReadOnly => Control?.IsProgressIndicator == true || IsOffscreenCore();
         public double LargeChange => SmallChange * 10;
-        public double SmallChange => Control?.Step ?? 0;
+        public double SmallChange => Control?.IsProgressIndicator == true ? double.NaN : Control?.Step ?? 0;
         public double Maximum => Control?.Maximum ?? 0;
         public double Minimum => Control?.Minimum ?? 0;
         public double Value => Control?.Value ?? 0;
 
         public void SetValue(double value)
         {
+            if (Control?.IsProgressIndicator == true)
+                throw new InvalidOperationException("This range is read-only.");
             if (value < Minimum || value > Maximum || !double.IsFinite(value))
                 throw new ArgumentOutOfRangeException(nameof(value));
             if (surface._scene.SetControlValue(node, value))
