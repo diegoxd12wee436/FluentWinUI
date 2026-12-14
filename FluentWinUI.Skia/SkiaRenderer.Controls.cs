@@ -54,9 +54,9 @@ public sealed partial class SkiaRenderer
             DrawFill(canvas, thumb, MathF.Min(knob / 2, radius), ToSkia(appearance.Thumb ?? new UiColor(255, 255, 255)));
             label.Right = track.Left - 6;
         }
-        else if (node.Control is { Kind: ControlKind.Checkbox } checkbox)
+        else if (node.Control is { Kind: ControlKind.Checkbox or ControlKind.Radio } choice)
         {
-            DrawCheckbox(canvas, rect, checkbox.IsChecked, node.Text.Length > 0 || node.Style.Icon is not null,
+            DrawChoiceIndicator(canvas, rect, choice, node.Text.Length > 0 || node.Style.Icon is not null,
                 scene.Palette, ref label);
         }
         else if (node.Control is { Kind: ControlKind.Slider } slider && rect.Width > 24)
@@ -72,7 +72,7 @@ public sealed partial class SkiaRenderer
         }
     }
 
-    private void DrawCheckbox(SKCanvas canvas, SKRect rect, bool? isChecked, bool hasLabel,
+    private void DrawChoiceIndicator(SKCanvas canvas, SKRect rect, ElementControl control, bool hasLabel,
         FluentPalette palette, ref SKRect label)
     {
         float size = Math.Min(18, Math.Min(rect.Width, rect.Height) - 6);
@@ -81,6 +81,24 @@ public sealed partial class SkiaRenderer
 
         float left = hasLabel ? rect.Left + Math.Min(12, (rect.Width - size) / 2) : rect.MidX - size / 2;
         var mark = SKRect.Create(left, rect.MidY - size / 2, size, size);
+        if (hasLabel)
+            label.Left = Math.Max(label.Left, mark.Right + 4);
+
+        bool? isChecked = control.IsChecked;
+        if (control.Kind == ControlKind.Radio)
+        {
+            bool selected = isChecked == true;
+            var color = palette[selected ? ThemeColor.AccentButton : ThemeColor.SecondaryText];
+            DrawFill(canvas, mark, size / 2, ToSkia(palette[ThemeColor.SurfaceRaised]));
+            DrawBorder(canvas, mark, size / 2, new ElementBorder(color, selected ? 2 : 1));
+            if (selected)
+            {
+                _paint.Color = ToSkia(color);
+                canvas.DrawCircle(mark.MidX, mark.MidY, size / 4, _paint);
+            }
+            return;
+        }
+
         bool active = isChecked != false;
         DrawFill(canvas, mark, 3, ToSkia(palette[active ? ThemeColor.AccentButton : ThemeColor.SurfaceRaised]));
         if (!active)
@@ -100,7 +118,5 @@ public sealed partial class SkiaRenderer
             _paint.StrokeWidth = 1;
         }
 
-        if (hasLabel)
-            label.Left = Math.Max(label.Left, mark.Right + 4);
     }
 }

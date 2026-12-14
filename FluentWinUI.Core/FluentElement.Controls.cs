@@ -1,7 +1,7 @@
 namespace FluentWinUI.Core;
 
 public enum ToggleVariant { Classic, Compact, Pill, Square, Outline, Soft, Bold, Minimal, Segmented, Contrast }
-public enum ControlKind { Toggle, Slider, Checkbox }
+public enum ControlKind { Toggle, Slider, Checkbox, Radio }
 
 internal readonly record struct ToggleAppearance(UiColor? On, UiColor? Off, UiColor? Thumb,
     float? Width, float? Height, float? Radius, float? ThumbInset);
@@ -115,6 +115,7 @@ public partial class FluentElement
 public sealed class ElementControl
 {
     private readonly Action<double>? _changed;
+    private double _value;
 
     internal ElementControl(ControlKind kind, ToggleVariant variant, double minimum, double maximum, double step,
         double value, Action<double>? changed)
@@ -124,7 +125,7 @@ public sealed class ElementControl
         Minimum = minimum;
         Maximum = maximum;
         Step = step;
-        Value = Snap(value);
+        _value = Snap(value);
         _changed = changed;
     }
 
@@ -133,10 +134,18 @@ public sealed class ElementControl
     public double Minimum { get; }
     public double Maximum { get; }
     public double Step { get; }
-    public double Value { get; private set; }
+    public double Value => RadioSelection is { } group ? Convert.ToDouble(group.SelectedIndex == RadioIndex) : _value;
     public bool IsThreeState { get; internal init; }
-    public bool? IsChecked => Kind is ControlKind.Checkbox or ControlKind.Toggle ? ReadCheckedState(Value) : null;
+    public bool? IsChecked => Kind is ControlKind.Checkbox or ControlKind.Toggle or ControlKind.Radio ? ReadCheckedState(Value) : null;
     internal ToggleAppearance ToggleAppearance { get; init; }
+    internal RadioSelection? RadioSelection { get; private set; }
+    internal int RadioIndex { get; private set; }
+
+    internal void JoinRadioGroup(RadioSelection group, int index)
+    {
+        RadioSelection = group;
+        RadioIndex = index;
+    }
 
     internal static bool? ReadCheckedState(double value) => value switch { 1 => true, 2 => null, _ => false };
 
@@ -145,7 +154,7 @@ public sealed class ElementControl
         value = Snap(value);
         if (value == Value)
             return false;
-        Value = value;
+        _value = value;
         return true;
     }
 

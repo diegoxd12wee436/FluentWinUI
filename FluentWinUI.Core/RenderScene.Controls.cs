@@ -51,6 +51,23 @@ public sealed partial class RenderScene
         return false;
     }
 
+    public bool TryGetRadioGroupBox(RenderNode node, out LayoutBox box)
+    {
+        if (node.IsRadioGroup)
+        {
+            foreach (var candidate in _boxes)
+            {
+                if (candidate.Node == node && IsInPopupScope(candidate) && IsVisible(candidate, candidate.Bounds))
+                {
+                    box = candidate;
+                    return true;
+                }
+            }
+        }
+        box = default;
+        return false;
+    }
+
     public bool FocusNode(RenderNode node)
     {
         foreach (var box in _boxes)
@@ -65,6 +82,7 @@ public sealed partial class RenderScene
 
     public bool MoveFocus(bool reverse)
     {
+        var currentGroup = Focused?.Control?.RadioSelection;
         int start = reverse ? _boxes.Count : -1;
         for (int i = 0; Focused is not null && i < _boxes.Count; i++)
         {
@@ -77,11 +95,12 @@ public sealed partial class RenderScene
         int step = reverse ? -1 : 1;
         for (int i = start + step; i >= 0 && i < _boxes.Count; i += step)
         {
-            if (IsFocusable(_boxes[i]))
-            {
-                Focused = _boxes[i].Node;
-                return true;
-            }
+            var box = _boxes[i];
+            var group = box.Node.Control?.RadioSelection;
+            if ((group is not null && group == currentGroup) || !IsFocusable(box))
+                continue;
+            Focused = group is not null && TryGetInteractiveBox(group.Selected, out _) ? group.Selected : box.Node;
+            return true;
         }
         if (!IsPopupOpen)
             return false;
@@ -91,6 +110,32 @@ public sealed partial class RenderScene
             return MoveFocus(reverse);
         }
         return true; // Tab stays in the popup even when it has no focusable children.
+    }
+
+    /// <summary>Moves focus and selection within the focused radio group, wrapping at its ends.</summary>
+    public bool MoveRadioFocus(bool reverse)
+    {
+        if (Focused?.Control is not { RadioSelection: { } group } control)
+            return false;
+
+        int index = control.RadioIndex;
+        int step = reverse ? -1 : 1;
+        for (int remaining = group.Options.Length - 1; remaining > 0; remaining--)
+        {
+            index += step;
+            if (index < 0)
+                index = group.Options.Length - 1;
+            else if (index == group.Options.Length)
+                index = 0;
+
+            var option = group.Options[index];
+            if (FocusNode(option))
+            {
+                SetValue(option, option.Control!, 1);
+                break;
+            }
+        }
+        return true;
     }
 
     public void ClearFocus() => Focused = null;
@@ -142,6 +187,9 @@ public sealed partial class RenderScene
                     var next = control.IsChecked switch { false => 1, true when control.IsThreeState => 2, _ => 0 };
                     SetValue(node, control, next);
                     break;
+                case ControlKind.Radio:
+                    SetValue(node, control, 1);
+                    break;
             }
         }
         node.Click?.Invoke();
@@ -149,6 +197,19 @@ public sealed partial class RenderScene
 
     private bool SetValue(RenderNode node, ElementControl control, double value)
     {
+        if (control.RadioSelection is { } group)
+        {
+            if (value <= .5 || group.SelectedIndex == control.RadioIndex)
+                return false;
+
+            var previousOption = group.Selected;
+            group.Select(control.RadioIndex);
+            ControlValueChanged?.Invoke(previousOption, 1, 0);
+            ControlValueChanged?.Invoke(node, 0, 1);
+            group.NotifyChanged(control.RadioIndex);
+            return true;
+        }
+
         long now = _clock.GetTimestamp();
         float from = control.Kind == ControlKind.Toggle ? GetTogglePosition(node, now) : 0;
         double previous = control.Value;

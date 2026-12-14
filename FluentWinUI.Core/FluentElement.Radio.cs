@@ -1,0 +1,59 @@
+namespace FluentWinUI.Core;
+
+public partial class FluentElement
+{
+    private (string[] Labels, int SelectedIndex, Action<int>? Changed)? _radioGroup;
+
+    /// <summary>Creates an independent radio button. Activating it selects it.</summary>
+    public static FluentElement Radio(string id, bool isSelected = false)
+    {
+        var element = Button(id).UseButtonTheme().TextAlign(TextAlignment.Left);
+        element._controlFactory = () => new(ControlKind.Radio, default, 0, 1, 1, isSelected ? 1 : 0, element._valueChanged);
+        return element;
+    }
+
+    /// <summary>Creates radio buttons with one selected option and arrow-key navigation.</summary>
+    /// <param name="id">The group's ID.</param>
+    /// <param name="labels">The labels of the options, in navigation order.</param>
+    /// <param name="selectedIndex">The zero-based index of the initially selected option.</param>
+    /// <param name="selectionChanged">Called with the new zero-based index after a selection change.</param>
+    public static FluentElement RadioGroup(string id, ReadOnlySpan<string> labels, int selectedIndex = 0,
+        Action<int>? selectionChanged = null)
+    {
+        var options = labels.ToArray();
+        if (options.Length == 0 || Array.Exists(options, string.IsNullOrWhiteSpace))
+            throw new ArgumentException("A radio group needs at least one option and every option needs a label.", nameof(labels));
+        ArgumentOutOfRangeException.ThrowIfNegative(selectedIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedIndex, options.Length);
+        var element = Panel(id);
+        element._radioGroup = (options, selectedIndex, selectionChanged);
+        return element;
+    }
+
+    private RenderNode CreateRadioGroup(string[] labels, int selectedIndex, Action<int>? changed)
+    {
+        var selection = new RadioSelection(labels.Length, selectedIndex, changed);
+        for (int i = 0; i < labels.Length; i++)
+        {
+            var option = Radio($"option-{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}").Text(labels[i]).CreateNode();
+            option.Control!.JoinRadioGroup(selection, i);
+            selection.Options[i] = option;
+        }
+
+        var children = new List<RenderNode>(selection.Options);
+        foreach (var child in _children)
+            RenderNode.AddChild(children, child);
+        return selection.Owner = CreateNode(children.ToArray(), selection);
+    }
+}
+
+internal sealed class RadioSelection(int optionCount, int selectedIndex, Action<int>? changed)
+{
+    public RenderNode? Owner { get; set; }
+    public RenderNode[] Options { get; } = new RenderNode[optionCount];
+    public int SelectedIndex { get; private set; } = selectedIndex;
+    public RenderNode Selected => Options[SelectedIndex];
+
+    public void Select(int index) => SelectedIndex = index;
+    public void NotifyChanged(int index) => changed?.Invoke(index);
+}

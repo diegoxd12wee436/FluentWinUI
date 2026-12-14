@@ -48,6 +48,8 @@ public sealed partial class HomePage : FluentPage
                 ShowMessage("Notificación", "Windows no pudo mostrar la notificación.");
         }).Apply(widgets);
         widgets.Apply(page);
+        FluentElement.RadioGroup("difficulty", ["Normal", "Difícil"]).Text("Dificultad")
+            .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor("#D3E6F2").HStack(10).Apply(page);
         var examples = FluentElement.Panel("interactive-examples").HStack(12);
         AddVirtualList(examples);
         AddCustomDrawing(examples);

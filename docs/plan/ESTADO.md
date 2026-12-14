@@ -173,6 +173,14 @@ El smoke de Release verificó el foco, el clic sobre la etiqueta, la ruta de act
 
 En la galería Release x64 empaquetada, **Seleccionar todo** apareció como casilla en el árbol de accesibilidad. Se comprobó en pantalla el paso de indeterminada a desmarcada con un clic en la etiqueta, a marcada con Espacio y de vuelta a indeterminada con Enter.
 
+### Botones de radio
+
+`FluentElement.RadioGroup(id, ["Normal", "Difícil"], selectedIndex: 0, selectionChanged: OnDifficultyChanged)` mantiene una sola opción seleccionada y entrega su índice al cambiar. Tab entra por la opción seleccionada. Las flechas mueven el foco y la selección dentro del grupo y vuelven al otro extremo al llegar al final. `FluentElement.Radio(id)` crea un botón independiente.
+
+El smoke de Release comprobó la selección por clic y teclado, la vuelta en ambos sentidos, una sola parada de Tab, el dibujo de la opción seleccionada y el aislamiento de estado entre grupos montados. WinUI expone el grupo y sus opciones con los patrones Selection y SelectionItem.
+
+En la galería Release x64 empaquetada, **Dificultad** apareció como grupo con dos botones de radio seleccionables. Las flechas cambiaron la selección en ambos sentidos, Tab salió del grupo y Shift+Tab regresó a la opción seleccionada.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |

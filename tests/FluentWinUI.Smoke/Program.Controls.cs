@@ -65,6 +65,7 @@ internal static partial class Program
         CheckFractionalButton(renderer);
         CheckAsyncClick(renderer);
         CheckCheckbox(renderer);
+        CheckRadioGroup(renderer);
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
     }
 
@@ -125,6 +126,67 @@ internal static partial class Program
             scene.Activate(two) && two.Control?.IsChecked == false,
             "A two-state checkbox can start mixed and then alternate between unchecked and checked.");
         Console.WriteLine("Checkbox pointer, keyboard, states, change notifications and theme painting passed.");
+    }
+
+    private static void CheckRadioGroup(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(360, 260);
+        using var canvas = new SKCanvas(bitmap);
+        var changes = new List<int>();
+        var group = FluentElement.RadioGroup("difficulty", ["Normal", "Difícil", "Experto"], selectedIndex: 1,
+            selectionChanged: changes.Add).HStack(6);
+        var scene = new RenderScene();
+        FluentElement.Button("before").Text("Before").Apply(scene);
+        group.Apply(scene);
+        FluentElement.Radio("standalone").Text("Standalone").Apply(scene);
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        var groupNode = FindBox(scene, "difficulty").Node;
+        var first = FindBox(scene, "option-0");
+        var second = FindBox(scene, "option-1");
+        var third = FindBox(scene, "option-2");
+        var standalone = FindBox(scene, "standalone").Node;
+        scene.ControlValueChanged += (node, _, _) =>
+        {
+            if (node.RadioGroup == groupNode)
+                Require(first.Node.Control!.Value + second.Node.Control!.Value + third.Node.Control!.Value == 1,
+                    "Observers always see exactly one selected option during a group transition.");
+        };
+        Require(groupNode.SelectedRadioOption == second.Node && second.Node.RadioGroup == groupNode && changes.Count == 0,
+            "The group has one initial selection and stable option ownership.");
+
+        renderer.Draw(canvas, scene);
+        var accent = scene.Palette[ThemeColor.AccentButton];
+        var dot = new SKColor(accent.Red, accent.Green, accent.Blue);
+        Require(bitmap.GetPixel((int)second.Bounds.X + 21, (int)(second.Bounds.Y + second.Bounds.Height / 2)) == dot &&
+            bitmap.GetPixel((int)first.Bounds.X + 21, (int)(first.Bounds.Y + first.Bounds.Height / 2)) != dot,
+            "Only the selected radio button paints the accent dot.");
+
+        Require(scene.MoveFocus(reverse: false) && scene.Focused?.Id == "before" &&
+            scene.MoveFocus(reverse: false) && scene.Focused == second.Node &&
+            scene.MoveFocus(reverse: false) && scene.Focused == standalone &&
+            scene.MoveFocus(reverse: true) && scene.Focused == second.Node,
+            "Tab and Shift+Tab give the selected option the group's single tab stop.");
+        Require(scene.MoveRadioFocus(reverse: false) && scene.Focused == third.Node && groupNode.SelectedRadioOption == third.Node &&
+            scene.MoveRadioFocus(reverse: false) && scene.Focused == first.Node && groupNode.SelectedRadioOption == first.Node,
+            "Forward arrows select the next option and wrap.");
+        Require(scene.MoveRadioFocus(reverse: true) && scene.Focused == third.Node && groupNode.SelectedRadioOption == third.Node,
+            "Backward arrows wrap to the last option.");
+        var (x, y) = Center(second);
+        Require(scene.PressPointer(x, y), "The radio label takes pointer input.");
+        scene.ReleasePointer(x, y)?.Invoke();
+        Require(scene.Focused == second.Node && groupNode.SelectedRadioOption == second.Node && scene.Activate(second.Node) &&
+            !scene.SetControlValue(second.Node, 0) && changes.SequenceEqual(new[] { 2, 0, 2, 1 }),
+            "Pointer selection replaces the previous option and repeating activation or clearing it cannot deselect the group.");
+        Require(scene.Activate(standalone) && standalone.Control?.IsChecked == true && groupNode.SelectedRadioOption == second.Node,
+            "An independent radio button keeps separate selection state.");
+
+        var otherScene = new RenderScene();
+        group.Apply(otherScene);
+        otherScene.Arrange(360, 260, renderer);
+        Require(scene.SetControlValue(third.Node, 1) && groupNode.SelectedRadioOption == third.Node &&
+            FindBox(otherScene, "difficulty").Node.SelectedRadioOption?.Id == "option-1",
+            "Programmatic selection preserves exclusivity and each mounted group keeps its own selection.");
+        Console.WriteLine("Radio groups paint one selection, support pointer and wrapped arrows, and take one tab stop.");
     }
 
     private static void CheckAsyncClick(SkiaRenderer renderer)

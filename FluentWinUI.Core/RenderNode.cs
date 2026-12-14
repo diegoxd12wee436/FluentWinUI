@@ -21,8 +21,12 @@ public sealed partial class RenderNode
     public UiColor? RippleColor { get; internal init; }
     public ElementStyle Style { get; }
     public bool IsScrollContainer => ScrollPosition is not null || VirtualList is not null;
+    public bool IsRadioGroup => RadioSelection is not null;
+    public RenderNode? SelectedRadioOption => RadioSelection?.Selected;
+    public RenderNode? RadioGroup => Control?.RadioSelection?.Owner;
     public ElementTransform Transform { get; internal init; } = ElementTransform.Identity;
     internal Action? Click { get; }
+    internal RadioSelection? RadioSelection { get; init; }
     internal RenderNode[] Children { get; }
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
     internal ElementLayout Layout { get; init; }

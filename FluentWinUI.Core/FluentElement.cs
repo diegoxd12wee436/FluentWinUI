@@ -106,7 +106,10 @@ public partial class FluentElement : IFluentParent
     }
 
     internal RenderNode CreateNode() =>
-        new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } click ? GuardAsyncClick(click) : _click, _children.ToArray())
+        _radioGroup is { } group ? CreateRadioGroup(group.Labels, group.SelectedIndex, group.Changed) : CreateNode(_children.ToArray());
+
+    private RenderNode CreateNode(RenderNode[] children, RadioSelection? radioSelection = null) =>
+        new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } click ? GuardAsyncClick(click) : _click, children)
         {
             Transition = _transition,
             Layout = _layout,
@@ -120,6 +123,7 @@ public partial class FluentElement : IFluentParent
             ScrollPosition = _scrolls ? _scrollPosition ?? new ScrollPosition() : null,
             IsCard = _isCard,
             Control = _controlFactory?.Invoke(),
+            RadioSelection = radioSelection,
             TextBox = this as FluentTextBox,
             RippleColor = _rippleColor,
             Drawing = Drawing,

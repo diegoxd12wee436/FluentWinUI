@@ -68,6 +68,9 @@ internal sealed partial class FluentSurface
         {
             if (args.Key is VirtualKey.Space or VirtualKey.Enter)
                 args.Handled = args.KeyStatus.WasKeyDown || _scene.Activate(node);
+            else if ((args.Key is VirtualKey.Left or VirtualKey.Up or VirtualKey.Right or VirtualKey.Down) &&
+                _scene.MoveRadioFocus(args.Key is VirtualKey.Left or VirtualKey.Up))
+                args.Handled = true;
             else if (node.Control is { Kind: ControlKind.Slider } slider &&
                 args.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down or VirtualKey.Home or VirtualKey.End)
             {
@@ -94,9 +97,18 @@ internal sealed partial class FluentSurface
 
         public void OnControlValueChanged(RenderNode node, double previous, double current)
         {
-            if (node.Control?.Kind is ControlKind.Toggle or ControlKind.Checkbox && _peers.TryGetValue(node, out var peer))
+            if (!_peers.TryGetValue(node, out var peer))
+                return;
+
+            if (node.Control?.Kind is ControlKind.Toggle or ControlKind.Checkbox)
                 peer.RaisePropertyChangedEvent(TogglePatternIdentifiers.ToggleStateProperty,
                     ToToggleState(previous), ToToggleState(current));
+            else if (node.Control?.Kind == ControlKind.Radio)
+            {
+                peer.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, previous == 1, current == 1);
+                if (current == 1)
+                    peer.RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
+            }
         }
 
         protected override IList<AutomationPeer> GetChildrenCore()
@@ -115,23 +127,31 @@ internal sealed partial class FluentSurface
                         children.Add(nativePeer);
                     continue;
                 }
-                if (!surface._scene.IsInteractive(box) &&
+                if (box.Node.RadioGroup is not null)
+                    continue;
+                if (!surface._scene.IsInteractive(box) && !surface._scene.TryGetRadioGroupBox(box.Node, out _) &&
                     !(box.Node.IsScrollContainer && surface._scene.IsFocusable(box)))
                     continue;
-                if (!_peers.TryGetValue(box.Node, out var peer))
-                    _peers.Add(box.Node, peer = new ElementPeer(surface, this, box.Node));
-                children.Add(peer);
+                children.Add(PeerFor(box.Node));
             }
             return children;
         }
 
+        public ElementPeer PeerFor(RenderNode node)
+        {
+            if (!_peers.TryGetValue(node, out var peer))
+                _peers.Add(node, peer = new ElementPeer(surface, this, node));
+            return peer;
+        }
+
         private bool IsExposed(RenderNode node) => surface._scene.TryGetInteractiveBox(node, out _) ||
+            surface._scene.TryGetRadioGroupBox(node, out _) ||
             (node.IsScrollContainer && surface._scene.TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0);
     }
 
     [WinRT.GeneratedWinRTExposedType]
     private sealed partial class ElementPeer(FluentSurface surface, SurfacePeer parent, RenderNode node) : AutomationPeer,
-        IInvokeProvider, IToggleProvider, IRangeValueProvider
+        IInvokeProvider, IToggleProvider, IRangeValueProvider, ISelectionProvider, ISelectionItemProvider
     {
         private ElementControl? Control => node.Control;
 
@@ -140,22 +160,38 @@ internal sealed partial class FluentSurface
         protected override AutomationControlType GetAutomationControlTypeCore() => Control?.Kind switch
         {
             ControlKind.Toggle or ControlKind.Checkbox => AutomationControlType.CheckBox,
+            ControlKind.Radio => AutomationControlType.RadioButton,
             ControlKind.Slider => AutomationControlType.Slider,
+            _ when node.IsRadioGroup => AutomationControlType.Group,
             _ => node.IsScrollContainer ? AutomationControlType.Pane : AutomationControlType.Button
         };
         protected override bool IsControlElementCore() => true;
         protected override bool IsContentElementCore() => true;
-        protected override bool IsKeyboardFocusableCore() => !IsOffscreenCore();
+        protected override bool IsKeyboardFocusableCore() => !node.IsRadioGroup && !IsOffscreenCore();
         protected override bool HasKeyboardFocusCore() => surface._scene.Focused == node;
         protected override bool IsEnabledCore() => !IsOffscreenCore();
         protected override bool IsOffscreenCore() => !TryGetAccessibleBounds(out _);
         protected override object? GetPatternCore(PatternInterface patternInterface) => patternInterface switch
         {
-            PatternInterface.Invoke when Control is null && !node.IsScrollContainer => this,
+            PatternInterface.Invoke when Control is null && !node.IsScrollContainer && !node.IsRadioGroup => this,
             PatternInterface.Toggle when Control?.Kind is ControlKind.Toggle or ControlKind.Checkbox => this,
             PatternInterface.RangeValue when Control?.Kind == ControlKind.Slider => this,
+            PatternInterface.Selection when node.IsRadioGroup => this,
+            PatternInterface.SelectionItem when Control?.Kind == ControlKind.Radio => this,
             _ => null
         };
+
+        protected override IList<AutomationPeer> GetChildrenCore()
+        {
+            if (!node.IsRadioGroup)
+                return base.GetChildrenCore();
+
+            var options = new List<AutomationPeer>();
+            foreach (var box in surface._scene.Boxes)
+                if (box.Node.RadioGroup == node && surface._scene.IsInteractive(box))
+                    options.Add(parent.PeerFor(box.Node));
+            return options;
+        }
 
         protected override Rect GetBoundingRectangleCore()
         {
@@ -169,7 +205,7 @@ internal sealed partial class FluentSurface
 
         private bool TryGetAccessibleBounds(out UiRect bounds)
         {
-            if (surface._scene.TryGetInteractiveBox(node, out var box))
+            if (surface._scene.TryGetInteractiveBox(node, out var box) || surface._scene.TryGetRadioGroupBox(node, out box))
             {
                 bounds = box.Bounds;
                 return true;
@@ -196,6 +232,32 @@ internal sealed partial class FluentSurface
         void IInvokeProvider.Invoke() => Activate();
         void IToggleProvider.Toggle() => Activate();
         public ToggleState ToggleState => ToToggleState(Control?.Value ?? 0);
+        bool ISelectionProvider.CanSelectMultiple => false;
+        bool ISelectionProvider.IsSelectionRequired => true;
+        IRawElementProviderSimple[] ISelectionProvider.GetSelection() => node.SelectedRadioOption is { } selected
+            ? [ProviderFromPeer(parent.PeerFor(selected))] : [];
+
+        bool ISelectionItemProvider.IsSelected => Control?.IsChecked == true;
+        IRawElementProviderSimple? ISelectionItemProvider.SelectionContainer => node.RadioGroup is { } group
+            ? ProviderFromPeer(parent.PeerFor(group)) : null;
+        void ISelectionItemProvider.Select() => Activate();
+        void ISelectionItemProvider.AddToSelection()
+        {
+            if (node.RadioGroup is { } group && group.SelectedRadioOption != node)
+                throw new InvalidOperationException("The radio group already has a selected option.");
+            Activate();
+        }
+
+        void ISelectionItemProvider.RemoveFromSelection()
+        {
+            if (Control?.IsChecked != true)
+                return;
+            if (node.RadioGroup is not null)
+                throw new InvalidOperationException("The radio group requires a selected option.");
+            if (surface._scene.SetControlValue(node, 0))
+                surface.RequestFrame();
+        }
+
         public bool IsReadOnly => IsOffscreenCore();
         public double LargeChange => SmallChange * 10;
         public double SmallChange => Control?.Step ?? 0;
