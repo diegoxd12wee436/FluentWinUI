@@ -15,6 +15,7 @@ internal static partial class Program
         CheckResponsiveLayout(renderer);
         CheckGridCells(renderer);
         CheckPopupLayer(renderer);
+        CheckTooltip(renderer);
         var scene = new RenderScene();
         var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
         string? clicked = null;
@@ -197,6 +198,69 @@ internal static partial class Program
         RequireNear(centered.Y, 35, "Unanchored popups are centered vertically");
         Require(scene.Focused is null && scene.MoveFocus(reverse: false), "A passive popup still prevents Tab from leaving its scope.");
         Console.WriteLine("Popup stacking, paint order, viewport clipping, focus capture and outside dismissal passed.");
+    }
+
+    private static void CheckTooltip(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(360, 170);
+        using var canvas = new SKCanvas(bitmap);
+        var clock = new TestClock();
+        var scene = new RenderScene(clock);
+        int clicks = 0;
+        FluentElement.Panel("root").Overlay().Child(
+            FluentElement.Panel("scroller").Size(280, 150).VStack(0).Scroll(ScrollAxis.Vertical).Child(
+                FluentElement.Panel("clip").Size(80, 32).Child(FluentElement.Button("anchor").Size(80, 32)
+                    .Tooltip("Ayuda visible fuera del contenedor")),
+                FluentElement.Button("under-tooltip").Height(40).Background("#FF0000").OnClick(() => clicks++),
+                FluentElement.Panel("overflow").Height(240)),
+            FluentElement.Panel("passive-anchor").Size(48, 24).Margin(290, 0, 0, 0).Tooltip("Solo ayuda")).Apply(scene);
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        var anchor = FindBox(scene, "anchor").Node;
+
+        scene.MovePointer(20, 10);
+        clock.Advance(400);
+        scene.MovePointer(22, 12);
+        clock.Advance(99);
+        Require(scene.TooltipDelayRemaining == TimeSpan.FromMilliseconds(1) && !scene.AdvanceTooltip(),
+            "Pointer movement within the same anchor keeps the original 500 ms tooltip deadline.");
+        clock.Advance(1);
+        Require(scene.AdvanceTooltip() && scene.IsTooltipOpen && scene.Focused is null && !scene.IsPopupOpen,
+            "A tooltip opens at its deadline without taking focus or becoming modal.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        var tooltip = FindBox(scene, "tooltip").Bounds;
+        RequireNear(tooltip.Y, 38, "The tooltip opens a short distance below its anchor");
+        renderer.Draw(canvas, scene);
+        var surface = scene.Palette[ThemeColor.SurfaceRaised];
+        Require(bitmap.GetPixel(100, 43) == new SKColor(surface.Red, surface.Green, surface.Blue),
+            "Tooltip paint escapes the anchor clip and covers the next row.");
+        Require(scene.PressPointer(100, 43) && !scene.IsTooltipOpen, "A press on the tooltip dismisses it and reaches the button below.");
+        scene.ReleasePointer(100, 43)?.Invoke();
+        Require(clicks == 1, "The tooltip does not intercept clicks.");
+
+        scene.MovePointer(295, 9, supportsTooltips: false);
+        Require(scene.TooltipDelayRemaining is null, "Contact-only pointers do not schedule hover help.");
+        scene.MovePointer(295, 9);
+        clock.Advance(250);
+        scene.LeavePointer();
+        clock.Advance(250);
+        Require(!scene.AdvanceTooltip() && scene.TooltipDelayRemaining is null, "Leaving a passive anchor cancels its pending tooltip.");
+        scene.MovePointer(295, 9);
+        clock.Advance(500);
+        Require(scene.AdvanceTooltip(), "A noninteractive element can provide hover help.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(FindBox(scene, "tooltip").Bounds.Right <= bitmap.Width, "Help near the right edge is kept inside the viewport.");
+
+        scene.LeavePointer();
+        Require(scene.FocusNode(anchor), "The anchor can receive keyboard focus.");
+        scene.RequestFocusedTooltip();
+        clock.Advance(500);
+        Require(scene.AdvanceTooltip() && scene.Focused == anchor, "Contextual help also opens from keyboard focus.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(scene.ScrollBy(100, 43, 30) && !scene.IsTooltipOpen,
+            "Scrolling through an open tooltip moves the underlying viewport and dismisses the help.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(!scene.Boxes.ToArray().Any(box => box.Node.Id == "tooltip"), "Dismissed help is removed from the top layer.");
+        Console.WriteLine("Tooltip delay, focus, render placement, passive input and dismissal passed.");
     }
 
     private static void CheckPaintTransforms(SkiaRenderer renderer)

@@ -24,9 +24,12 @@ public sealed partial class RenderScene
             ClearFocus();
     }
 
-    public bool MovePointer(float x, float y)
+    public bool MovePointer(float x, float y) => MovePointer(x, y, supportsTooltips: true);
+
+    public bool MovePointer(float x, float y, bool supportsTooltips)
     {
         RememberPointer(x, y);
+        _pointerSupportsTooltips = supportsTooltips;
         bool sliding = false;
         if (_pressed is { Control.Kind: ControlKind.Slider } slider)
         {
@@ -38,6 +41,7 @@ public sealed partial class RenderScene
         var hit = HitTest(x, y);
         bool changed = hit?.Node != _hovered;
         UpdatePointerTargets(hit, _pressed);
+        UpdatePointerTooltip(pointerMoved: true);
         var target = _customCapture ?? _customHover;
         if (_pressed is null || _customCapture is not null)
             changed |= NotifyPointer(target, ElementPointerEventKind.Moved, target?.Node == hit?.Node);
@@ -48,6 +52,9 @@ public sealed partial class RenderScene
     {
         bool changed = _hovered is not null;
         _pointerInScene = false;
+        _hoverTooltipTarget = null;
+        if (!_tooltipFromFocus)
+            DismissTooltip();
         UpdatePointerTargets(null, _pressed);
         return changed;
     }
@@ -55,6 +62,7 @@ public sealed partial class RenderScene
     public bool PressPointer(float x, float y)
     {
         RememberPointer(x, y);
+        DismissTooltip();
         if (IsPopupOpen && _viewport.Contains(x, y) && !ContainsActivePopup(x, y))
             return DismissPopup();
 
@@ -91,6 +99,8 @@ public sealed partial class RenderScene
         var capture = _customCapture;
         _customCapture = null;
         _pointerInScene = false;
+        _hoverTooltipTarget = null;
+        DismissTooltip();
         UpdatePointerTargets(null, null);
         NotifyPointer(capture, ElementPointerEventKind.Canceled, false);
         return changed;
@@ -147,10 +157,11 @@ public sealed partial class RenderScene
 
         var pressed = canceled is null && _pressed is { } node && IsAvailable(node) ? node : null;
         UpdatePointerTargets(hit, pressed);
+        UpdatePointerTooltip(pointerMoved: false);
         NotifyPointer(canceled, ElementPointerEventKind.Canceled, false);
     }
 
-    private LayoutBox? HitTest(float x, float y)
+    private LayoutBox? HitTest(float x, float y, bool includeTooltips = false)
     {
         if (!_viewport.Contains(x, y))
             return null;
@@ -170,7 +181,8 @@ public sealed partial class RenderScene
             if (box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true) &&
                 (node.PointerHandler is not null || node.Click is not null || node.Style.HoverBackground is not null ||
                  node.Style.HoverToken is not null || (node.IsScrollContainer && IsFocusable(box)) ||
-                 node.Style.HoverScale != 1 || node.Style.HoverElevation > 0 || node.IsButton) &&
+                 node.Style.HoverScale != 1 || node.Style.HoverElevation > 0 || node.IsButton ||
+                 (includeTooltips && node.TooltipText is not null)) &&
                 (node.ContainsPoint?.Invoke(LocalPoint(box.Bounds, x, y)) ?? true))
             {
                 return box;

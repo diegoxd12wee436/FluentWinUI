@@ -181,6 +181,14 @@ El smoke de Release comprobó la selección por clic y teclado, la vuelta en amb
 
 En la galería Release x64 empaquetada, **Dificultad** apareció como grupo con dos botones de radio seleccionables. Las flechas cambiaron la selección en ambos sentidos, Tab salió del grupo y Shift+Tab regresó a la opción seleccionada.
 
+### Ayuda contextual
+
+`FluentElement.Tooltip(texto)` muestra un aviso temático después de 500 ms sobre el elemento o al llegar a él con el teclado. El aviso usa la capa superior de la escena para salir del recorte del contenedor. Conserva el foco y deja pasar los clics y la rueda. Esc, un clic o el desplazamiento cierran el aviso. `Tooltip(null)` lo elimina y WinUI expone el texto como ayuda en los controles accesibles.
+
+El smoke de Release verificó el plazo con un reloj controlado, la cancelación al salir, la ayuda sobre un elemento sin clic, la colocación junto al borde, la activación por foco y la entrada que sigue llegando al contenido de fondo.
+
+En la galería Release x64 empaquetada, el aviso de **Guardar** apareció al dejar el puntero sobre el botón y al llegar con Tab. Se cerró al apartar el puntero y con Esc sin quitar el foco del botón. El árbol de accesibilidad expuso el mismo texto de ayuda.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |

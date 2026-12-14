@@ -54,46 +54,51 @@ public sealed partial class RenderScene
     private void ArrangePopups(ITextMeasurer? textMeasurer)
     {
         foreach (var popup in _popups)
+            ArrangeTopLayer(popup.Content, GetPopupAnchor(popup.Anchor), gap: 0, textMeasurer);
+    }
+
+    private void ArrangeTopLayer(RenderNode content, UiRect? anchorBounds, float gap, ITextMeasurer? textMeasurer)
+    {
+        _arrangingPopup = content;
+        try
         {
-            _arrangingPopup = popup.Content;
-            try
-            {
-                if (ResolveVisibility(popup.Content, _viewport.Width) == ElementVisibility.Collapsed)
-                    continue;
+            if (ResolveVisibility(content, _viewport.Width) == ElementVisibility.Collapsed)
+                return;
 
-                float preferred = Coordinate(PreferredWidth(popup.Content, textMeasurer));
-                float width = preferred > 0 ? Math.Min(preferred, _viewport.Width) : _viewport.Width;
-                var slot = _viewport with { Width = width };
-                float height = Math.Min(_viewport.Height, MeasureSlotHeight(popup.Content, slot, textMeasurer, _viewport,
-                    fillWidth: true, _viewport.Width));
-                float x = (_viewport.Width - width) / 2;
-                float y = (_viewport.Height - height) / 2;
-                if (GetPopupAnchor(popup.Anchor) is { } anchor)
-                {
-                    x = Math.Clamp(anchor.X, 0, _viewport.Width - width);
-                    y = height <= _viewport.Height - anchor.Bottom || anchor.Y < height
-                        ? Math.Min(anchor.Bottom, _viewport.Height - height) : anchor.Y - height;
-                }
-
-                ArrangeNode(popup.Content, slot with { X = x, Y = y }, textMeasurer, _viewport,
-                    fillWidth: true, alignmentHeight: height, containerWidth: _viewport.Width,
-                    defaultVerticalAlignment: Align.Stretch);
-            }
-            finally
+            float preferred = Coordinate(PreferredWidth(content, textMeasurer));
+            float width = preferred > 0 ? Math.Min(preferred, _viewport.Width) : _viewport.Width;
+            var slot = _viewport with { Width = width };
+            float height = Math.Min(_viewport.Height, MeasureSlotHeight(content, slot, textMeasurer, _viewport,
+                fillWidth: true, _viewport.Width));
+            float x = (_viewport.Width - width) / 2;
+            float y = (_viewport.Height - height) / 2;
+            if (anchorBounds is { } anchor)
             {
-                _arrangingPopup = null;
+                x = Math.Clamp(anchor.X, 0, _viewport.Width - width);
+                float below = anchor.Bottom + gap;
+                float above = anchor.Y - height - gap;
+                y = height <= _viewport.Height - below || above < 0
+                    ? Math.Min(below, _viewport.Height - height) : above;
             }
+
+            ArrangeNode(content, slot with { X = x, Y = y }, textMeasurer, _viewport,
+                fillWidth: true, alignmentHeight: height, containerWidth: _viewport.Width,
+                defaultVerticalAlignment: Align.Stretch);
+        }
+        finally
+        {
+            _arrangingPopup = null;
         }
     }
 
-    private UiRect? GetPopupAnchor(RenderNode? anchor)
+    private UiRect? GetPopupAnchor(RenderNode? anchor, bool requireActiveScope = false)
     {
         if (anchor is null)
             return null;
 
         foreach (var box in _boxes)
         {
-            if (box.Node == anchor && IsVisible(box, box.Bounds))
+            if (box.Node == anchor && (!requireActiveScope || IsInPopupScope(box)) && IsVisible(box, box.Bounds))
                 return box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
         }
         return null;

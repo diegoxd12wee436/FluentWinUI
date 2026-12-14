@@ -138,12 +138,18 @@ public sealed partial class RenderScene
         return true;
     }
 
-    public void ClearFocus() => Focused = null;
+    public void ClearFocus()
+    {
+        Focused = null;
+        if (_tooltipFromFocus)
+            DismissTooltip();
+    }
 
     public bool Activate(RenderNode node)
     {
         if (!TryGetInteractiveBox(node, out var box))
             return false;
+        DismissTooltip();
         StartRipple(node, box.Bounds.X + box.Bounds.Width / 2, box.Bounds.Y + box.Bounds.Height / 2);
         ActivateControl(node);
         return true;

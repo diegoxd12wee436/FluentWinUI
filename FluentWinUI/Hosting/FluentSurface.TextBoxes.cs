@@ -57,6 +57,8 @@ internal sealed partial class FluentSurface
         }
 
         var editor = new NativeTextBox(field, node);
+        if (node.TooltipText is { } help)
+            AutomationProperties.SetHelpText(editor.Control, help);
         editor.ApplyColors(node.Style.ResolveColors(Palette));
         editor.Control.GotFocus += (_, _) =>
         {

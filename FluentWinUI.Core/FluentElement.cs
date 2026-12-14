@@ -10,6 +10,7 @@ public partial class FluentElement : IFluentParent
     private readonly string _id;
     private readonly List<RenderNode> _children = [];
     private string _text = "";
+    private string? _tooltipText;
     private bool _isButton;
     private bool _isCard;
     private Action? _click;
@@ -45,6 +46,13 @@ public partial class FluentElement : IFluentParent
     {
         ArgumentNullException.ThrowIfNull(text);
         _text = text;
+        return this;
+    }
+
+    /// <summary>Sets contextual help shown on hover or keyboard focus. Pass null to clear it.</summary>
+    public FluentElement Tooltip(string? text)
+    {
+        _tooltipText = string.IsNullOrWhiteSpace(text) ? null : text;
         return this;
     }
 
@@ -111,6 +119,7 @@ public partial class FluentElement : IFluentParent
     private RenderNode CreateNode(RenderNode[] children, RadioSelection? radioSelection = null) =>
         new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } click ? GuardAsyncClick(click) : _click, children)
         {
+            TooltipText = _tooltipText,
             Transition = _transition,
             Layout = _layout,
             Transform = _transform,

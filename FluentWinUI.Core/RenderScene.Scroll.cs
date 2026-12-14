@@ -47,6 +47,7 @@ public sealed partial class RenderScene
         if (!double.IsFinite(delta))
             return false;
 
+        DismissTooltip();
         for (int i = _scrollViewports.Count - 1; i >= 0; i--)
         {
             var viewport = _scrollViewports[i];
@@ -149,7 +150,8 @@ public sealed partial class RenderScene
         for (int i = viewport.PaintAfterBoxIndex + 1; i < _boxes.Count; i++)
         {
             var box = _boxes[i];
-            if (!box.IsHidden && box.Bounds.Contains(x, y) && (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
+            if (!box.IsPassiveTopLayer && !box.IsHidden && box.Bounds.Contains(x, y) &&
+                (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
                 (box.Node.Click is not null || CoversScrollViewport(box.Node.Style)))
                 return false;
         }

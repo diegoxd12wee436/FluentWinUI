@@ -36,7 +36,8 @@ internal sealed partial class FluentSurface
             return;
 
         ArrangeScene();
-        if (_scene.MovePointer((float)point.Position.X, (float)point.Position.Y))
+        if (_scene.MovePointer((float)point.Position.X, (float)point.Position.Y,
+            supportsTooltips: e.Pointer.PointerDeviceType != PointerDeviceType.Touch))
             RequestFrame();
     }
 
@@ -49,7 +50,10 @@ internal sealed partial class FluentSurface
     private void PressPointer(object sender, PointerRoutedEventArgs e)
     {
         if (IsEditorSource(e.OriginalSource))
+        {
+            _scene.DismissTooltip();
             return;
+        }
 
         var point = e.GetCurrentPoint(this);
         if (_activePointer is not null || (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse &&

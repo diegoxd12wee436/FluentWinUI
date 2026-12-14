@@ -35,6 +35,12 @@ internal sealed partial class FluentSurface
             return;
         }
 
+        if (args.Key == VirtualKey.Escape && _scene.DismissTooltip())
+        {
+            args.Handled = true;
+            return;
+        }
+
         if (args.Key != VirtualKey.Tab)
             return;
 
@@ -44,6 +50,7 @@ internal sealed partial class FluentSurface
         if (_scene.MoveFocus(reverse))
         {
             FocusSceneTarget();
+            _scene.RequestFocusedTooltip();
             args.Handled = true;
             RequestFrame();
         }
@@ -70,7 +77,10 @@ internal sealed partial class FluentSurface
                 args.Handled = args.KeyStatus.WasKeyDown || _scene.Activate(node);
             else if ((args.Key is VirtualKey.Left or VirtualKey.Up or VirtualKey.Right or VirtualKey.Down) &&
                 _scene.MoveRadioFocus(args.Key is VirtualKey.Left or VirtualKey.Up))
+            {
+                _scene.RequestFocusedTooltip();
                 args.Handled = true;
+            }
             else if (node.Control is { Kind: ControlKind.Slider } slider &&
                 args.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down or VirtualKey.Home or VirtualKey.End)
             {
@@ -156,6 +166,7 @@ internal sealed partial class FluentSurface
         private ElementControl? Control => node.Control;
 
         protected override string GetNameCore() => string.IsNullOrWhiteSpace(node.Text) ? node.Id : node.Text;
+        protected override string GetHelpTextCore() => node.TooltipText ?? "";
         protected override string GetAutomationIdCore() => node.Id;
         protected override AutomationControlType GetAutomationControlTypeCore() => Control?.Kind switch
         {

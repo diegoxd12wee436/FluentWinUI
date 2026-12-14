@@ -25,6 +25,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         IsTabStop = true;
         TabFocusNavigation = KeyboardNavigationMode.Once;
         RegisterPointerHandlers();
+        _scene.TooltipChanged += (_, _) => UpdateTooltipTimer();
         _scene.PopupChanged += (_, _) =>
         {
             _popupFocusDirty = true;
@@ -38,7 +39,10 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
             {
                 ArrangeScene();
                 if (_scene.MoveFocus(false))
+                {
                     FocusSceneTarget();
+                    _scene.RequestFocusedTooltip();
+                }
             }
             RequestFrame();
         };
@@ -104,6 +108,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         }
         _activePointer = null;
         _scrollGesture = null;
+        _tooltipTimer?.Stop();
         _scene.CancelPointer();
         _scene.FinishAnimations();
         ListenForAnimationFrames(false);

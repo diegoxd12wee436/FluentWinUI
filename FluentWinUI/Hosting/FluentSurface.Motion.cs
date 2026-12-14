@@ -65,6 +65,7 @@ internal sealed partial class FluentSurface
         }
         else
         {
+            _scene.DismissTooltip();
             _scene.FinishAnimations();
             _pageBackground?.FinishAnimations();
             ListenForAnimationFrames(false);

@@ -29,6 +29,7 @@ public readonly record struct LayoutBox(RenderNode Node, UiRect Bounds, float Co
     public float LayerOpacity { get; init; } = 1;
     public int LastDescendantIndex { get; init; }
     internal RenderNode? PopupRoot { get; init; }
+    internal bool IsPassiveTopLayer { get; init; }
 }
 
 public sealed partial class RenderScene
@@ -72,6 +73,7 @@ public sealed partial class RenderScene
         height = float.IsFinite(height) ? Math.Max(0, height) : 0;
         _viewport = new(0, 0, width, height);
         _boxes.Clear();
+        _hasTooltipTargets = false;
         _visibility.Clear();
         _widthVisibility.Clear();
         _responsiveLayouts.Clear();
@@ -89,6 +91,7 @@ public sealed partial class RenderScene
             ClearFocus();
         if (IsPopupOpen && Focused is null)
             MoveFocus(reverse: false);
+        ArrangeTooltip(textMeasurer);
     }
 
     private UiRect ArrangeNode(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,
@@ -213,8 +216,10 @@ public sealed partial class RenderScene
             ClipBounds = clip,
             LayerOpacity = layout.Opacity,
             PopupRoot = _arrangingPopup,
+            IsPassiveTopLayer = _arrangingPopup is not null && _arrangingPopup == _tooltipContent,
             LastDescendantIndex = _boxes.Count - 1
         };
+        _hasTooltipTargets |= node.TooltipText is not null;
         bool hidden = visibility == ElementVisibility.Hidden;
         if (node.IsCard || hidden || layout.Opacity != 1)
         {

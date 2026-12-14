@@ -112,6 +112,7 @@ public sealed partial class HomePage : FluentPage
         var buttons = FluentElement.Panel("button-samples").HStack(10);
 
         FluentElement.Button("save").Style(ButtonStyle).Text("Guardar")
+            .Tooltip("Prueba la acción del botón Guardar.")
             .Background("#245FC2").BorderRadius(10).Shadow("#4D123B84", offsetY: 2, blur: 6)
             .Hover(bg: "#2767C9", scale: 1.025).Animate(AnimationCurve.EaseOut, 145)
             .OnClick(() => ShowMessage("Guardar", "El botón sólido recibió el clic."))
