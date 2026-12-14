@@ -43,7 +43,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
             if (ReferenceEquals(args.OriginalSource, this) && _scene.Focused is null && FocusState == FocusState.Keyboard)
             {
                 ArrangeScene();
-                if (_scene.MoveFocus(false))
+                if (_scene.MoveFocus(reverse: IsShiftDown()))
                 {
                     FocusSceneTarget();
                     _scene.RequestFocusedTooltip();
@@ -99,6 +99,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         ObserveXamlRoot(XamlRoot);
         _layoutDirty = true;
         RequestFrame();
+        EnsureInitialKeyboardFocus();
     }
 
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
@@ -156,4 +157,43 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         _scene.ShowPopup(content, anchorToFocus ? _scene.Focused : null);
 
     internal bool DismissPopup() => _scene.DismissPopup();
+
+    internal RenderNode? FocusedElement => _scene.Focused;
+
+    internal void EnsureInitialKeyboardFocus() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (XamlRoot is not { } root)
+            return;
+        var current = FocusManager.GetFocusedElement(root);
+        if (current is Frame || current is not UIElement { IsTabStop: true })
+            Focus(FocusState.Keyboard);
+    });
+
+    internal bool FocusElement(RenderNode node)
+    {
+        if (XamlRoot is null)
+            return false;
+        ArrangeScene();
+        return SetSceneFocus(node);
+    }
+
+    internal bool FocusElement(string id)
+    {
+        if (XamlRoot is null)
+            return false;
+        ArrangeScene();
+        foreach (var box in _scene.Boxes)
+            if (StringComparer.Ordinal.Equals(box.Node.Id, id) && SetSceneFocus(box.Node))
+                return true;
+        return false;
+    }
+
+    private bool SetSceneFocus(RenderNode node)
+    {
+        if (!_scene.FocusNode(node))
+            return false;
+        FocusSceneTarget();
+        RequestFrame();
+        return true;
+    }
 }

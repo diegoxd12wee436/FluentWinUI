@@ -36,6 +36,9 @@ public sealed partial class RenderNode
     public RenderNode? DropdownOwner { get; internal set; }
     public ElementTransform Transform { get; internal init; } = ElementTransform.Identity;
     internal Action? Click { get; }
+    internal int TabIndex { get; init; }
+    internal Func<int>? ResolveTabIndex { get; init; }
+    internal Dictionary<FluentKey, Action>? KeyHandlers { get; init; }
     internal ChoiceSelection? ChoiceSelection { get; init; }
     internal RenderNode[] Children { get; }
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }

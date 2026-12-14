@@ -135,6 +135,9 @@ public partial class FluentElement : IFluentParent
         {
             TooltipText = _tooltipText,
             BadgeText = _badgeText,
+            TabIndex = _tabIndex,
+            ResolveTabIndex = _resolveTabIndex,
+            KeyHandlers = _keyHandlers is null ? null : new(_keyHandlers),
             Transition = _transition,
             Layout = _layout,
             Transform = _transform,

@@ -14,6 +14,7 @@ namespace FluentWinUI;
 internal sealed class LauncherWindow : FluentWindow
 {
     private const float FeatureHeight = 250;
+    private static readonly LauncherScene[] JournalScenes = Enum.GetValues<LauncherScene>();
     private readonly LauncherArtwork _artwork = new();
     private LauncherScene _journalSelection = LauncherScene.Signal;
     private double _journalDragOffset;
@@ -86,15 +87,16 @@ internal sealed class LauncherWindow : FluentWindow
             FluentElement.Panel("entries").CenteredStrip(() => (int)_journalSelection, () => _journalDragOffset,
                 itemWidthRatio: .52, gap: 12, minimumItemWidth: 210)
                 .Height(164).Padding(11).Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(13).Child(
-                Entry("La puerta de cobre", LauncherScene.Copper,
+                Entry(LauncherScene.Copper,
                     "Los exploradores encontraron un arco intacto al borde del barranco. Sigue las balizas ámbar para localizarlo."),
-                Entry("Señales del abismo", LauncherScene.Signal,
+                Entry(LauncherScene.Signal,
                     "La nueva baliza vuelve a transmitir. Escucha sus pulsos para encontrar el camino entre las islas."),
-                Entry("Refugio al anochecer", LauncherScene.Outpost,
+                Entry(LauncherScene.Outpost,
                     "El puesto del oeste ya tiene luz y suministros. Es el último refugio antes de cruzar la cantera.")));
 
-    private FluentElement Entry(string title, LauncherScene scene, string description)
+    private FluentElement Entry(LauncherScene scene, string description)
     {
+        string title = EntryTitle(scene);
         float startX = 0;
         float startY = 0;
         bool pressed = false;
@@ -102,6 +104,11 @@ internal sealed class LauncherWindow : FluentWindow
         bool suppressClick = false;
 
         return LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene), ActivateAsync)
+            .TabIndex(() => _journalSelection == scene ? 0 : -1)
+            .OnKey(FluentKey.Left, () => SelectJournalByKey(AdjacentJournal(-1)))
+            .OnKey(FluentKey.Right, () => SelectJournalByKey(AdjacentJournal(1)))
+            .OnKey(FluentKey.Home, () => SelectJournalByKey(JournalScenes[0]))
+            .OnKey(FluentKey.End, () => SelectJournalByKey(JournalScenes[^1]))
             .OnPointer(TrackPointer);
 
         Task ActivateAsync()
@@ -154,13 +161,31 @@ internal sealed class LauncherWindow : FluentWindow
                 suppressClick = input.IsOver;
                 if (Math.Abs(distance) >= Math.Clamp(input.Position.Width * .2f, 16, 56))
                 {
-                    int count = Enum.GetValues<LauncherScene>().Length;
                     int direction = distance < 0 ? 1 : -1;
-                    _journalSelection = (LauncherScene)(((int)_journalSelection + direction + count) % count);
+                    _journalSelection = AdjacentJournal(direction);
                 }
             }
             InvalidateSceneLayout();
         }
+    }
+
+    private static string EntryTitle(LauncherScene scene) => scene switch
+    {
+        LauncherScene.Copper => "La puerta de cobre",
+        LauncherScene.Signal => "Señales del abismo",
+        LauncherScene.Outpost => "Refugio al anochecer",
+        _ => throw new ArgumentOutOfRangeException(nameof(scene))
+    };
+
+    private LauncherScene AdjacentJournal(int direction) =>
+        JournalScenes[((int)_journalSelection + direction + JournalScenes.Length) % JournalScenes.Length];
+
+    private void SelectJournalByKey(LauncherScene scene)
+    {
+        _journalSelection = scene;
+        _journalDragOffset = 0;
+        InvalidateSceneLayout();
+        FocusElement(EntryTitle(scene));
     }
 
     private Task ActivateEntryAsync(string title, LauncherScene scene, string description)
@@ -224,6 +249,7 @@ internal sealed class LauncherWindow : FluentWindow
         if (_dialogOpen)
             return false;
 
+        var previousFocus = FocusedElement;
         _dialogOpen = true;
         try
         {
@@ -232,6 +258,8 @@ internal sealed class LauncherWindow : FluentWindow
         finally
         {
             _dialogOpen = false;
+            if (previousFocus is not null)
+                FocusElement(previousFocus);
         }
     }
 

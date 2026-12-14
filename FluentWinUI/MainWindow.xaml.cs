@@ -29,6 +29,15 @@ namespace FluentWinUI
 
             _page = new HomePage { RenderBackend = backend, RenderProfile = profile };
             RootFrame.Content = _page;
+            Activated += OnInitialActivation;
+        }
+
+        private void OnInitialActivation(object sender, WindowActivatedEventArgs e)
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated)
+                return;
+            Activated -= OnInitialActivation;
+            _page.EnsureInitialKeyboardFocus();
         }
 
         internal void HandleNotification(string action)

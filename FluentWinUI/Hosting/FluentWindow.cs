@@ -7,7 +7,19 @@ public partial class FluentWindow : Window, IFluentParent
 {
     private readonly FluentSurface _surface = new();
 
-    public FluentWindow() => Content = _surface;
+    public FluentWindow()
+    {
+        Content = _surface;
+        Activated += OnInitialActivation;
+    }
+
+    private void OnInitialActivation(object sender, WindowActivatedEventArgs e)
+    {
+        if (e.WindowActivationState == WindowActivationState.Deactivated)
+            return;
+        Activated -= OnInitialActivation;
+        _surface.EnsureInitialKeyboardFocus();
+    }
 
     /// <summary>Selects the window theme on its UI thread. System follows the Windows app color mode.</summary>
     public FluentTheme Theme
@@ -51,4 +63,12 @@ public partial class FluentWindow : Window, IFluentParent
 
     /// <summary>Requests layout and redraw from the UI thread after changing layout input.</summary>
     public void InvalidateSceneLayout() => _surface.InvalidateSceneLayout();
+
+    protected RenderNode? FocusedElement => _surface.FocusedElement;
+
+    /// <summary>Moves focus to the first visible, focusable element with this ID.</summary>
+    protected bool FocusElement(string id) => _surface.FocusElement(id);
+
+    /// <summary>Restores focus to an element that is still available.</summary>
+    protected bool FocusElement(RenderNode node) => _surface.FocusElement(node);
 }

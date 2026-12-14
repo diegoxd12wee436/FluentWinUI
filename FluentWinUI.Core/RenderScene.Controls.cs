@@ -97,38 +97,6 @@ public sealed partial class RenderScene
         return false;
     }
 
-    public bool MoveFocus(bool reverse)
-    {
-        var currentGroup = Focused?.Control?.ChoiceSelection;
-        int start = reverse ? _boxes.Count : -1;
-        for (int i = 0; Focused is not null && i < _boxes.Count; i++)
-        {
-            if (_boxes[i].Node == Focused)
-            {
-                start = i;
-                break;
-            }
-        }
-        int step = reverse ? -1 : 1;
-        for (int i = start + step; i >= 0 && i < _boxes.Count; i += step)
-        {
-            var box = _boxes[i];
-            var group = box.Node.Control?.ChoiceSelection;
-            if ((group is not null && group == currentGroup) || !IsFocusable(box))
-                continue;
-            Focused = group is not null && TryGetInteractiveBox(group.Selected, out _) ? group.Selected : box.Node;
-            return true;
-        }
-        if (!IsPopupOpen)
-            return false;
-        if (Focused is not null)
-        {
-            ClearFocus();
-            return MoveFocus(reverse);
-        }
-        return true; // Tab stays in the popup even when it has no focusable children.
-    }
-
     /// <summary>Moves focus and selection within the focused radio group, wrapping at its ends.</summary>
     public bool MoveRadioFocus(bool reverse) => MoveChoiceFocus(ControlKind.Radio, reverse, toEdge: false);
 

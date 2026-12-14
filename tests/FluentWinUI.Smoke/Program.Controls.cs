@@ -70,6 +70,7 @@ internal static partial class Program
         CheckTabs(renderer);
         CheckProgress(renderer);
         CheckEnabledState(renderer);
+        CheckKeyboardNavigation(renderer);
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
     }
 
@@ -438,6 +439,63 @@ internal static partial class Program
         Require(scene.RefreshEnabled() && !scene.IsDropdownOpen(dropdown) && changes == 4,
             "Disabling the trigger closes its dropdown and the enabled-state event fires once per change.");
         Console.WriteLine("Enabled state inheritance, muted paint, pointer cancellation, focus, activation and dropdown dismissal passed.");
+    }
+
+    private static void CheckKeyboardNavigation(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        int actionCount = 0;
+        int automaticIndex = -1;
+        FluentElement.Panel("keyboard-layout").Overlay().Child(
+            FluentElement.Button("current").Size(40, 32).TabIndex(2)
+                .OnKey(FluentKey.Enter, () => actionCount++).OnKey(FluentKey.Right, () => actionCount++),
+            FluentElement.Button("diagonal").Size(40, 32).Margin(48, 44, 0, 0).TabIndex(1),
+            FluentElement.Button("off-tab").Size(40, 32).Margin(50, 0, 0, 0).TabIndex(() => automaticIndex),
+            FluentElement.Button("blocked").Size(40, 32).Margin(95, 0, 0, 0).Enabled(false),
+            FluentElement.Button("same-row").Size(40, 32).Margin(144, 0, 0, 0).TabIndex(2),
+            FluentElement.Button("out-of-view").Size(40, 32).Margin(420, 0, 0, 0)).Apply(scene);
+        scene.ArrangeBackground(320, 180, renderer);
+        var origin = FindBox(scene, "current").Node;
+        var diagonal = FindBox(scene, "diagonal").Node;
+        var row = FindBox(scene, "same-row").Node;
+        Require(scene.MoveFocus(reverse: false) && scene.Focused == diagonal &&
+            scene.MoveFocus(reverse: false) && scene.Focused == origin && scene.MoveFocus(reverse: false) && scene.Focused == row &&
+            !scene.MoveFocus(reverse: false), "Tab sorts by index with layout order as the tiebreaker and skips unavailable elements.");
+        Require(scene.MoveFocus(reverse: true) && scene.Focused == origin, "Shift+Tab reverses the same order.");
+        Require(scene.HandleKey(FluentKey.Enter) && scene.HandleKey(FluentKey.Enter, repeat: true) && actionCount == 1 &&
+            scene.HandleKey(FluentKey.Right, repeat: true) && actionCount == 2 && !scene.HandleKey(FluentKey.Escape),
+            "Handlers are scoped to focus and repeated activation keys are consumed without repeating the action.");
+        Require(scene.MoveFocus(FluentKey.Right) && scene.Focused == row && !scene.MoveFocus(FluentKey.Right),
+            "Right prefers an aligned element and ignores disabled, clipped and non-tab-stop candidates.");
+        Require(scene.MoveFocus(FluentKey.Left) && scene.Focused == origin &&
+            scene.MoveFocus(FluentKey.Down) && scene.Focused == diagonal,
+            "Left and Down move focus using the arranged positions.");
+
+        automaticIndex = 0;
+        scene.ClearFocus();
+        Require(scene.MoveFocus(reverse: false) && scene.Focused?.Id == "off-tab",
+            "A tab-order predicate is reevaluated on navigation without needing layout.");
+
+        var strip = new RenderScene();
+        int selected = 1;
+        FluentElement.Panel("journal").CenteredStrip(() => selected, itemWidthRatio: .7, gap: 12).Height(40).Child(
+            Card(0), Card(1), Card(2)).Apply(strip);
+        strip.Arrange(220, 140, renderer);
+        Require(strip.MoveFocus(reverse: false) && strip.Focused?.Id == "card-1" && !strip.MoveFocus(reverse: false),
+            "Only the centered journal card is in the Tab order.");
+        Require(strip.HandleKey(FluentKey.Right) && strip.Focused?.Id == "card-2",
+            "A card's right-arrow handler can center and focus another card even when it was clipped.");
+        Require(strip.HandleKey(FluentKey.Right) && strip.Focused?.Id == "card-0",
+            "The strip wraps while keeping the visible card and focus in sync.");
+        Console.WriteLine("Tab order, key handlers, spatial navigation and focused journal cards passed.");
+
+        FluentElement Card(int index) => FluentElement.Button($"card-{index}").Height(40)
+            .TabIndex(() => selected == index ? 0 : -1).OnKey(FluentKey.Right, () =>
+            {
+                selected = (index + 1) % 3;
+                strip.Arrange(220, 140, renderer);
+                strip.FocusNode(FindBox(strip, $"card-{selected}").Node);
+            });
     }
 
     private static void CheckAsyncClick(SkiaRenderer renderer)

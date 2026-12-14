@@ -229,6 +229,16 @@ El smoke de Release comprobó la herencia, el estilo atenuado, la cancelación d
 
 En la galería Release x64 empaquetada, desmarcar **Permitir guardar** atenuó **Guardar** y UI Automation lo mostró deshabilitado. El clic dejó de abrir el diálogo y Tab pasó de **Menú** a **Vista previa**. Volver a marcar la casilla restauró la activación del botón.
 
+### Navegación por teclado
+
+`.TabIndex(2)` ordena una parada por índice y luego por orden de layout. Un índice negativo la retira del recorrido secuencial. `.OnKey(FluentKey.Enter, acción)` permite manejar una tecla en el elemento enfocado. Las flechas desplazan el foco entre controles visibles y el indicador usa el color de foco del tema si el control carece de uno propio.
+
+La bitácora de Cantera expone la tarjeta centrada como una sola parada de Tab. Izquierda y derecha cambian de tarjeta, e Inicio y Fin van a los extremos. Tras cerrar un diálogo, Cantera intenta restaurar el foco al control que lo abrió.
+
+El smoke de Release verificó el orden de Tab y Shift+Tab, los índices dinámicos, la navegación por posición, las exclusiones por recorte o por estado deshabilitado, el manejo de teclas repetidas y el foco en la bitácora al cruzar sus extremos.
+
+La compilación Release x64 empaquetada arrancó con la inicialización de foco conectada a la activación de la ventana. Queda pendiente completar el recorrido sin ratón en Cantera en una sesión de escritorio disponible.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |

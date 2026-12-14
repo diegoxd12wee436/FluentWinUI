@@ -44,12 +44,17 @@ internal sealed partial class FluentSurface
         }
 
         if (args.Key != VirtualKey.Tab)
+        {
+            if (IsEditorSource(args.OriginalSource) && ToFluentKey(args.Key) is { } editorKey)
+            {
+                ArrangeScene();
+                TryHandleCustomKey(args, editorKey);
+            }
             return;
+        }
 
         ArrangeScene();
-        bool reverse = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) &
-            CoreVirtualKeyStates.Down) != 0;
-        if (_scene.MoveFocus(reverse))
+        if (_scene.MoveFocus(reverse: IsShiftDown()))
         {
             FocusSceneTarget();
             _scene.RequestFocusedTooltip();
@@ -64,6 +69,9 @@ internal sealed partial class FluentSurface
             return;
 
         ArrangeScene();
+        var key = ToFluentKey(args.Key);
+        if (key is { } custom && TryHandleCustomKey(args, custom))
+            return;
         if ((args.Key is VirtualKey.PageUp or VirtualKey.PageDown) &&
             _scene.ScrollFocusedPage(args.Key == VirtualKey.PageDown))
         {
@@ -108,11 +116,45 @@ internal sealed partial class FluentSurface
                 _scene.SetControlValue(node, value);
                 args.Handled = true;
             }
+            else if (key is { } direction && _scene.MoveFocus(direction))
+            {
+                FocusSceneTarget();
+                _scene.RequestFocusedTooltip();
+                args.Handled = true;
+            }
         }
 
         if (args.Handled)
             RequestFrame();
     }
+
+    private bool TryHandleCustomKey(KeyRoutedEventArgs args, FluentKey key)
+    {
+        if (!_scene.HandleKey(key, args.KeyStatus.WasKeyDown))
+            return false;
+        args.Handled = true;
+        RequestFrame();
+        return true;
+    }
+
+    private static bool IsShiftDown() => (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) &
+        CoreVirtualKeyStates.Down) != 0;
+
+    private static FluentKey? ToFluentKey(VirtualKey key) => key switch
+    {
+        VirtualKey.Enter => FluentKey.Enter,
+        VirtualKey.Space => FluentKey.Space,
+        VirtualKey.Escape => FluentKey.Escape,
+        VirtualKey.Left => FluentKey.Left,
+        VirtualKey.Right => FluentKey.Right,
+        VirtualKey.Up => FluentKey.Up,
+        VirtualKey.Down => FluentKey.Down,
+        VirtualKey.Home => FluentKey.Home,
+        VirtualKey.End => FluentKey.End,
+        VirtualKey.PageUp => FluentKey.PageUp,
+        VirtualKey.PageDown => FluentKey.PageDown,
+        _ => null
+    };
 
     [WinRT.GeneratedWinRTExposedType]
     private sealed partial class SurfacePeer(FluentSurface surface) : FrameworkElementAutomationPeer(surface)

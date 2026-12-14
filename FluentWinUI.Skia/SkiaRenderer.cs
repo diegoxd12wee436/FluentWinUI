@@ -181,7 +181,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         if (labelBounds.Width > 0 && labelBounds.Height > 0)
             DrawLabel(canvas, box, labelBounds, style);
         if (scene.Focused == box.Node)
-            DrawBorder(canvas, rect, style.Corners, new ElementBorder(style.FocusColor ?? new UiColor(192, 229, 255), 2));
+            DrawBorder(canvas, rect, style.Corners, new ElementBorder(style.FocusColor ?? scene.Palette[ThemeColor.Focus], 2));
         if (scaled)
             canvas.Restore();
         return scaled ? scale : 1;
