@@ -25,6 +25,7 @@ public readonly record struct LayoutBox(RenderNode Node, UiRect Bounds, float Co
     public UiRect? ClipBounds { get; init; }
     public RenderNode? GpuCard { get; init; }
     public bool IsHidden { get; init; }
+    public bool IsEnabled { get; init; } = true;
     public float EffectiveOpacity { get; init; } = 1;
     public float LayerOpacity { get; init; } = 1;
     public int LastDescendantIndex { get; init; }
@@ -73,6 +74,7 @@ public sealed partial class RenderScene
         height = float.IsFinite(height) ? Math.Max(0, height) : 0;
         _viewport = new(0, 0, width, height);
         _boxes.Clear();
+        _hasEnabledRules = false;
         _hasTooltipTargets = false;
         _visibility.Clear();
         _widthVisibility.Clear();
@@ -85,6 +87,8 @@ public sealed partial class RenderScene
             ArrangeVertical(_roots, new(Padding, Padding, Math.Max(0, width - 2 * Padding), 0), Gap,
                 textMeasurer, null);
         ArrangePopups(textMeasurer);
+        if (UpdateEnabledStates())
+            ApplyEnabledChanges(refreshPointer: false);
         ApplyDropdownFocus();
         if (_pointerInScene || _customCapture is not null)
             RefreshPointerAfterLayout();
@@ -221,6 +225,7 @@ public sealed partial class RenderScene
             LastDescendantIndex = _boxes.Count - 1
         };
         _hasTooltipTargets |= node.TooltipText is not null;
+        _hasEnabledRules |= !layout.IsEnabled || layout.ResolveEnabled is not null;
         bool hidden = visibility == ElementVisibility.Hidden;
         if (node.IsCard || hidden || layout.Opacity != 1)
         {

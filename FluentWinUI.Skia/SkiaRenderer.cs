@@ -91,10 +91,16 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             if (box.GpuCard is null || scene.HardwareCardsEnabled)
             {
                 var style = box.Node.ResolvePaintStyle(scene.Palette);
+                if (!box.IsEnabled)
+                    style = style with
+                    {
+                        Foreground = scene.Palette[ThemeColor.TextDisabled],
+                        Background = box.Node.IsButton ? scene.Palette[ThemeColor.Button] : style.Background
+                    };
                 float scale = DrawBox(canvas, box, scene, style, elapsed);
                 if (box.Node.BadgeText is not null)
                     _badges.Push(new(index, box.LastDescendantIndex, transform, scale));
-                if (box.Node.TextBox is not null && box.Node.HasPaintForeground)
+                if (box.Node.TextBox is not null && (box.Node.HasPaintForeground || style.HasCustomForeground))
                     return style.Foreground;
             }
             else if (box.GpuCard == box.Node)
@@ -154,7 +160,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 
     private float DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene, ElementStyle style, TimeSpan elapsed)
     {
-        var state = scene.GetVisualState(box.Node);
+        var state = box.IsEnabled ? scene.GetVisualState(box.Node) : default;
         var bounds = box.Bounds;
         var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
         var imageDeviceBounds = style.Image is null ? default : canvas.TotalMatrix.MapRect(rect);

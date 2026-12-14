@@ -70,7 +70,7 @@ public sealed partial class RenderScene
     {
         ArgumentNullException.ThrowIfNull(node);
         int index = FindScrollViewport(node);
-        if (index >= 0 && double.IsFinite(delta) && IsInPopupScope(_boxes[_scrollViewports[index].OwnerBoxIndex]))
+        if (index >= 0 && double.IsFinite(delta) && IsEnabled(node) && IsInPopupScope(_boxes[_scrollViewports[index].OwnerBoxIndex]))
             return TryScrollChain(index, delta, byPage: false, out scrolled);
         scrolled = null;
         return false;
@@ -143,7 +143,7 @@ public sealed partial class RenderScene
 
     public bool CanScrollAt(VirtualScrollViewport viewport, float x, float y)
     {
-        if (!viewport.Bounds.Contains(x, y) || !IsAvailable(viewport.Node) ||
+        if (!viewport.Bounds.Contains(x, y) || !IsEnabled(viewport.Node) || !IsAvailable(viewport.Node) ||
             !IsInPopupScope(_boxes[viewport.OwnerBoxIndex]))
             return false;
 
@@ -166,7 +166,7 @@ public sealed partial class RenderScene
     public bool ScrollTo(RenderNode list, double offset)
     {
         ArgumentNullException.ThrowIfNull(list);
-        if (double.IsNaN(offset) || !IsAvailable(list))
+        if (double.IsNaN(offset) || !IsEnabled(list) || !IsAvailable(list))
             return false;
 
         if (GetScrollPosition(list) is not { } position)

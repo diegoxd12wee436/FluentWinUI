@@ -19,6 +19,7 @@ internal sealed partial class FluentSurface
     {
         var peer = new SurfacePeer(this);
         _scene.ControlValueChanged += peer.OnControlValueChanged;
+        _scene.EnabledStateChanged += (_, _) => peer.OnEnabledStateChanged();
         _scene.PopupChanged += (_, _) => peer.OnPopupChanged();
         return peer;
     }
@@ -124,6 +125,12 @@ internal sealed partial class FluentSurface
                 peer.NotifyDropdownState();
         }
 
+        public void OnEnabledStateChanged()
+        {
+            foreach (var peer in _peers.Values.ToArray())
+                peer.NotifyEnabledState();
+        }
+
         public void OnControlValueChanged(RenderNode node, double previous, double current)
         {
             if (!_peers.TryGetValue(node, out var peer))
@@ -185,10 +192,10 @@ internal sealed partial class FluentSurface
                 }
                 if (box.Node.ChoiceGroup is not null || box.Node.DropdownOwner is not null)
                     continue;
-                if (!surface._scene.IsInteractive(box) && !surface._scene.TryGetRadioGroupBox(box.Node, out _) &&
+                if (!surface._scene.IsButtonVisible(box) && !surface._scene.TryGetRadioGroupBox(box.Node, out _) &&
                     !surface._scene.TryGetDropdownBox(box.Node, out _) && !surface._scene.TryGetTabBox(box.Node, out _) &&
                     !surface._scene.TryGetProgressBox(box.Node, out _) &&
-                    !(box.Node.IsScrollContainer && surface._scene.IsFocusable(box)))
+                    !(box.Node.IsScrollContainer && surface._scene.TryGetScrollViewport(box.Node, out var viewport) && viewport.MaximumOffset > 0))
                     continue;
                 children.Add(PeerFor(box.Node));
             }
@@ -202,7 +209,7 @@ internal sealed partial class FluentSurface
             return peer;
         }
 
-        private bool IsExposed(RenderNode node) => surface._scene.TryGetInteractiveBox(node, out _) ||
+        private bool IsExposed(RenderNode node) => surface._scene.TryGetButtonBox(node, out _) ||
             surface._scene.TryGetRadioGroupBox(node, out _) ||
             surface._scene.TryGetDropdownBox(node, out _) ||
             surface._scene.TryGetTabBox(node, out _) ||
@@ -217,6 +224,7 @@ internal sealed partial class FluentSurface
     {
         private ElementControl? Control => node.Control;
         private bool _dropdownWasOpen = surface._scene.IsDropdownOpen(node);
+        private bool _wasEnabled = surface._scene.IsEnabled(node);
 
         protected override string GetNameCore() => node.TabPanelOwner?.Text ??
             (string.IsNullOrWhiteSpace(node.Text) ? node.Id : node.Text);
@@ -240,10 +248,20 @@ internal sealed partial class FluentSurface
         protected override bool IsControlElementCore() => true;
         protected override bool IsContentElementCore() => true;
         protected override bool IsKeyboardFocusableCore() => !node.IsRadioGroup && !node.IsTabGroup &&
-            node.TabPanelOwner is null && Control?.IsProgressIndicator != true && !IsOffscreenCore();
+            node.TabPanelOwner is null && Control?.IsProgressIndicator != true && IsEnabledCore();
         protected override bool HasKeyboardFocusCore() => surface._scene.Focused == node;
-        protected override bool IsEnabledCore() => !IsOffscreenCore();
+        protected override bool IsEnabledCore() => surface._scene.IsEnabled(node) && !IsOffscreenCore();
         protected override bool IsOffscreenCore() => !TryGetAccessibleBounds(out _);
+
+        public void NotifyEnabledState()
+        {
+            bool enabled = surface._scene.IsEnabled(node);
+            if (enabled == _wasEnabled)
+                return;
+            bool previous = _wasEnabled;
+            _wasEnabled = enabled;
+            RaisePropertyChangedEvent(AutomationElementIdentifiers.IsEnabledProperty, previous, enabled);
+        }
         protected override object? GetPatternCore(PatternInterface patternInterface) => patternInterface switch
         {
             PatternInterface.Invoke when Control is null && !node.IsScrollContainer &&
@@ -268,7 +286,7 @@ internal sealed partial class FluentSurface
 
             var options = new List<AutomationPeer>();
             foreach (var box in surface._scene.Boxes)
-                if ((box.Node.ChoiceGroup == node || box.Node.DropdownOwner == node) && surface._scene.IsInteractive(box))
+                if ((box.Node.ChoiceGroup == node || box.Node.DropdownOwner == node) && surface._scene.IsButtonVisible(box))
                     options.Add(parent.PeerFor(box.Node));
             return options;
         }
@@ -285,7 +303,7 @@ internal sealed partial class FluentSurface
 
         private bool TryGetAccessibleBounds(out UiRect bounds)
         {
-            if (surface._scene.TryGetInteractiveBox(node, out var box) || surface._scene.TryGetRadioGroupBox(node, out box) ||
+            if (surface._scene.TryGetButtonBox(node, out var box) || surface._scene.TryGetRadioGroupBox(node, out box) ||
                 surface._scene.TryGetDropdownBox(node, out box) || surface._scene.TryGetTabBox(node, out box) ||
                 surface._scene.TryGetProgressBox(node, out box))
             {
@@ -304,6 +322,7 @@ internal sealed partial class FluentSurface
 
         protected override void SetFocusCore()
         {
+            surface.ArrangeScene();
             if (surface._scene.FocusNode(node))
             {
                 surface.Focus(FocusState.Programmatic);
@@ -313,7 +332,11 @@ internal sealed partial class FluentSurface
 
         void IInvokeProvider.Invoke() => Activate();
         void IToggleProvider.Toggle() => Activate();
-        void IExpandCollapseProvider.Expand() => surface._scene.ExpandDropdown(node);
+        void IExpandCollapseProvider.Expand()
+        {
+            surface.ArrangeScene();
+            surface._scene.ExpandDropdown(node);
+        }
         void IExpandCollapseProvider.Collapse() => surface._scene.CollapseDropdown(node);
         ExpandCollapseState IExpandCollapseProvider.ExpandCollapseState => DropdownState(surface._scene.IsDropdownOpen(node));
         bool IValueProvider.IsReadOnly => true;
@@ -363,7 +386,7 @@ internal sealed partial class FluentSurface
                 surface.RequestFrame();
         }
 
-        public bool IsReadOnly => Control?.IsProgressIndicator == true || IsOffscreenCore();
+        public bool IsReadOnly => Control?.IsProgressIndicator == true || !IsEnabledCore();
         public double LargeChange => SmallChange * 10;
         public double SmallChange => Control?.IsProgressIndicator == true ? double.NaN : Control?.Step ?? 0;
         public double Maximum => Control?.Maximum ?? 0;
@@ -372,6 +395,7 @@ internal sealed partial class FluentSurface
 
         public void SetValue(double value)
         {
+            surface.ArrangeScene();
             if (Control?.IsProgressIndicator == true)
                 throw new InvalidOperationException("This range is read-only.");
             if (value < Minimum || value > Maximum || !double.IsFinite(value))
@@ -382,6 +406,7 @@ internal sealed partial class FluentSurface
 
         private void Activate()
         {
+            surface.ArrangeScene();
             if (surface._scene.Activate(node))
                 surface.RequestFrame();
         }

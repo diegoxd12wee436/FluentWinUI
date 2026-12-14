@@ -19,13 +19,14 @@ public sealed partial class RenderScene
         return false;
     }
 
-    public bool IsInteractive(LayoutBox box)
-    {
-        return IsInPopupScope(box) && box.Node.IsButton && IsVisible(box, box.Bounds);
-    }
+    public bool IsInteractive(LayoutBox box) => box.IsEnabled && IsButtonVisible(box);
+
+    public bool IsButtonVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.IsButton && IsVisible(box, box.Bounds);
+
+    public bool IsTextBoxVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.TextBox is not null && IsVisible(box, box.ContentBounds);
 
     public bool IsFocusable(LayoutBox box) =>
-        IsInPopupScope(box) && (box.Node.TextBox is not null ? IsVisible(box, box.ContentBounds) :
+        box.IsEnabled && IsInPopupScope(box) && (box.Node.TextBox is not null ? IsTextBoxVisible(box) :
         IsInteractive(box) || (box.Node.IsScrollContainer && IsVisible(box, box.Bounds) &&
             TryGetScrollViewport(box.Node, out var viewport) && viewport.MaximumOffset > 0));
 
@@ -39,9 +40,17 @@ public sealed partial class RenderScene
 
     public bool TryGetInteractiveBox(RenderNode node, out LayoutBox box)
     {
+        if (TryGetButtonBox(node, out box) && box.IsEnabled)
+            return true;
+        box = default;
+        return false;
+    }
+
+    public bool TryGetButtonBox(RenderNode node, out LayoutBox box)
+    {
         foreach (var candidate in _boxes)
         {
-            if (candidate.Node == node && IsInteractive(candidate))
+            if (candidate.Node == node && IsButtonVisible(candidate))
             {
                 box = candidate;
                 return true;
@@ -203,6 +212,8 @@ public sealed partial class RenderScene
 
     private void ActivateControl(RenderNode node)
     {
+        if (!IsEnabled(node))
+            return;
         if (node.Control is { } control)
         {
             switch (control.Kind)

@@ -307,19 +307,25 @@ internal sealed partial class FluentSurface
         float height = (float)ActualHeight;
         if (_layoutDirty || _layoutWidth != width || _layoutHeight != height)
         {
+            _layoutDirty = false;
             _scene.Arrange(width, height, _renderer);
             _pageBackground?.ArrangeBackground(width, height, _renderer);
             _hasVisibleBlur = _pageMaterial.HasBlur || HasVisibleBackdrop(width, height);
             _hasVisibleCards = _scene.HasVisibleGpuCard();
             _layoutWidth = width;
             _layoutHeight = height;
-            _layoutDirty = false;
             ArrangeTextBoxes(width, height);
             if (_popupFocusDirty)
             {
                 _popupFocusDirty = false;
                 FocusSceneTarget();
             }
+        }
+        else
+        {
+            if (_scene.RefreshEnabled())
+                RefreshTextBoxEnabledStates();
+            _pageBackground?.RefreshEnabled();
         }
     }
 

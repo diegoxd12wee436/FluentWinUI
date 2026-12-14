@@ -219,6 +219,16 @@ El smoke de Release comprobó que la insignia se pinta por encima de un hijo opa
 
 En la galería Release x64 empaquetada, el contador **3** quedó visible en la esquina de **Notificación**, separado de la barra de desplazamiento. El árbol de accesibilidad mantuvo la entrada del botón.
 
+### Estado deshabilitado
+
+`Enabled(false)` y `Enabled(() => condición)` mantienen el elemento en el layout y deshabilitan la entrada de su subárbol. Un control deshabilitado no recibe hover, activación ni foco. WinUI conserva su entrada en el árbol de accesibilidad e informa su estado. El renderer usa `ThemeColor.TextDisabled` para el texto.
+
+El host reevalúa la condición al procesar entrada o preparar un cuadro. Tras un cambio externo, `InvalidateDrawing()` solicita esa actualización. Un host directo puede llamar a `RenderScene.RefreshEnabled()` para actualizar el estado sin recomponer ni recalcular el layout.
+
+El smoke de Release comprobó la herencia, el estilo atenuado, la cancelación de una captura, el recorrido del foco, la reactivación y el cierre del desplegable al deshabilitar su botón.
+
+En la galería Release x64 empaquetada, desmarcar **Permitir guardar** atenuó **Guardar** y UI Automation lo mostró deshabilitado. El clic dejó de abrir el diálogo y Tab pasó de **Menú** a **Vista previa**. Volver a marcar la casilla restauró la activación del botón.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |

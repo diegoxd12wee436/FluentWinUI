@@ -23,7 +23,8 @@ public enum ThemeColor
     AccentButtonHover,
     AccentButtonPressed,
     OnAccent,
-    Focus
+    Focus,
+    TextDisabled
 }
 
 public enum FluentButtonVariant
@@ -63,6 +64,7 @@ public sealed class FluentPalette
                 ThemeColor.AccentButtonPressed => (0x0F513B, 0x78D5B3),
                 ThemeColor.OnAccent            => (0xFFFFFF, 0x10211C),
                 ThemeColor.Focus               => (0x155A86, 0xC0E5FF),
+                ThemeColor.TextDisabled        => (0x526763, 0x95ABA8),
                 _ => throw new ArgumentOutOfRangeException(nameof(token))
             };
             int rgb = IsDark ? dark : light;

@@ -88,9 +88,9 @@ public sealed partial class RenderScene
         _customCapture = null;
         UpdatePointerTargets(hit, null);
         NotifyPointer(capture, ElementPointerEventKind.Released, capture?.Node == hit?.Node);
-        return pressed is not null && pressed == hit?.Node
-            ? pressed.Control is null ? pressed.Click : () => ActivateControl(pressed)
-            : null;
+        if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null))
+            return null;
+        return pressed.Control is null && !_hasEnabledRules ? pressed.Click : () => ActivateControl(pressed);
     }
 
     public bool CancelPointer()
@@ -147,7 +147,7 @@ public sealed partial class RenderScene
                 if (box.Node != capture.Node)
                     continue;
                 var visible = box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
-                if (IsInPopupScope(box) && !box.IsHidden && visible.Width > 0 && visible.Height > 0)
+                if (box.IsEnabled && IsInPopupScope(box) && !box.IsHidden && visible.Width > 0 && visible.Height > 0)
                     _customCapture = box;
                 break;
             }
@@ -155,7 +155,7 @@ public sealed partial class RenderScene
                 canceled = capture;
         }
 
-        var pressed = canceled is null && _pressed is { } node && IsAvailable(node) ? node : null;
+        var pressed = canceled is null && _pressed is { } node && IsEnabled(node) && IsAvailable(node) ? node : null;
         UpdatePointerTargets(hit, pressed);
         UpdatePointerTooltip(pointerMoved: false);
         NotifyPointer(canceled, ElementPointerEventKind.Canceled, false);
@@ -185,7 +185,7 @@ public sealed partial class RenderScene
                  (includeTooltips && node.TooltipText is not null)) &&
                 (node.ContainsPoint?.Invoke(LocalPoint(box.Bounds, x, y)) ?? true))
             {
-                return box;
+                return box.IsEnabled ? box : null;
             }
         }
 

@@ -69,6 +69,7 @@ internal static partial class Program
         CheckDropdown(renderer);
         CheckTabs(renderer);
         CheckProgress(renderer);
+        CheckEnabledState(renderer);
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
     }
 
@@ -384,6 +385,59 @@ internal static partial class Program
         Require(bitmap.GetPixel(ringX + 9, 40 - 11) != fill && bitmap.GetPixel(ringX - 9, 40 + 11) == fill,
             "The ring rotates as the clock advances.");
         Console.WriteLine("Progress bar and ring paint determinate values, animate only when visible, and honor reduced motion.");
+    }
+
+    private static void CheckEnabledState(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(320, 260);
+        using var canvas = new SKCanvas(bitmap);
+        var scene = new RenderScene();
+        bool canEdit = true;
+        int clicks = 0;
+        int changes = 0;
+        var pointer = new List<ElementPointerEventKind>();
+        scene.EnabledStateChanged += (_, _) => changes++;
+        FluentElement.Button("disabled").Text("Disabled").Size(125, 40).Background("#FF0000").Hover(bg: "#00FF00")
+            .Enabled(false).OnClick(() => clicks++).Apply(scene);
+        FluentElement.Panel("editor-group").Enabled(() => canEdit).Child(
+            FluentElement.Toggle("edit").Enabled(true).Text("Edit").OnPointer(e => pointer.Add(e.Kind)).OnClick(() => clicks++),
+            FluentElement.Dropdown("levels", ["One", "Two"])).Apply(scene);
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        var disabled = FindBox(scene, "disabled");
+        var edit = FindBox(scene, "edit");
+        var dropdown = FindBox(scene, "levels").Node;
+        Require(!disabled.IsEnabled && scene.TryGetButtonBox(disabled.Node, out _) &&
+            !scene.TryGetInteractiveBox(disabled.Node, out _) && !scene.FocusNode(disabled.Node),
+            "A disabled button remains visible and discoverable but cannot take focus or activation.");
+        var (x, y) = Center(disabled);
+        scene.MovePointer(x, y);
+        Require(scene.Hovered is null && !scene.PressPointer(x, y) && !scene.Activate(disabled.Node),
+            "Disabled elements ignore hover, clicks and keyboard activation.");
+        renderer.Draw(canvas, scene);
+        var buttonColor = scene.Palette[ThemeColor.Button];
+        Require(bitmap.GetPixel((int)disabled.Bounds.X + 6, (int)disabled.Bounds.Y + 8) ==
+            new SKColor(buttonColor.Red, buttonColor.Green, buttonColor.Blue), "A disabled button uses the muted palette.");
+
+        Require(scene.MoveFocus(reverse: false) && scene.Focused == edit.Node, "Tab skips the disabled button.");
+        (x, y) = Center(edit);
+        Require(scene.PressPointer(x, y), "The enabled toggle captures pointer input.");
+        canEdit = false;
+        Require(scene.RefreshEnabled() && !scene.RefreshEnabled(), "Only changes in effective enabled state raise notifications.");
+        Require(scene.Focused is null && scene.Hovered is null && scene.Pressed is null &&
+            pointer.Contains(ElementPointerEventKind.Canceled), "Disabling a container clears focus and cancels its child's capture.");
+        Require(scene.ReleasePointer(x, y) is null && !scene.SetControlValue(edit.Node, 1) && clicks == 0 &&
+            FindBox(scene, "edit").Bounds == edit.Bounds && !scene.IsEnabled(edit.Node),
+            "An explicitly enabled child inherits a disabled parent without changing geometry.");
+
+        canEdit = true;
+        Require(scene.RefreshEnabled() && scene.FocusNode(edit.Node) && scene.Activate(edit.Node) && clicks == 1,
+            "Reenabling restores input using the same control instance.");
+        Require(scene.ExpandDropdown(dropdown), "The enabled dropdown can open.");
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        canEdit = false;
+        Require(scene.RefreshEnabled() && !scene.IsDropdownOpen(dropdown) && changes == 4,
+            "Disabling the trigger closes its dropdown and the enabled-state event fires once per change.");
+        Console.WriteLine("Enabled state inheritance, muted paint, pointer cancellation, focus, activation and dropdown dismissal passed.");
     }
 
     private static void CheckAsyncClick(SkiaRenderer renderer)

@@ -79,8 +79,9 @@ internal sealed partial class FluentSurface
         float top = Math.Max(0, Math.Max(ancestor.Y, content.Y));
         float right = Math.Min(width, Math.Min(ancestor.Right, content.Right));
         float bottom = Math.Min(height, Math.Min(ancestor.Bottom, content.Bottom));
-        bool visible = right > left && bottom > top && _scene.IsFocusable(box);
+        bool visible = right > left && bottom > top && _scene.IsTextBoxVisible(box);
         editor.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        editor.IsEnabled = box.IsEnabled;
         editor.Opacity = box.EffectiveOpacity;
         if (!visible)
             return;
@@ -90,6 +91,12 @@ internal sealed partial class FluentSurface
         editor.Width = content.Width;
         editor.Height = content.Height;
         editor.Clip = new RectangleGeometry { Rect = new Rect(left - content.X, top - content.Y, right - left, bottom - top) };
+    }
+
+    private void RefreshTextBoxEnabledStates()
+    {
+        foreach (var (node, editor) in _textBoxes)
+            editor.Control.IsEnabled = _scene.IsEnabled(node);
     }
 
     private void PaintTextBox(RenderNode node, float opacity, UiColor? foreground)

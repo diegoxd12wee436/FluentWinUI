@@ -123,8 +123,10 @@ public sealed partial class HomePage : FluentPage
     private void AddButtonSamples(FluentElement parent)
     {
         var buttons = FluentElement.Panel("button-samples").HStack(10);
+        bool canSave = true;
 
         FluentElement.Button("save").Style(ButtonStyle).Text("Guardar")
+            .Enabled(() => canSave)
             .Tooltip("Prueba la acción del botón Guardar.")
             .Background("#245FC2").BorderRadius(10).Shadow("#4D123B84", offsetY: 2, blur: 6)
             .Hover(bg: "#2767C9", scale: 1.025).Animate(AnimationCurve.EaseOut, 145)
@@ -148,6 +150,8 @@ public sealed partial class HomePage : FluentPage
             })
             .Apply(buttons);
 
+        FluentElement.Checkbox("allow-save", isChecked: true).Text("Permitir guardar").Width(174)
+            .OnCheckedChanged(value => canSave = value == true).Apply(buttons);
         buttons.Apply(parent);
 
         static void ButtonStyle(FluentElement button) => button.FontSize(14).FontWeight(TextWeight.SemiBold).Ripple();

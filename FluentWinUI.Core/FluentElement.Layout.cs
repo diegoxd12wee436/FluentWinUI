@@ -19,6 +19,8 @@ internal readonly record struct ElementLayout(
     public bool IsSpacer { get; init; }
     public ElementVisibility Visibility { get; init; }
     public Func<ElementVisibility>? ResolveVisibility { get; init; }
+    public bool IsEnabled { get; init; } = true;
+    public Func<bool>? ResolveEnabled { get; init; }
     public float Opacity { get; init; } = 1;
     public float MinimumWidth { get; init; }
     public float? MaximumWidth { get; init; }
@@ -36,6 +38,21 @@ internal readonly record struct ElementLayout(
 public partial class FluentElement
 {
     private ElementLayout _layout = new(LayoutMode.Vertical, null, null, 8, default, 160);
+
+    /// <summary>Enables or disables this element and its descendants.</summary>
+    public FluentElement Enabled(bool enabled)
+    {
+        _layout = _layout with { IsEnabled = enabled, ResolveEnabled = null };
+        return this;
+    }
+
+    /// <summary>Reads whether this element and its descendants can receive input when the scene refreshes.</summary>
+    public FluentElement Enabled(Func<bool> enabled)
+    {
+        ArgumentNullException.ThrowIfNull(enabled);
+        _layout = _layout with { IsEnabled = true, ResolveEnabled = enabled };
+        return this;
+    }
 
     /// <summary>Creates an element that expands into free space in a horizontal or fixed-height vertical stack.</summary>
     public static FluentElement Spacer(string id)
