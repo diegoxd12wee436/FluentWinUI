@@ -237,7 +237,9 @@ La bitácora de Cantera expone la tarjeta centrada como una sola parada de Tab. 
 
 El smoke de Release verificó el orden de Tab y Shift+Tab, los índices dinámicos, la navegación por posición, las exclusiones por recorte o por estado deshabilitado, el manejo de teclas repetidas y el foco en la bitácora al cruzar sus extremos.
 
-La compilación Release x64 empaquetada arrancó con la inicialización de foco conectada a la activación de la ventana. Queda pendiente completar el recorrido sin ratón en Cantera en una sesión de escritorio disponible.
+En Cantera Release x64 empaquetado, se recorrieron las acciones de la barra lateral, **Preparar partida**, **Ver perfil** y la bitácora solo con el teclado. Enter confirmó la expedición y Espacio abrió Bitácora y Ver perfil. En Ajustes, Flecha abajo cambió al tema Claro sin perder la partida preparada. Tab y Shift+Tab recorrieron el foco, las flechas centraron la tarjeta seleccionada e Inicio y Fin alcanzaron los extremos. Esc cerró los diálogos y devolvió el foco a sus controles de apertura. El contorno de foco se comprobó en Oscuro y Claro.
+
+La barra de título de la galería quedó fuera del orden de Tab. En un arranque en frío, Tab enfocó **Abrir launcher**, Enter abrió Cantera y otro Enter activó **Jugar**, todo sin usar el puntero.
 
 ## Mediciones registradas
 
@@ -264,7 +266,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
+1. Validar el recorrido de Cantera con teclado y Narrador a 200 % en una ventana real.
 2. Medir CPU, GPU y memoria durante scroll en una escena grande.
 
 ## Compilar y probar

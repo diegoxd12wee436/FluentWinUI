@@ -23,6 +23,7 @@ namespace FluentWinUI
 
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBar);
+            AppTitleBar.IsTabStop = false;
 
             AppWindow.SetIcon("Assets/AppIcon.ico");
             FluentEffect.AcrylicWindow(this);
