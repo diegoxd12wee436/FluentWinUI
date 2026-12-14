@@ -16,7 +16,12 @@ public sealed partial class RenderScene
     public void ShowPopup(FluentElement content, RenderNode? anchor = null)
     {
         ArgumentNullException.ThrowIfNull(content);
-        _popups.Add(new(content.CreateNode(), anchor, Focused));
+        PushPopup(new(content.CreateNode(), anchor, Focused));
+    }
+
+    private void PushPopup(PopupEntry entry)
+    {
+        _popups.Add(entry);
         ClearFocus();
         CancelPointer();
         PopupChanged?.Invoke(this, EventArgs.Empty);
@@ -54,10 +59,11 @@ public sealed partial class RenderScene
     private void ArrangePopups(ITextMeasurer? textMeasurer)
     {
         foreach (var popup in _popups)
-            ArrangeTopLayer(popup.Content, GetPopupAnchor(popup.Anchor), gap: 0, textMeasurer);
+            ArrangeTopLayer(popup.Content, GetPopupAnchor(popup.Anchor), gap: 0, textMeasurer, popup.Dropdown);
     }
 
-    private void ArrangeTopLayer(RenderNode content, UiRect? anchorBounds, float gap, ITextMeasurer? textMeasurer)
+    private void ArrangeTopLayer(RenderNode content, UiRect? anchorBounds, float gap, ITextMeasurer? textMeasurer,
+        DropdownMenu? dropdown = null)
     {
         _arrangingPopup = content;
         try
@@ -67,6 +73,8 @@ public sealed partial class RenderScene
 
             float preferred = Coordinate(PreferredWidth(content, textMeasurer));
             float width = preferred > 0 ? Math.Min(preferred, _viewport.Width) : _viewport.Width;
+            if (dropdown is not null && anchorBounds is { } dropdownAnchor)
+                width = Math.Max(width, dropdownAnchor.Width);
             var slot = _viewport with { Width = width };
             float height = Math.Min(_viewport.Height, MeasureSlotHeight(content, slot, textMeasurer, _viewport,
                 fillWidth: true, _viewport.Width));
@@ -76,11 +84,22 @@ public sealed partial class RenderScene
             {
                 x = Math.Clamp(anchor.X, 0, _viewport.Width - width);
                 float below = anchor.Bottom + gap;
-                float above = anchor.Y - height - gap;
-                y = height <= _viewport.Height - below || above < 0
-                    ? Math.Min(below, _viewport.Height - height) : above;
+                float availableBelow = Math.Max(0, _viewport.Height - below);
+                float availableAbove = Math.Max(0, anchor.Y - gap);
+                if (dropdown is not null && (availableBelow > 0 || availableAbove > 0))
+                {
+                    bool placeBelow = height <= availableBelow || availableBelow >= availableAbove;
+                    height = Math.Min(height, placeBelow ? availableBelow : availableAbove);
+                    y = placeBelow ? below : anchor.Y - gap - height;
+                }
+                else
+                {
+                    float above = anchor.Y - height - gap;
+                    y = height <= availableBelow || above < 0 ? Math.Min(below, _viewport.Height - height) : above;
+                }
             }
 
+            dropdown?.RevealPendingOption(height);
             ArrangeNode(content, slot with { X = x, Y = y }, textMeasurer, _viewport,
                 fillWidth: true, alignmentHeight: height, containerWidth: _viewport.Width,
                 defaultVerticalAlignment: Align.Stretch);
@@ -104,5 +123,5 @@ public sealed partial class RenderScene
         return null;
     }
 
-    private sealed record PopupEntry(RenderNode Content, RenderNode? Anchor, RenderNode? PreviousFocus);
+    private sealed record PopupEntry(RenderNode Content, RenderNode? Anchor, RenderNode? PreviousFocus, DropdownMenu? Dropdown = null);
 }

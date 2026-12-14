@@ -14,6 +14,7 @@ public sealed partial class RenderNode
 
     public string Id { get; }
     public string Text { get; }
+    public string DisplayText => Control?.SelectedLabel ?? Text;
     public string? TooltipText { get; internal init; }
     public bool IsButton { get; }
     public bool IsCard { get; internal init; }
@@ -25,6 +26,7 @@ public sealed partial class RenderNode
     public bool IsRadioGroup => RadioSelection is not null;
     public RenderNode? SelectedRadioOption => RadioSelection?.Selected;
     public RenderNode? RadioGroup => Control?.RadioSelection?.Owner;
+    public RenderNode? DropdownOwner { get; internal set; }
     public ElementTransform Transform { get; internal init; } = ElementTransform.Identity;
     internal Action? Click { get; }
     internal RadioSelection? RadioSelection { get; init; }

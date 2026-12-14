@@ -59,6 +59,21 @@ public sealed partial class SkiaRenderer
             DrawChoiceIndicator(canvas, rect, choice, node.Text.Length > 0 || node.Style.Icon is not null,
                 scene.Palette, ref label);
         }
+        else if (node.Control?.Kind == ControlKind.Dropdown && rect.Width > 28 && rect.Height > 14)
+        {
+            float x = rect.Right - 15;
+            float y = rect.MidY;
+            float direction = scene.IsDropdownOpen(node) ? -1 : 1;
+            _paint.Color = ToSkia(node.Style.ResolveColors(scene.Palette).Foreground);
+            _paint.StrokeWidth = 1.5f;
+            _paint.StrokeCap = SKStrokeCap.Round;
+            var tip = new SKPoint(x, y + 2.5f * direction);
+            canvas.DrawLine(new SKPoint(x - 5, y - 2.5f * direction), tip, _paint);
+            canvas.DrawLine(tip, new SKPoint(x + 5, y - 2.5f * direction), _paint);
+            _paint.StrokeWidth = 1;
+            _paint.StrokeCap = SKStrokeCap.Butt;
+            label.Right = Math.Min(label.Right, rect.Right - 26);
+        }
         else if (node.Control is { Kind: ControlKind.Slider } slider && rect.Width > 24)
         {
             float y = node.Text.Length == 0 ? rect.MidY : rect.Bottom - 11;

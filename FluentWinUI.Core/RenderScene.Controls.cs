@@ -196,6 +196,9 @@ public sealed partial class RenderScene
                 case ControlKind.Radio:
                     SetValue(node, control, 1);
                     break;
+                case ControlKind.Dropdown:
+                    ExpandDropdown(node);
+                    break;
             }
         }
         node.Click?.Invoke();

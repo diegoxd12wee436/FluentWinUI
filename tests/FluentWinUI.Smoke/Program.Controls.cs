@@ -66,6 +66,7 @@ internal static partial class Program
         CheckAsyncClick(renderer);
         CheckCheckbox(renderer);
         CheckRadioGroup(renderer);
+        CheckDropdown(renderer);
         Console.WriteLine("GPU card fallback, focus, toggle, slider and ripple passed.");
     }
 
@@ -187,6 +188,75 @@ internal static partial class Program
             FindBox(otherScene, "difficulty").Node.SelectedRadioOption?.Id == "option-1",
             "Programmatic selection preserves exclusivity and each mounted group keeps its own selection.");
         Console.WriteLine("Radio groups paint one selection, support pointer and wrapped arrows, and take one tab stop.");
+    }
+
+    private static void CheckDropdown(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        var changes = new List<int>();
+        int backgroundClicks = 0;
+        string[] items = ["Español", "English", "Français", "Italiano", "Português", "Deutsch",
+            "Nederlands", "Polski", "Svenska", "Dansk", "Suomi", "Norsk"];
+        var dropdown = FluentElement.Dropdown("language", items, selectedIndex: 10, selectionChanged: changes.Add).Text("Idioma");
+        FluentElement.Panel("page").Overlay().Child(
+            FluentElement.Panel("clip").Size(116, 44).Child(dropdown),
+            FluentElement.Button("behind").Size(75, 44).Margin(245, 0, 0, 0).OnClick(() => backgroundClicks++)).Apply(scene);
+        items[10] = "Changed outside the scene";
+        scene.ArrangeBackground(320, 240, renderer);
+        var trigger = FindBox(scene, "language").Node;
+        Require(trigger.DisplayText == "Suomi" && trigger.Text == "Idioma" && changes.Count == 0,
+            "A dropdown displays its own selected label while preserving its accessible name.");
+        Require(scene.FocusNode(trigger) && scene.Activate(trigger) && scene.IsDropdownOpen(trigger),
+            "Keyboard activation opens the dropdown in the top layer.");
+        scene.ArrangeBackground(320, 240, renderer);
+        var menu = FindBox(scene, "dropdown-menu");
+        Require(menu.Bounds.Y == 44 && menu.Bounds.Bottom <= 240 && menu.Bounds.Right <= 320 && scene.Focused?.Text == "Suomi" &&
+            scene.Focused?.DropdownOwner == trigger && scene.TryGetDropdownBox(trigger, out _),
+            "The scrollable popup fits the viewport and reveals the selected option beyond the anchor's clip.");
+        Require(!scene.Activate(FindBox(scene, "behind").Node), "The open dropdown blocks background activation.");
+
+        Require(scene.MoveDropdownFocus(reverse: true, toEdge: true), "Home requests the first dropdown option.");
+        scene.ArrangeBackground(320, 240, renderer);
+        Require(scene.Focused?.Text == "Español" && trigger.DisplayText == "Suomi" && changes.Count == 0,
+            "Moving through the list does not commit a selection.");
+        Require(scene.MoveDropdownFocus(reverse: false, toEdge: true), "End requests the last dropdown option.");
+        scene.ArrangeBackground(320, 240, renderer);
+        Require(scene.Focused?.Text == "Norsk" && scene.Activate(scene.Focused) && !scene.IsDropdownOpen(trigger) &&
+            scene.Focused == trigger && trigger.DisplayText == "Norsk" && changes.SequenceEqual(new[] { 11 }),
+            "Committing with the keyboard selects the focused option once, closes the menu and restores focus.");
+
+        scene.ArrangeBackground(320, 240, renderer);
+        Require(scene.ExpandDropdown(trigger) && !scene.ExpandDropdown(trigger), "Repeated expansion keeps a single menu.");
+        scene.ArrangeBackground(320, 240, renderer);
+        Require(scene.PressPointer(265, 20), "A press outside the dropdown is consumed.");
+        scene.ReleasePointer(265, 20)?.Invoke();
+        Require(!scene.IsDropdownOpen(trigger) && trigger.DisplayText == "Norsk" && backgroundClicks == 0,
+            "Outside dismissal leaves the selection unchanged and prevents click-through.");
+
+        scene.ArrangeBackground(320, 240, renderer);
+        Require(scene.MoveDropdownFocus(reverse: false), "A down arrow can open a focused dropdown.");
+        scene.ArrangeBackground(320, 240, renderer);
+        Require(scene.MoveDropdownFocus(reverse: true, toEdge: true), "Home scrolls back to the start.");
+        scene.ArrangeBackground(320, 240, renderer);
+        var (x, y) = Center(FindBox(scene, "option-1"));
+        Require(scene.PressPointer(x, y), "The menu accepts a click on a visible option.");
+        scene.ReleasePointer(x, y)?.Invoke();
+        Require(scene.Focused == trigger && !scene.IsDropdownOpen(trigger) && trigger.DisplayText == "English" &&
+            changes.SequenceEqual(new[] { 11, 1 }), "Pointer selection updates the trigger and restores focus once.");
+
+        scene.ArrangeBackground(320, 240, renderer);
+        Require(scene.ExpandDropdown(trigger) && scene.CollapseDropdown(trigger) && scene.Focused == trigger &&
+            trigger.DisplayText == "English", "Explicit dismissal leaves the current value and focus intact.");
+
+        var bottom = new RenderScene();
+        FluentElement.Panel("bottom-root").Overlay().Child(
+            FluentElement.Dropdown("bottom-dropdown", ["One", "Two"]).Size(110, 44).Margin(0, 190, 0, 0)).Apply(bottom);
+        bottom.ArrangeBackground(320, 240, renderer);
+        Require(bottom.ExpandDropdown(FindBox(bottom, "bottom-dropdown").Node), "A trigger near the bottom can open its menu.");
+        bottom.ArrangeBackground(320, 240, renderer);
+        RequireNear(FindBox(bottom, "dropdown-menu").Bounds.Bottom, 190,
+            "A dropdown opens above its trigger when there is more space above");
+        Console.WriteLine("Dropdown popup placement, scrolling, keyboard and pointer selection, and dismissal passed.");
     }
 
     private static void CheckAsyncClick(SkiaRenderer renderer)

@@ -19,6 +19,7 @@ internal sealed partial class FluentSurface
     {
         var peer = new SurfacePeer(this);
         _scene.ControlValueChanged += peer.OnControlValueChanged;
+        _scene.PopupChanged += (_, _) => peer.OnPopupChanged();
         return peer;
     }
 
@@ -75,6 +76,12 @@ internal sealed partial class FluentSurface
         {
             if (args.Key is VirtualKey.Space or VirtualKey.Enter)
                 args.Handled = args.KeyStatus.WasKeyDown || _scene.Activate(node);
+            else if ((args.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.Home or VirtualKey.End) &&
+                _scene.MoveDropdownFocus(args.Key is VirtualKey.Up or VirtualKey.Home, args.Key is VirtualKey.Home or VirtualKey.End))
+            {
+                _layoutDirty = true;
+                args.Handled = true;
+            }
             else if ((args.Key is VirtualKey.Left or VirtualKey.Up or VirtualKey.Right or VirtualKey.Down) &&
                 _scene.MoveRadioFocus(args.Key is VirtualKey.Left or VirtualKey.Up))
             {
@@ -105,6 +112,12 @@ internal sealed partial class FluentSurface
     {
         private readonly Dictionary<RenderNode, ElementPeer> _peers = [];
 
+        public void OnPopupChanged()
+        {
+            foreach (var peer in _peers.Values.ToArray())
+                peer.NotifyDropdownState();
+        }
+
         public void OnControlValueChanged(RenderNode node, double previous, double current)
         {
             if (!_peers.TryGetValue(node, out var peer))
@@ -119,6 +132,9 @@ internal sealed partial class FluentSurface
                 if (current == 1)
                     peer.RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
             }
+            else if (node.Control is { Kind: ControlKind.Dropdown } dropdown)
+                peer.RaisePropertyChangedEvent(ValuePatternIdentifiers.ValueProperty,
+                    dropdown.GetDropdownLabel((int)previous) ?? "", dropdown.GetDropdownLabel((int)current) ?? "");
         }
 
         protected override IList<AutomationPeer> GetChildrenCore()
@@ -137,9 +153,10 @@ internal sealed partial class FluentSurface
                         children.Add(nativePeer);
                     continue;
                 }
-                if (box.Node.RadioGroup is not null)
+                if (box.Node.RadioGroup is not null || box.Node.DropdownOwner is not null)
                     continue;
                 if (!surface._scene.IsInteractive(box) && !surface._scene.TryGetRadioGroupBox(box.Node, out _) &&
+                    !surface._scene.TryGetDropdownBox(box.Node, out _) &&
                     !(box.Node.IsScrollContainer && surface._scene.IsFocusable(box)))
                     continue;
                 children.Add(PeerFor(box.Node));
@@ -156,14 +173,17 @@ internal sealed partial class FluentSurface
 
         private bool IsExposed(RenderNode node) => surface._scene.TryGetInteractiveBox(node, out _) ||
             surface._scene.TryGetRadioGroupBox(node, out _) ||
+            surface._scene.TryGetDropdownBox(node, out _) ||
             (node.IsScrollContainer && surface._scene.TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0);
     }
 
     [WinRT.GeneratedWinRTExposedType]
     private sealed partial class ElementPeer(FluentSurface surface, SurfacePeer parent, RenderNode node) : AutomationPeer,
-        IInvokeProvider, IToggleProvider, IRangeValueProvider, ISelectionProvider, ISelectionItemProvider
+        IInvokeProvider, IToggleProvider, IRangeValueProvider, ISelectionProvider, ISelectionItemProvider,
+        IExpandCollapseProvider, IValueProvider
     {
         private ElementControl? Control => node.Control;
+        private bool _dropdownWasOpen = surface._scene.IsDropdownOpen(node);
 
         protected override string GetNameCore() => string.IsNullOrWhiteSpace(node.Text) ? node.Id : node.Text;
         protected override string GetHelpTextCore() => node.TooltipText ?? "";
@@ -173,6 +193,8 @@ internal sealed partial class FluentSurface
             ControlKind.Toggle or ControlKind.Checkbox => AutomationControlType.CheckBox,
             ControlKind.Radio => AutomationControlType.RadioButton,
             ControlKind.Slider => AutomationControlType.Slider,
+            ControlKind.Dropdown => AutomationControlType.ComboBox,
+            _ when node.DropdownOwner is not null => AutomationControlType.ListItem,
             _ when node.IsRadioGroup => AutomationControlType.Group,
             _ => node.IsScrollContainer ? AutomationControlType.Pane : AutomationControlType.Button
         };
@@ -187,6 +209,7 @@ internal sealed partial class FluentSurface
             PatternInterface.Invoke when Control is null && !node.IsScrollContainer && !node.IsRadioGroup => this,
             PatternInterface.Toggle when Control?.Kind is ControlKind.Toggle or ControlKind.Checkbox => this,
             PatternInterface.RangeValue when Control?.Kind == ControlKind.Slider => this,
+            PatternInterface.ExpandCollapse or PatternInterface.Value when Control?.Kind == ControlKind.Dropdown => this,
             PatternInterface.Selection when node.IsRadioGroup => this,
             PatternInterface.SelectionItem when Control?.Kind == ControlKind.Radio => this,
             _ => null
@@ -194,12 +217,12 @@ internal sealed partial class FluentSurface
 
         protected override IList<AutomationPeer> GetChildrenCore()
         {
-            if (!node.IsRadioGroup)
+            if (!node.IsRadioGroup && Control?.Kind != ControlKind.Dropdown)
                 return base.GetChildrenCore();
 
             var options = new List<AutomationPeer>();
             foreach (var box in surface._scene.Boxes)
-                if (box.Node.RadioGroup == node && surface._scene.IsInteractive(box))
+                if ((box.Node.RadioGroup == node || box.Node.DropdownOwner == node) && surface._scene.IsInteractive(box))
                     options.Add(parent.PeerFor(box.Node));
             return options;
         }
@@ -216,7 +239,8 @@ internal sealed partial class FluentSurface
 
         private bool TryGetAccessibleBounds(out UiRect bounds)
         {
-            if (surface._scene.TryGetInteractiveBox(node, out var box) || surface._scene.TryGetRadioGroupBox(node, out box))
+            if (surface._scene.TryGetInteractiveBox(node, out var box) || surface._scene.TryGetRadioGroupBox(node, out box) ||
+                surface._scene.TryGetDropdownBox(node, out box))
             {
                 bounds = box.Bounds;
                 return true;
@@ -242,6 +266,29 @@ internal sealed partial class FluentSurface
 
         void IInvokeProvider.Invoke() => Activate();
         void IToggleProvider.Toggle() => Activate();
+        void IExpandCollapseProvider.Expand() => surface._scene.ExpandDropdown(node);
+        void IExpandCollapseProvider.Collapse() => surface._scene.CollapseDropdown(node);
+        ExpandCollapseState IExpandCollapseProvider.ExpandCollapseState => DropdownState(surface._scene.IsDropdownOpen(node));
+        bool IValueProvider.IsReadOnly => true;
+        string IValueProvider.Value => Control?.SelectedLabel ?? "";
+        void IValueProvider.SetValue(string value) => throw new InvalidOperationException("Select an item from the dropdown list.");
+
+        public void NotifyDropdownState()
+        {
+            if (Control?.Kind != ControlKind.Dropdown)
+                return;
+
+            bool isOpen = surface._scene.IsDropdownOpen(node);
+            if (_dropdownWasOpen == isOpen)
+                return;
+
+            var previous = DropdownState(_dropdownWasOpen);
+            _dropdownWasOpen = isOpen;
+            RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, previous, DropdownState(isOpen));
+        }
+
+        private static ExpandCollapseState DropdownState(bool isOpen) => isOpen ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+
         public ToggleState ToggleState => ToToggleState(Control?.Value ?? 0);
         bool ISelectionProvider.CanSelectMultiple => false;
         bool ISelectionProvider.IsSelectionRequired => true;

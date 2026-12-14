@@ -85,6 +85,7 @@ public sealed partial class RenderScene
             ArrangeVertical(_roots, new(Padding, Padding, Math.Max(0, width - 2 * Padding), 0), Gap,
                 textMeasurer, null);
         ArrangePopups(textMeasurer);
+        ApplyDropdownFocus();
         if (_pointerInScene || _customCapture is not null)
             RefreshPointerAfterLayout();
         if (Focused is { } focused && !FocusNode(focused))
@@ -119,11 +120,11 @@ public sealed partial class RenderScene
         var padding = layout.Padding;
         var text = MeasureLabel(node, textMeasurer);
         var icon = node.Style.Icon;
-        double iconWidth = icon is { } glyph ? (double)glyph.Size + (node.Text.Length == 0 ? 0 : glyph.Gap) : 0;
-        double indicatorWidth = node.Control?.Kind is ControlKind.Checkbox or ControlKind.Radio ? ChoiceIndicatorSpace : 0;
+        double iconWidth = icon is { } glyph ? (double)glyph.Size + (node.DisplayText.Length == 0 ? 0 : glyph.Gap) : 0;
+        double indicatorWidth = ControlIndicatorWidth(node);
         double desiredWidth = node.IsButton && node.Children.Length == 0 && !fillWidth &&
             layout.HorizontalAlignment != Align.Stretch
-            ? Math.Max(160, Coordinate((double)text.Width + iconWidth + indicatorWidth + 24 + padding.Left + padding.Right))
+            ? Math.Max(160, Coordinate(PreferredLabelWidth(node, text, textMeasurer) + iconWidth + indicatorWidth + 24 + padding.Left + padding.Right))
             : slot.Width;
         if (layout.Width is null && layout.HorizontalAlignment is Align.Start or Align.Center or Align.End &&
             (node.IsButton || node.TextBox is not null || node.Text.Length > 0))
@@ -533,11 +534,10 @@ public sealed partial class RenderScene
         if (layout.Width is { } width)
             return layout.ConstrainWidth(width) + margin;
 
-        double label = MeasureLabel(node, textMeasurer).Width;
+        double label = PreferredLabelWidth(node, MeasureLabel(node, textMeasurer), textMeasurer);
         if (node.Style.Icon is { } icon)
-            label += icon.Size + (node.Text.Length == 0 ? 0 : icon.Gap);
-        if (node.Control?.Kind is ControlKind.Checkbox or ControlKind.Radio)
-            label += ChoiceIndicatorSpace;
+            label += icon.Size + (node.DisplayText.Length == 0 ? 0 : icon.Gap);
+        label += ControlIndicatorWidth(node);
         double padding = (double)layout.Padding.Left + layout.Padding.Right;
         if (node.IsButton)
             label = Math.Max(160, label + 24 + padding) - padding;
@@ -629,22 +629,35 @@ public sealed partial class RenderScene
 
     private static TextMeasurement MeasureLabel(RenderNode node, ITextMeasurer? textMeasurer)
     {
-        if (node.Text.Length == 0)
+        string text = node.DisplayText;
+        if (text.Length == 0)
             return default;
 
         var style = node.Style.Typography;
         if (textMeasurer is not null)
-            return textMeasurer.MeasureText(node.Text, style);
+            return textMeasurer.MeasureText(text, style);
 
         float height = 0;
         int widest = 0;
-        foreach (var line in node.Text.AsSpan().EnumerateLines())
+        foreach (var line in text.AsSpan().EnumerateLines())
         {
             height += style.LineHeight ?? style.Size * 1.2f;
             widest = Math.Max(widest, line.Length);
         }
 
         return new(Coordinate(widest * (double)style.Size * .55), height);
+    }
+
+    private static double ControlIndicatorWidth(RenderNode node) =>
+        node.Control?.Kind is ControlKind.Checkbox or ControlKind.Radio or ControlKind.Dropdown ? ChoiceIndicatorSpace : 0;
+
+    private static double PreferredLabelWidth(RenderNode node, TextMeasurement label, ITextMeasurer? textMeasurer)
+    {
+        double width = label.Width;
+        if (node.Control?.DropdownItems is { } items)
+            foreach (var item in items)
+                width = Math.Max(width, MeasureTextWidth(item, node.Style.Typography, textMeasurer));
+        return width;
     }
 
     private static double MeasureTextWidth(string text, TextStyle style, ITextMeasurer? measurer) =>

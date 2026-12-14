@@ -18,7 +18,7 @@ public sealed partial class SkiaRenderer
 
     private void DrawLabel(SKCanvas canvas, in LayoutBox box, SKRect rect, ElementStyle style)
     {
-        string label = box.Node.Text;
+        string label = box.Node.DisplayText;
         if ((label.Length == 0 && style.Icon is null) || canvas.QuickReject(rect))
             return;
 

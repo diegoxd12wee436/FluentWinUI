@@ -189,6 +189,14 @@ El smoke de Release verificó el plazo con un reloj controlado, la cancelación 
 
 En la galería Release x64 empaquetada, el aviso de **Guardar** apareció al dejar el puntero sobre el botón y al llegar con Tab. Se cerró al apartar el puntero y con Esc sin quitar el foco del botón. El árbol de accesibilidad expuso el mismo texto de ayuda.
 
+### Lista desplegable
+
+`FluentElement.Dropdown(id, ["Español", "English"], selectedIndex: 0, selectionChanged: OnLanguageChanged)` selecciona una opción y muestra su texto en el botón. `Text` asigna el nombre accesible. La lista se ancla al botón, se ajusta al espacio libre arriba o abajo y permite desplazarse cuando las opciones no caben.
+
+Enter, Espacio o un clic abren la lista. Las flechas, Inicio y Fin mueven el foco. Enter, Espacio o un clic en una opción confirman el cambio. Esc o un clic fuera cierran la lista conservando la selección previa. WinUI expone el estado expandido y el valor seleccionado con UI Automation.
+
+El smoke de Release comprobó la colocación encima y debajo del botón, el desplazamiento al enfocar una opción fuera del área visible, la selección por puntero y teclado, el regreso del foco y el cierre sin activar el fondo. En la galería Release x64 empaquetada, el árbol de accesibilidad mostró **Idioma** como cuadro combinado con valor **Español**.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
