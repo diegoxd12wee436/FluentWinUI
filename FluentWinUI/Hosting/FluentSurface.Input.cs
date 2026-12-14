@@ -32,7 +32,7 @@ internal sealed partial class FluentSurface
             return;
         }
 
-        if (UpdateScrollGesture(e, (float)point.Position.Y))
+        if (UpdateScrollGesture(e, (float)point.Position.X, (float)point.Position.Y))
             return;
 
         ArrangeScene();

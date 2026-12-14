@@ -69,12 +69,15 @@ internal sealed partial class FluentSurface
         return false;
     }
 
-    private bool UpdateScrollGesture(PointerRoutedEventArgs e, float y)
+    private bool UpdateScrollGesture(PointerRoutedEventArgs e, float x, float y)
     {
         if (_scrollGesture is not { } gesture)
             return false;
 
         ArrangeScene();
+        if (gesture is { Touch: true, Dragging: false } && _scene.RoutesTouchToGesture(x, y))
+            return false;
+
         if (_scene.TryGetScrollViewport(gesture.List, out var viewport))
         {
             if (!gesture.Touch)

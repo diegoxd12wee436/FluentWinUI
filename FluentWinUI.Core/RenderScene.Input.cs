@@ -45,6 +45,8 @@ public sealed partial class RenderScene
         var target = _customCapture ?? _customHover;
         if (_pressed is null || _customCapture is not null)
             changed |= NotifyPointer(target, ElementPointerEventKind.Moved, target?.Node == hit?.Node);
+        if (_pointerGesture is { } gesture && _customCapture is { } capture)
+            changed |= gesture.Move(x, y, LocalPoint(capture.Bounds, x, y));
         return changed || sliding;
     }
 
@@ -67,7 +69,9 @@ public sealed partial class RenderScene
             return DismissPopup();
 
         var hit = HitTest(x, y);
-        _customCapture = hit?.Node.PointerHandler is null ? null : hit;
+        _customCapture = hit is { } box && (box.Node.PointerHandler is not null || box.Node.HasGestures) ? hit : null;
+        _pointerGesture = hit is { Node.HasGestures: true } gestureTarget
+            ? new PointerGesture(gestureTarget.Node, x, y, _clock) : null;
         UpdatePointerTargets(hit, hit?.Node);
         if (hit is { } target)
         {
@@ -85,9 +89,13 @@ public sealed partial class RenderScene
         var hit = HitTest(x, y);
         var pressed = _pressed;
         var capture = _customCapture;
+        var gesture = _pointerGesture;
         _customCapture = null;
+        _pointerGesture = null;
         UpdatePointerTargets(hit, null);
         NotifyPointer(capture, ElementPointerEventKind.Released, capture?.Node == hit?.Node);
+        if (capture is { } box && gesture?.Release(x, y, LocalPoint(box.Bounds, x, y)) == true)
+            return null;
         if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null))
             return null;
         return pressed.Control is null && !_hasEnabledRules ? pressed.Click : () => ActivateControl(pressed);
@@ -95,14 +103,17 @@ public sealed partial class RenderScene
 
     public bool CancelPointer()
     {
-        bool changed = _pressed is not null || _hovered is not null;
+        bool changed = _pressed is not null || _hovered is not null || _customCapture is not null;
         var capture = _customCapture;
+        var gesture = _pointerGesture;
         _customCapture = null;
+        _pointerGesture = null;
         _pointerInScene = false;
         _hoverTooltipTarget = null;
         DismissTooltip();
         UpdatePointerTargets(null, null);
         NotifyPointer(capture, ElementPointerEventKind.Canceled, false);
+        gesture?.Cancel();
         return changed;
     }
 
@@ -156,9 +167,13 @@ public sealed partial class RenderScene
         }
 
         var pressed = canceled is null && _pressed is { } node && IsEnabled(node) && IsAvailable(node) ? node : null;
+        var canceledGesture = canceled is null ? null : _pointerGesture;
+        if (canceled is not null)
+            _pointerGesture = null;
         UpdatePointerTargets(hit, pressed);
         UpdatePointerTooltip(pointerMoved: false);
         NotifyPointer(canceled, ElementPointerEventKind.Canceled, false);
+        canceledGesture?.Cancel();
     }
 
     private LayoutBox? HitTest(float x, float y, bool includeTooltips = false)
@@ -179,7 +194,7 @@ public sealed partial class RenderScene
                 continue;
             }
             if (box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true) &&
-                (node.PointerHandler is not null || node.Click is not null || node.Style.HoverBackground is not null ||
+                (node.PointerHandler is not null || node.HasGestures || node.Click is not null || node.Style.HoverBackground is not null ||
                  node.Style.HoverToken is not null || (node.IsScrollContainer && IsFocusable(box)) ||
                  node.Style.HoverScale != 1 || node.Style.HoverElevation > 0 || node.IsButton ||
                  (includeTooltips && node.TooltipText is not null)) &&

@@ -48,6 +48,9 @@ public sealed partial class RenderNode
     internal Delegate? Drawing { get; init; }
     internal Func<ElementPointerPosition, bool>? ContainsPoint { get; init; }
     internal Action<ElementPointerEvent>? PointerHandler { get; init; }
+    internal DragBinding? Drag { get; init; }
+    internal SwipeBinding[] Swipes { get; init; } = [];
+    internal bool HasGestures => Drag is not null || Swipes.Length > 0;
 
     internal static void AddChild(List<RenderNode> siblings, RenderNode node)
     {

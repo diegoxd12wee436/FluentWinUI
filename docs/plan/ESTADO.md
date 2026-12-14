@@ -241,6 +241,16 @@ En Cantera Release x64 empaquetado, se recorrieron las acciones de la barra late
 
 La barra de título de la galería quedó fuera del orden de Tab. En un arranque en frío, Tab enfocó **Abrir launcher**, Enter abrió Cantera y otro Enter activó **Jugar**, todo sin usar el puntero.
 
+### Gestos de puntero
+
+`.OnDrag(mover, onEnd, onCancel, axis, threshold)` reconoce un arrastre al alcanzar el umbral en DIPs. Entrega el desplazamiento respecto al inicio en coordenadas de escena y la velocidad reciente en DIPs por segundo. `.OnSwipe(SwipeDirection.Left, acción, minimumDistance)` ejecuta la acción al soltar si la dirección dominante y la distancia coinciden. Un gesto reconocido consume el clic del puntero. Perder la captura o dejar de tener un destino visible y habilitado cancela el arrastre.
+
+La bitácora de Cantera usa el arrastre horizontal compartido para mover las tarjetas. La selección cambia al soltar si el desplazamiento alcanza una distancia que depende del ancho de la tarjeta.
+
+El smoke de Release comprobó los umbrales, los ejes, la velocidad final y su caducidad, la captura fuera del elemento, la cancelación al perder captura o deshabilitar el destino y la supresión del clic. También comprobó que un clic posterior vuelve a funcionar.
+
+En Cantera Release x64 empaquetado, arrastrar con el ratón a la izquierda centró **Refugio al anochecer** y arrastrar a la derecha volvió a **Señales del abismo**. Un arrastre corto dejó la tarjeta centrada. Ninguno abrió un diálogo y el clic siguiente abrió el hallazgo. También se comprobó que Enter abre la tarjeta recién seleccionada tras arrastrar.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |

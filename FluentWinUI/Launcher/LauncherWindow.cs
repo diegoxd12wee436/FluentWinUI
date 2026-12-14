@@ -97,74 +97,29 @@ internal sealed class LauncherWindow : FluentWindow
     private FluentElement Entry(LauncherScene scene, string description)
     {
         string title = EntryTitle(scene);
-        float startX = 0;
-        float startY = 0;
-        bool pressed = false;
-        bool dragging = false;
-        bool suppressClick = false;
-
-        return LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene), ActivateAsync)
+        return LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene),
+                () => ActivateEntryAsync(title, scene, description))
             .TabIndex(() => _journalSelection == scene ? 0 : -1)
-            .OnKey(FluentKey.Left, () => SelectJournalByKey(AdjacentJournal(-1)))
-            .OnKey(FluentKey.Right, () => SelectJournalByKey(AdjacentJournal(1)))
-            .OnKey(FluentKey.Home, () => SelectJournalByKey(JournalScenes[0]))
-            .OnKey(FluentKey.End, () => SelectJournalByKey(JournalScenes[^1]))
-            .OnPointer(TrackPointer);
-
-        Task ActivateAsync()
-        {
-            if (!suppressClick)
-                return ActivateEntryAsync(title, scene, description);
-
-            suppressClick = false;
-            return Task.CompletedTask;
-        }
-
-        void TrackPointer(ElementPointerEvent input)
-        {
-            if (input.Kind == ElementPointerEventKind.Pressed)
+            .OnKey(FluentKey.Left, () => SelectJournal(AdjacentJournal(-1)))
+            .OnKey(FluentKey.Right, () => SelectJournal(AdjacentJournal(1)))
+            .OnKey(FluentKey.Home, () => SelectJournal(JournalScenes[0]))
+            .OnKey(FluentKey.End, () => SelectJournal(JournalScenes[^1]))
+            .OnDrag(drag =>
             {
-                startX = input.SceneX;
-                startY = input.SceneY;
-                pressed = true;
-                suppressClick = false;
-                return;
-            }
-
-            if (!pressed)
-                return;
-
-            float distance = input.SceneX - startX;
-            if (input.Kind == ElementPointerEventKind.Moved)
+                float limit = drag.Position.Width * .45f;
+                _journalDragOffset = Math.Clamp(drag.DeltaX, -limit, limit);
+                InvalidateSceneLayout();
+            }, onEnd: drag =>
             {
-                dragging |= Math.Abs(distance) > Math.Max(8, Math.Abs(input.SceneY - startY));
-                if (dragging)
-                {
-                    float limit = input.Position.Width * .45f;
-                    _journalDragOffset = Math.Clamp(distance, -limit, limit);
-                    InvalidateSceneLayout();
-                }
-                return;
-            }
+                if (Math.Abs(drag.DeltaX) >= Math.Clamp(drag.Position.Width * .2f, 16, 56))
+                    SelectJournal(AdjacentJournal(drag.DeltaX < 0 ? 1 : -1));
+                else
+                    ResetDragOffset();
+            }, onCancel: ResetDragOffset, axis: DragAxis.Horizontal);
 
-            if (input.Kind is not (ElementPointerEventKind.Released or ElementPointerEventKind.Canceled))
-                return;
-
-            pressed = false;
-            if (!dragging)
-                return;
-
-            dragging = false;
+        void ResetDragOffset()
+        {
             _journalDragOffset = 0;
-            if (input.Kind == ElementPointerEventKind.Released)
-            {
-                suppressClick = input.IsOver;
-                if (Math.Abs(distance) >= Math.Clamp(input.Position.Width * .2f, 16, 56))
-                {
-                    int direction = distance < 0 ? 1 : -1;
-                    _journalSelection = AdjacentJournal(direction);
-                }
-            }
             InvalidateSceneLayout();
         }
     }
@@ -180,7 +135,7 @@ internal sealed class LauncherWindow : FluentWindow
     private LauncherScene AdjacentJournal(int direction) =>
         JournalScenes[((int)_journalSelection + direction + JournalScenes.Length) % JournalScenes.Length];
 
-    private void SelectJournalByKey(LauncherScene scene)
+    private void SelectJournal(LauncherScene scene)
     {
         _journalSelection = scene;
         _journalDragOffset = 0;

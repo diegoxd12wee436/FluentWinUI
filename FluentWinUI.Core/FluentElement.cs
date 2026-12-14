@@ -155,7 +155,9 @@ public partial class FluentElement : IFluentParent
             RippleColor = _rippleColor,
             Drawing = Drawing,
             ContainsPoint = _containsPoint,
-            PointerHandler = _pointerHandler
+            PointerHandler = _pointerHandler,
+            Drag = _drag,
+            Swipes = _swipes
         };
 
     private static Action GuardAsyncClick(Func<Task> click)

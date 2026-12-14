@@ -95,7 +95,104 @@ internal static partial class Program
         scene.ReleasePointer(x, y)?.Invoke();
         Require(clicks == 1, "A custom shape can still use normal button activation.");
         Console.WriteLine("Custom drawing, clipping, hit geometry, drag and cancellation passed.");
+        CheckPointerGestures(renderer);
 
         SKColor Pixel(float screenX, float screenY) => bitmap.GetPixel((int)(screenX * scale), (int)(screenY * scale));
+    }
+
+    private static void CheckPointerGestures(SkiaRenderer renderer)
+    {
+        var clock = new TestClock();
+        var scene = new RenderScene(clock);
+        var moves = new List<DragGesture>();
+        var ends = new List<DragGesture>();
+        var raw = new List<ElementPointerEventKind>();
+        int clicks = 0;
+        int cancels = 0;
+        int left = 0;
+        int up = 0;
+        bool enabled = true;
+        FluentElement.Button("drag").Size(120, 100).Enabled(() => enabled).OnClick(() => clicks++)
+            .OnPointer(input => raw.Add(input.Kind))
+            .OnDrag(moves.Add, ends.Add, () => cancels++, DragAxis.Horizontal)
+            .OnSwipe(SwipeDirection.Left, () => left++, minimumDistance: 24)
+            .Apply(scene);
+        FluentElement.Design("swipe").Size(120, 100)
+            .OnSwipe(SwipeDirection.Up, () => up++).Apply(scene);
+        scene.Arrange(160, 210, renderer);
+        var (x, y) = Center(FindBox(scene, "drag"));
+
+        scene.PressPointer(x, y);
+        scene.MovePointer(x + 3, y);
+        scene.MovePointer(x + 8, y + 12);
+        scene.ReleasePointer(x + 8, y + 12)?.Invoke();
+        Require(clicks == 1 && moves.Count == 0 && ends.Count == 0 &&
+            raw.Contains(ElementPointerEventKind.Released),
+            "Small or cross-axis movement preserves clicks and raw pointer delivery.");
+
+        scene.PressPointer(x, y);
+        clock.Advance(20);
+        Require(scene.MovePointer(x - 10, y), "A recognized drag requests a frame.");
+        clock.Advance(20);
+        scene.MovePointer(x - 30, y + 2);
+        clock.Advance(10);
+        Require(scene.ReleasePointer(x - 30, y + 2) is null && clicks == 1 && left == 1 &&
+            moves.Count == 2 && ends.Single() is { DeltaX: -30, DeltaY: 2, VelocityX: -1000, VelocityY: 100 },
+            "Gestures coexist, report recent velocity in DIPs per second, and consume the pointer click.");
+
+        scene.PressPointer(x, y);
+        clock.Advance(20);
+        scene.MovePointer(x + 20, y);
+        clock.Advance(120);
+        Require(scene.ReleasePointer(x + 20, y) is null && ends[^1].VelocityX == 0 && left == 1,
+            "Holding still before release clears velocity and does not trigger an opposite swipe.");
+
+        scene.PressPointer(x, y);
+        scene.MovePointer(x - 10, y);
+        Require(scene.ReleasePointer(x, y) is null && left == 1,
+            "Returning to the origin after recognition suppresses the click without swiping.");
+
+        scene.PressPointer(x, y);
+        scene.MovePointer(x - 80, y);
+        Require(scene.ReleasePointer(x - 80, y) is null && left == 2 && ends[^1].DeltaX == -80,
+            "Captured gestures complete outside the original bounds.");
+
+        int completed = ends.Count;
+        scene.PressPointer(x, y);
+        scene.MovePointer(x - 40, y);
+        scene.CancelPointer();
+        Require(scene.ReleasePointer(x - 40, y) is null && cancels == 1 && ends.Count == completed && left == 2,
+            "Capture loss cancels the active drag once without firing the swipe or click.");
+
+        scene.PressPointer(x, y);
+        scene.MovePointer(x - 40, y);
+        enabled = false;
+        scene.RefreshEnabled();
+        Require(scene.Pressed is null && cancels == 2 && scene.ReleasePointer(x, y) is null,
+            "A target that becomes disabled loses gesture capture.");
+        enabled = true;
+        scene.RefreshEnabled();
+        scene.PressPointer(x, y);
+        scene.ReleasePointer(x, y)?.Invoke();
+        Require(clicks == 2, "A fresh click works after cancellation.");
+
+        var (swipeX, swipeY) = Center(FindBox(scene, "swipe"));
+        Require(scene.PressPointer(swipeX, swipeY), "A gesture-only element participates in hit testing.");
+        scene.MovePointer(swipeX, swipeY + 35);
+        scene.ReleasePointer(swipeX, swipeY + 35);
+        scene.PressPointer(swipeX, swipeY);
+        scene.ReleasePointer(swipeX, swipeY - 35);
+        Require(up == 1, "A swipe needs its registered direction and recognizes release-only motion.");
+
+        var swipeButton = new RenderScene(clock);
+        FluentElement.Button("swipe-click").Size(120, 100).OnClick(() => clicks++)
+            .OnSwipe(SwipeDirection.Down, () => throw new InvalidOperationException("A short swipe must not dispatch."))
+            .Apply(swipeButton);
+        swipeButton.Arrange(160, 110, renderer);
+        var (buttonX, buttonY) = Center(FindBox(swipeButton, "swipe-click"));
+        swipeButton.PressPointer(buttonX, buttonY);
+        swipeButton.ReleasePointer(buttonX, buttonY + 12)?.Invoke();
+        Require(clicks == 2, "A recognized swipe candidate suppresses clicks before it reaches its completion distance.");
+        Console.WriteLine("Drag and swipe thresholds, velocity, capture, cancellation and click suppression passed.");
     }
 }
