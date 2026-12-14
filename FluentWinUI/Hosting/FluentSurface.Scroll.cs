@@ -33,18 +33,16 @@ internal sealed partial class FluentSurface
         float x = (float)point.Position.X;
         float y = (float)point.Position.Y;
         bool touch = e.Pointer.PointerDeviceType == PointerDeviceType.Touch;
-        var viewports = _scene.ScrollViewports;
+        var viewports = touch ? _scene.ScrollViewports : _scene.ScrollbarPaintOrder;
         for (int i = viewports.Length - 1; i >= 0; i--)
         {
             var viewport = viewports[i];
-            if (!_scene.CanScrollAt(viewport, x, y))
-                continue;
             if (viewport.MaximumOffset <= 0 ||
                 (!touch && (viewport.TrackBounds.Width < 6 || !viewport.TrackBounds.Contains(x, y))) ||
-                !CapturePointer(e.Pointer))
-            {
+                !_scene.CanScrollAt(viewport, x, y))
+                continue;
+            if (!CapturePointer(e.Pointer))
                 return false;
-            }
 
             float grabOffset = 0;
             if (touch)
@@ -54,6 +52,8 @@ internal sealed partial class FluentSurface
             else
             {
                 _scene.CancelPointer();
+                if (_scene.FocusNode(viewport.Node))
+                    Focus(Microsoft.UI.Xaml.FocusState.Pointer);
                 var thumb = viewport.ThumbBounds;
                 grabOffset = thumb.Contains(x, y) ? y - thumb.Y : thumb.Height / 2;
                 ScrollThumbTo(viewport, y, grabOffset);
@@ -75,11 +75,8 @@ internal sealed partial class FluentSurface
             return false;
 
         ArrangeScene();
-        foreach (var viewport in _scene.ScrollViewports)
+        if (_scene.TryGetScrollViewport(gesture.List, out var viewport))
         {
-            if (viewport.Node != gesture.List)
-                continue;
-
             if (!gesture.Touch)
             {
                 ScrollThumbTo(viewport, y, gesture.ThumbGrabOffset);
@@ -91,7 +88,12 @@ internal sealed partial class FluentSurface
                     _scene.CancelPointer();
                     RequestFrame();
                 }
-                ScrollTo(viewport.Node, viewport.Offset + gesture.LastY - y);
+                if (_scene.ScrollFrom(viewport.Node, gesture.LastY - y, out var scrolled))
+                {
+                    _layoutDirty = true;
+                    RequestFrame();
+                    gesture = gesture with { List = scrolled! };
+                }
                 _scrollGesture = gesture with { Dragging = true, LastY = y };
             }
 

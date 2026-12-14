@@ -24,6 +24,7 @@ internal static partial class Program
             CheckPaintValues();
             CheckPaintMotion();
             CheckVirtualLists();
+            CheckScrollContent();
             CheckGpuCardsAndControls();
             CheckImageFiles();
             if (args.Contains("--benchmark", StringComparer.Ordinal))

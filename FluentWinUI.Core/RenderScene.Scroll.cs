@@ -4,6 +4,7 @@ namespace FluentWinUI.Core;
 
 public readonly record struct VirtualScrollViewport(RenderNode Node, UiRect Bounds, double Offset, double MaximumOffset)
 {
+    public int OwnerBoxIndex { get; init; }
     public int PaintAfterBoxIndex { get; init; }
     public UiRect TrackBounds
     {
@@ -40,7 +41,7 @@ public sealed partial class RenderScene
     public ReadOnlySpan<VirtualScrollViewport> ScrollViewports => CollectionsMarshal.AsSpan(_scrollViewports);
     public ReadOnlySpan<VirtualScrollViewport> ScrollbarPaintOrder => CollectionsMarshal.AsSpan(_scrollbarPaintOrder);
 
-    /// <summary>Moves the topmost visible list under the given coordinates. Arrange again after a change.</summary>
+    /// <summary>Scrolls the topmost viewport under the pointer, or an ancestor at its limit.</summary>
     public bool ScrollBy(float x, float y, double delta)
     {
         if (!double.IsFinite(delta))
@@ -52,13 +53,90 @@ public sealed partial class RenderScene
             if (!CanScrollAt(viewport, x, y))
                 continue;
 
-            if (!ScrollTo(viewport.Node, _virtualLists[viewport.Node].Offset + delta))
-                return false;
-
-            RememberPointer(x, y);
-            return true;
+            if (TryScrollChain(i, delta, byPage: false, out _))
+            {
+                RememberPointer(x, y);
+                return true;
+            }
+            return false;
         }
 
+        return false;
+    }
+
+    /// <summary>Scrolls a captured viewport or passes the gesture to a containing viewport.</summary>
+    public bool ScrollFrom(RenderNode node, double delta, out RenderNode? scrolled)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        int index = FindScrollViewport(node);
+        if (index >= 0 && double.IsFinite(delta))
+            return TryScrollChain(index, delta, byPage: false, out scrolled);
+        scrolled = null;
+        return false;
+    }
+
+    /// <summary>Moves a page in the innermost viewport containing keyboard focus.</summary>
+    public bool ScrollFocusedPage(bool forward)
+    {
+        if (Focused is null)
+            return false;
+        for (int boxIndex = 0; boxIndex < _boxes.Count; boxIndex++)
+        {
+            if (_boxes[boxIndex].Node != Focused)
+                continue;
+            for (int i = _scrollViewports.Count - 1; i >= 0; i--)
+            {
+                var viewport = _scrollViewports[i];
+                if (boxIndex < viewport.OwnerBoxIndex || boxIndex > viewport.PaintAfterBoxIndex)
+                    continue;
+                if (!TryScrollChain(i, forward ? 1 : -1, byPage: true, out var scrolled))
+                    return false;
+                Focused = scrolled;
+                return true;
+            }
+            break;
+        }
+        return false;
+    }
+
+    public bool TryGetScrollViewport(RenderNode node, out VirtualScrollViewport viewport)
+    {
+        int index = FindScrollViewport(node);
+        if (index >= 0 && IsAvailable(node))
+        {
+            viewport = _scrollViewports[index];
+            return true;
+        }
+        viewport = default;
+        return false;
+    }
+
+    private int FindScrollViewport(RenderNode node)
+    {
+        for (int i = _scrollViewports.Count - 1; i >= 0; i--)
+            if (_scrollViewports[i].Node == node)
+                return i;
+        return -1;
+    }
+
+    private bool TryScrollChain(int index, double delta, bool byPage, out RenderNode? scrolled)
+    {
+        var start = _scrollViewports[index];
+        for (int i = index; i >= 0; i--)
+        {
+            var viewport = _scrollViewports[i];
+            if (viewport.OwnerBoxIndex > start.OwnerBoxIndex || viewport.PaintAfterBoxIndex < start.PaintAfterBoxIndex)
+                continue;
+
+            double distance = byPage ? delta * viewport.Bounds.Height : delta;
+            if (GetScrollPosition(viewport.Node) is { } position &&
+                ScrollTo(viewport.Node, position.Offset + distance))
+            {
+                scrolled = viewport.Node;
+                return true;
+            }
+        }
+        scrolled = null;
         return false;
     }
 
@@ -81,21 +159,27 @@ public sealed partial class RenderScene
         ? gradient.Stops.IsOpaque
         : style.Background.Alpha == 255 || style.Gradient is { Start.Alpha: 255, End.Alpha: 255 };
 
-    /// <summary>Sets the list's scroll offset in DIPs. Arrange again after a change.</summary>
+    /// <summary>Sets a viewport's scroll offset in DIPs. Arrange again after a change.</summary>
     public bool ScrollTo(RenderNode list, double offset)
     {
         ArgumentNullException.ThrowIfNull(list);
-        if (double.IsNaN(offset) || !IsAvailable(list) || !_virtualLists.TryGetValue(list, out var state))
+        if (double.IsNaN(offset) || !IsAvailable(list))
             return false;
 
-        offset = Math.Clamp(offset, 0, state.MaximumOffset);
-        if (state.Offset == offset)
+        if (GetScrollPosition(list) is not { } position)
             return false;
 
-        state.Offset = offset;
+        offset = Math.Clamp(offset, 0, position.MaximumOffset);
+        if (position.Offset == offset)
+            return false;
+
+        position.Offset = offset;
         UpdatePointerState(_hovered, null);
         return true;
     }
+
+    private ScrollPosition? GetScrollPosition(RenderNode node) =>
+        node.ScrollPosition ?? (_virtualLists.TryGetValue(node, out var state) ? state.Position : null);
 
     private void ArrangeVirtualRows(RenderNode node, VirtualListDefinition definition, UiRect area,
         ITextMeasurer? textMeasurer, UiRect? ancestorClip)
@@ -109,8 +193,9 @@ public sealed partial class RenderScene
         var visible = area.Intersect(ancestorClip ?? _viewport).Intersect(_viewport);
         bool shown = visible.Width > 0 && visible.Height > 0;
         double viewportEnd = shown ? (double)visible.Bottom - area.Y : area.Height;
-        state.MaximumOffset = Math.Max(0, definition.Extent - viewportEnd);
-        state.Offset = Math.Min(state.Offset, state.MaximumOffset);
+        var position = state.Position;
+        position.MaximumOffset = Math.Max(0, definition.Extent - viewportEnd);
+        position.Offset = Math.Min(position.Offset, position.MaximumOffset);
         if (!shown)
         {
             RemoveVirtualRows(state, 0, 0);
@@ -118,9 +203,10 @@ public sealed partial class RenderScene
         }
 
         int viewportIndex = _scrollViewports.Count;
+        int ownerIndex = _boxes.Count - 1;
         _scrollViewports.Add(default);
-        double first = Math.Floor((state.Offset + visible.Y - area.Y) / definition.ItemHeight);
-        double pastLast = Math.Ceiling((state.Offset + (double)visible.Bottom - area.Y) / definition.ItemHeight);
+        double first = Math.Floor((position.Offset + visible.Y - area.Y) / definition.ItemHeight);
+        double pastLast = Math.Ceiling((position.Offset + (double)visible.Bottom - area.Y) / definition.ItemHeight);
         int start = (int)Math.Clamp(first - OverscanRows, 0, definition.ItemCount);
         int end = (int)Math.Clamp(pastLast + OverscanRows, start, definition.ItemCount);
         RemoveVirtualRows(state, start, end);
@@ -134,7 +220,7 @@ public sealed partial class RenderScene
                 state.Rows.Add(i, row);
             }
 
-            float y = Position((double)area.Y + (double)i * definition.ItemHeight - state.Offset);
+            float y = Position((double)area.Y + (double)i * definition.ItemHeight - position.Offset);
             var rowArea = new UiRect(area.X, y, area.Width, definition.ItemHeight);
             // Rows retain their own paint footprint within a slot, including any explicit smaller height.
             var layout = row.Layout;
@@ -150,11 +236,16 @@ public sealed partial class RenderScene
                 alignmentHeight: aligns ? definition.ItemHeight : null, containerWidth: area.Width);
         }
 
-        var viewport = new VirtualScrollViewport(node, visible, state.Offset, state.MaximumOffset)
+        RegisterScrollViewport(viewportIndex, new(node, visible, position.Offset, position.MaximumOffset)
         {
+            OwnerBoxIndex = ownerIndex,
             PaintAfterBoxIndex = _boxes.Count - 1
-        };
-        _scrollViewports[viewportIndex] = viewport;
+        });
+    }
+
+    private void RegisterScrollViewport(int index, VirtualScrollViewport viewport)
+    {
+        _scrollViewports[index] = viewport;
         _scrollbarPaintOrder.Add(viewport);
     }
 
@@ -196,7 +287,6 @@ public sealed partial class RenderScene
     private sealed class VirtualListState
     {
         internal readonly Dictionary<int, RenderNode> Rows = [];
-        internal double Offset;
-        internal double MaximumOffset;
+        internal readonly ScrollPosition Position = new();
     }
 }

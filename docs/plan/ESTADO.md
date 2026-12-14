@@ -133,6 +133,18 @@ FluentElement.Panel("summary").Grid("*, Auto").Padding(12)
 
 El área principal de Cantera muestra el estado de expedición desde 414 DIPs y el perfil desde 694 DIPs. Los smoke tests usan la misma composición que el launcher y verifican ambos umbrales, el reflujo, la identidad de los nodos y un Cantera compacto alojado dentro de una ventana más ancha. Al redimensionar Cantera Release x64 empaquetado se comprobó que el perfil se oculta primero, luego el estado y ambos reaparecen al recuperar el ancho inicial.
 
+### Desplazamiento general
+
+`Scroll(ScrollAxis.Vertical)` crea un viewport para contenido normal. Con alto explícito usa ese espacio. Con alto automático se ajusta al contenido hasta la altura disponible. La lista virtual anidada conserva su propio desplazamiento. Cuando llega a un extremo, la rueda y el gesto táctil pueden desplazarse al contenedor exterior. PageUp y PageDown actúan sobre el viewport que contiene el foco.
+
+```csharp
+var position = new ScrollPosition();
+FluentElement.Panel("content").VStack(12).Scroll(ScrollAxis.Vertical, position)
+    .Child(header, body, footer).Apply(scene);
+```
+
+Reutiliza la misma instancia de `ScrollPosition` al reconstruir el contenedor para conservar el desplazamiento. El smoke test comprobó el recorte, la barra, la rueda, la paginación, el límite tras redimensionar y la conservación de la posición al montar un árbol nuevo. En la galería Release x64 empaquetada se verificaron PageUp, PageDown, el arrastre de la barra con el ratón y la rueda dentro y fuera de la lista virtual. La ruta del gesto táctil se comprobó en el motor.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -158,7 +170,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Completar el layout con desplazamiento general y filas de Grid.
+1. Completar el Grid con filas y elementos que ocupen varias celdas.
 2. Validar el recorrido completo de Cantera con teclado, Narrador y a 200 %.
 3. Medir CPU, GPU y memoria durante scroll en una escena grande.
 

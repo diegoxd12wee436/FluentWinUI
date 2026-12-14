@@ -39,6 +39,15 @@ internal sealed partial class FluentSurface
             return;
 
         ArrangeScene();
+        if ((args.Key is VirtualKey.PageUp or VirtualKey.PageDown) &&
+            _scene.ScrollFocusedPage(args.Key == VirtualKey.PageDown))
+        {
+            _layoutDirty = true;
+            FocusSceneTarget();
+            args.Handled = true;
+            RequestFrame();
+            return;
+        }
         if (_scene.Focused is { } node)
         {
             if (args.Key is VirtualKey.Space or VirtualKey.Enter)
@@ -70,7 +79,7 @@ internal sealed partial class FluentSurface
         protected override IList<AutomationPeer> GetChildrenCore()
         {
             foreach (var node in _peers.Keys.ToArray())
-                if (!surface._scene.TryGetInteractiveBox(node, out _))
+                if (!IsExposed(node))
                     _peers.Remove(node);
 
             var children = new List<AutomationPeer>();
@@ -83,7 +92,8 @@ internal sealed partial class FluentSurface
                         children.Add(nativePeer);
                     continue;
                 }
-                if (!surface._scene.IsInteractive(box))
+                if (!surface._scene.IsInteractive(box) &&
+                    !(box.Node.IsScrollContainer && surface._scene.IsFocusable(box)))
                     continue;
                 if (!_peers.TryGetValue(box.Node, out var peer))
                     _peers.Add(box.Node, peer = new ElementPeer(surface, this, box.Node));
@@ -91,6 +101,9 @@ internal sealed partial class FluentSurface
             }
             return children;
         }
+
+        private bool IsExposed(RenderNode node) => surface._scene.TryGetInteractiveBox(node, out _) ||
+            (node.IsScrollContainer && surface._scene.TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0);
     }
 
     [WinRT.GeneratedWinRTExposedType]
@@ -105,17 +118,17 @@ internal sealed partial class FluentSurface
         {
             ControlKind.Toggle => AutomationControlType.CheckBox,
             ControlKind.Slider => AutomationControlType.Slider,
-            _ => AutomationControlType.Button
+            _ => node.IsScrollContainer ? AutomationControlType.Pane : AutomationControlType.Button
         };
         protected override bool IsControlElementCore() => true;
         protected override bool IsContentElementCore() => true;
         protected override bool IsKeyboardFocusableCore() => !IsOffscreenCore();
         protected override bool HasKeyboardFocusCore() => surface._scene.Focused == node;
         protected override bool IsEnabledCore() => !IsOffscreenCore();
-        protected override bool IsOffscreenCore() => !surface._scene.TryGetInteractiveBox(node, out _);
+        protected override bool IsOffscreenCore() => !TryGetAccessibleBounds(out _);
         protected override object? GetPatternCore(PatternInterface patternInterface) => patternInterface switch
         {
-            PatternInterface.Invoke when Control is null => this,
+            PatternInterface.Invoke when Control is null && !node.IsScrollContainer => this,
             PatternInterface.Toggle when Control?.Kind == ControlKind.Toggle => this,
             PatternInterface.RangeValue when Control?.Kind == ControlKind.Slider => this,
             _ => null
@@ -123,12 +136,29 @@ internal sealed partial class FluentSurface
 
         protected override Rect GetBoundingRectangleCore()
         {
-            if (!surface._scene.TryGetInteractiveBox(node, out var box))
+            if (!TryGetAccessibleBounds(out var bounds))
                 return Rect.Empty;
             var root = parent.GetBoundingRectangle();
             double scale = surface.XamlRoot?.RasterizationScale ?? 1;
-            return new Rect(root.X + box.Bounds.X * scale, root.Y + box.Bounds.Y * scale,
-                box.Bounds.Width * scale, box.Bounds.Height * scale);
+            return new Rect(root.X + bounds.X * scale, root.Y + bounds.Y * scale,
+                bounds.Width * scale, bounds.Height * scale);
+        }
+
+        private bool TryGetAccessibleBounds(out UiRect bounds)
+        {
+            if (surface._scene.TryGetInteractiveBox(node, out var box))
+            {
+                bounds = box.Bounds;
+                return true;
+            }
+            if (node.IsScrollContainer && surface._scene.TryGetScrollViewport(node, out var viewport) &&
+                viewport.MaximumOffset > 0)
+            {
+                bounds = viewport.Bounds;
+                return true;
+            }
+            bounds = default;
+            return false;
         }
 
         protected override void SetFocusCore()

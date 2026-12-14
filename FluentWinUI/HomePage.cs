@@ -14,7 +14,7 @@ public sealed partial class HomePage : FluentPage
 
     protected override void Compose()
     {
-        var page = FluentElement.Panel("control-gallery").VStack(12).Padding(14)
+        var page = FluentElement.Panel("control-gallery").VStack(12).Padding(14).Scroll(ScrollAxis.Vertical)
             .Background("#101B2A").Border("#2B4051").BorderRadius(16);
 
         var heading = FluentElement.Panel("gallery-header").HStack(12);

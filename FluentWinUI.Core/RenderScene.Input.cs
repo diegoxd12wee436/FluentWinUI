@@ -166,7 +166,7 @@ public sealed partial class RenderScene
             }
             if (box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true) &&
                 (node.PointerHandler is not null || node.Click is not null || node.Style.HoverBackground is not null ||
-                 node.Style.HoverToken is not null ||
+                 node.Style.HoverToken is not null || (node.IsScrollContainer && IsFocusable(box)) ||
                  node.Style.HoverScale != 1 || node.Style.HoverElevation > 0 || node.IsButton) &&
                 (node.ContainsPoint?.Invoke(LocalPoint(box.Bounds, x, y)) ?? true))
             {

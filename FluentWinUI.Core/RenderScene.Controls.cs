@@ -22,7 +22,9 @@ public sealed partial class RenderScene
     }
 
     public bool IsFocusable(LayoutBox box) =>
-        box.Node.TextBox is not null ? IsVisible(box, box.ContentBounds) : IsInteractive(box);
+        box.Node.TextBox is not null ? IsVisible(box, box.ContentBounds) :
+        IsInteractive(box) || (box.Node.IsScrollContainer && IsVisible(box, box.Bounds) &&
+            TryGetScrollViewport(box.Node, out var viewport) && viewport.MaximumOffset > 0);
 
     private bool IsVisible(LayoutBox box, UiRect bounds)
     {

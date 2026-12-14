@@ -7,7 +7,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 {
     private readonly SKPaint _paint = new() { IsAntialias = true };
     private readonly SKPaint _opacityPaint = new();
-    private readonly Stack<(int End, float InheritedOpacity, bool Saved)> _opacityLayers = new();
+    private readonly Stack<(int Start, int End, float InheritedOpacity, bool Saved)> _opacityLayers = new();
 
     public void Draw(SKCanvas canvas, RenderScene scene) => Draw(canvas, scene, null);
 
@@ -38,7 +38,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                         canvas.SaveLayer(_opacityPaint);
                     }
                     if (saved || dynamicOpacity != 1)
-                        _opacityLayers.Push((box.LastDescendantIndex, inheritedOpacity, saved));
+                        _opacityLayers.Push((i, box.LastDescendantIndex, inheritedOpacity, saved));
                     inheritedOpacity *= dynamicOpacity;
                     visible = inheritedOpacity > 0;
                     if (visible)
@@ -50,16 +50,12 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                 while (nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == i)
                 {
                     var viewport = scrollbars[nextScrollbar++];
-                    if (visible && scene.IsAvailable(viewport.Node))
+                    RestoreOpacityLayers(canvas, i, viewport.OwnerBoxIndex, ref inheritedOpacity);
+                    ref readonly var owner = ref boxes[viewport.OwnerBoxIndex];
+                    if (!owner.IsHidden && owner.EffectiveOpacity > 0 && inheritedOpacity > 0 && scene.IsAvailable(viewport.Node))
                         DrawScrollbar(canvas, viewport);
                 }
-                while (_opacityLayers.TryPeek(out var layer) && layer.End == i)
-                {
-                    _opacityLayers.Pop();
-                    inheritedOpacity = layer.InheritedOpacity;
-                    if (layer.Saved)
-                        canvas.Restore();
-                }
+                RestoreOpacityLayers(canvas, i, -1, ref inheritedOpacity);
             }
         }
         finally
@@ -68,6 +64,17 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             while (_opacityLayers.TryPop(out var layer))
                 if (layer.Saved)
                     canvas.Restore();
+        }
+    }
+
+    private void RestoreOpacityLayers(SKCanvas canvas, int end, int keepThrough, ref float inheritedOpacity)
+    {
+        while (_opacityLayers.TryPeek(out var layer) && layer.End == end && layer.Start > keepThrough)
+        {
+            _opacityLayers.Pop();
+            inheritedOpacity = layer.InheritedOpacity;
+            if (layer.Saved)
+                canvas.Restore();
         }
     }
 
