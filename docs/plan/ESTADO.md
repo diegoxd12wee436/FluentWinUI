@@ -157,6 +157,14 @@ Las filas y columnas admiten tamaños fijos, `Auto` y pesos proporcionales. Las 
 
 El smoke de Release comprobó las proporciones, el crecimiento de las pistas `Auto` con contenido que abarca varias celdas, el clic dentro de un span, las filas vacías declaradas, la medición de Grid anidado y el cambio de plantilla por ancho del contenedor.
 
+### Capa superior de la escena
+
+`FluentPage.ShowPopup(contenido)` muestra un menú o panel modal, junto al elemento enfocado cuando hay un ancla visible. `anchorToFocus: false` lo centra. `RenderScene.ShowPopup(contenido, ancla)` ofrece la misma capacidad a otros hosts. `DismissPopup()` cierra el panel superior y devuelve el foco al elemento anterior si sigue disponible.
+
+Los paneles flotantes se dibujan sobre la escena y su recorte exterior es el de la ventana. El panel superior recibe Tab y Shift+Tab, y puede cerrarse con Esc en WinUI o con un clic fuera. Ese clic se consume antes de llegar al fondo. El smoke de Release verificó el orden de pintura, el recorte, el foco y su restauración con dos paneles apilados, y el bloqueo de la rueda sobre el contenido de fondo.
+
+En la galería Release x64 empaquetada se abrió **Menú** con ratón y Enter. Tab y Shift+Tab ciclaron entre sus dos acciones, Esc devolvió el foco a **Menú** y un clic sobre **Guardar** cerró el panel sin activar ese botón.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |

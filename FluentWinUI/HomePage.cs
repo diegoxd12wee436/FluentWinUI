@@ -25,6 +25,8 @@ public sealed partial class HomePage : FluentPage
             .Hover(bg: "#2767C9").OnClick(OpenLauncher).Apply(heading);
         FluentElement.Button("open-motion").Text("Animación").Size(114, 34)
             .UseButtonTheme().OnClick(OpenMotion).Apply(heading);
+        FluentElement.Button("open-popup").Text("Menú").Size(88, 34)
+            .UseButtonTheme().OnClick(OpenPopupExample).Apply(heading);
         heading.Apply(page);
         AddButtonSamples(page);
 
@@ -60,6 +62,15 @@ public sealed partial class HomePage : FluentPage
         diagnostics.Apply(page);
         page.Apply(this);
     }
+
+    private void OpenPopupExample() => ShowPopup(FluentElement.Panel("popup-example").Width(208).Padding(10).VStack(6)
+        .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(10)
+        .Child(FluentElement.Button("popup-close").Text("Cerrar menú").UseButtonTheme().OnClick(() => DismissPopup()),
+            FluentElement.Button("popup-raster").Text("Usar Raster").UseButtonTheme().OnClick(() =>
+            {
+                RenderBackend = FluentRenderBackend.Raster;
+                DismissPopup();
+            })));
 
     private void OpenLauncher()
     {

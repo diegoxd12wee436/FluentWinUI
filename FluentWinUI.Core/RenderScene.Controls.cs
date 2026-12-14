@@ -18,13 +18,13 @@ public sealed partial class RenderScene
 
     public bool IsInteractive(LayoutBox box)
     {
-        return box.Node.IsButton && IsVisible(box, box.Bounds);
+        return IsInPopupScope(box) && box.Node.IsButton && IsVisible(box, box.Bounds);
     }
 
     public bool IsFocusable(LayoutBox box) =>
-        box.Node.TextBox is not null ? IsVisible(box, box.ContentBounds) :
+        IsInPopupScope(box) && (box.Node.TextBox is not null ? IsVisible(box, box.ContentBounds) :
         IsInteractive(box) || (box.Node.IsScrollContainer && IsVisible(box, box.Bounds) &&
-            TryGetScrollViewport(box.Node, out var viewport) && viewport.MaximumOffset > 0);
+            TryGetScrollViewport(box.Node, out var viewport) && viewport.MaximumOffset > 0));
 
     private bool IsVisible(LayoutBox box, UiRect bounds)
     {
@@ -80,7 +80,14 @@ public sealed partial class RenderScene
                 return true;
             }
         }
-        return false;
+        if (!IsPopupOpen)
+            return false;
+        if (Focused is not null)
+        {
+            ClearFocus();
+            return MoveFocus(reverse);
+        }
+        return true; // Tab stays in the popup even when it has no focusable children.
     }
 
     public void ClearFocus() => Focused = null;

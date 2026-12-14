@@ -315,6 +315,11 @@ internal sealed partial class FluentSurface
             _layoutHeight = height;
             _layoutDirty = false;
             ArrangeTextBoxes(width, height);
+            if (_popupFocusDirty)
+            {
+                _popupFocusDirty = false;
+                FocusSceneTarget();
+            }
         }
     }
 

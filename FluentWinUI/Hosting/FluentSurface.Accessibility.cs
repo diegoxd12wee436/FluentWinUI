@@ -19,6 +19,17 @@ internal sealed partial class FluentSurface
 
     private void OnFocusNavigationKeyDown(object sender, KeyRoutedEventArgs args)
     {
+        if (args.Key == VirtualKey.Escape && _scene.IsPopupOpen)
+        {
+            if (!args.KeyStatus.WasKeyDown)
+            {
+                _scene.DismissPopup();
+                ArrangeScene();
+            }
+            args.Handled = true;
+            return;
+        }
+
         if (args.Key != VirtualKey.Tab)
             return;
 

@@ -55,6 +55,9 @@ public sealed partial class RenderScene
     public bool PressPointer(float x, float y)
     {
         RememberPointer(x, y);
+        if (IsPopupOpen && _viewport.Contains(x, y) && !ContainsActivePopup(x, y))
+            return DismissPopup();
+
         var hit = HitTest(x, y);
         _customCapture = hit?.Node.PointerHandler is null ? null : hit;
         UpdatePointerTargets(hit, hit?.Node);
@@ -65,7 +68,7 @@ public sealed partial class RenderScene
             AdjustPointerSlider(target.Node, x);
             NotifyPointer(_customCapture, ElementPointerEventKind.Pressed, true);
         }
-        return hit is not null;
+        return hit is not null || IsPopupOpen;
     }
 
     public Action? ReleasePointer(float x, float y)
@@ -134,7 +137,7 @@ public sealed partial class RenderScene
                 if (box.Node != capture.Node)
                     continue;
                 var visible = box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
-                if (!box.IsHidden && visible.Width > 0 && visible.Height > 0)
+                if (IsInPopupScope(box) && !box.IsHidden && visible.Width > 0 && visible.Height > 0)
                     _customCapture = box;
                 break;
             }
@@ -155,7 +158,7 @@ public sealed partial class RenderScene
         for (int i = _boxes.Count - 1; i >= 0; i--)
         {
             var box = _boxes[i];
-            if (box.IsHidden)
+            if (box.IsHidden || !IsInPopupScope(box))
                 continue;
             var node = box.Node;
             if (box.GpuCard is not null && !HardwareCardsEnabled)

@@ -28,6 +28,7 @@ public readonly record struct LayoutBox(RenderNode Node, UiRect Bounds, float Co
     public float EffectiveOpacity { get; init; } = 1;
     public float LayerOpacity { get; init; } = 1;
     public int LastDescendantIndex { get; init; }
+    internal RenderNode? PopupRoot { get; init; }
 }
 
 public sealed partial class RenderScene
@@ -80,10 +81,13 @@ public sealed partial class RenderScene
         else
             ArrangeVertical(_roots, new(Padding, Padding, Math.Max(0, width - 2 * Padding), 0), Gap,
                 textMeasurer, null);
+        ArrangePopups(textMeasurer);
         if (_pointerInScene || _customCapture is not null)
             RefreshPointerAfterLayout();
         if (Focused is { } focused && !FocusNode(focused))
             ClearFocus();
+        if (IsPopupOpen && Focused is null)
+            MoveFocus(reverse: false);
     }
 
     private UiRect ArrangeNode(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,
@@ -206,6 +210,7 @@ public sealed partial class RenderScene
             ContentBounds = new UiRect(innerX, innerY, innerWidth, labelHeight),
             ClipBounds = clip,
             LayerOpacity = layout.Opacity,
+            PopupRoot = _arrangingPopup,
             LastDescendantIndex = _boxes.Count - 1
         };
         bool hidden = visibility == ElementVisibility.Hidden;

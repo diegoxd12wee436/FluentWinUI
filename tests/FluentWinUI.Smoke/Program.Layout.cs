@@ -14,6 +14,7 @@ internal static partial class Program
         CheckLayoutConstraints(renderer);
         CheckResponsiveLayout(renderer);
         CheckGridCells(renderer);
+        CheckPopupLayer(renderer);
         var scene = new RenderScene();
         var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
         string? clicked = null;
@@ -140,6 +141,62 @@ internal static partial class Program
         nested.Arrange(200, 120, renderer);
         RequireNear(FindBox(nested, "nested-neighbor").Bounds.X - FindBox(nested, "outer").Bounds.X, 100,
             "A parent Auto column measures a nested grid's spanning content");
+    }
+
+    private static void CheckPopupLayer(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(240, 200);
+        using var canvas = new SKCanvas(bitmap);
+        var scene = new RenderScene();
+        int backgroundClicks = 0;
+        int popupChanges = 0;
+        scene.PopupChanged += (_, _) => popupChanges++;
+        FluentElement.Panel("page").Overlay().Child(
+            FluentElement.Panel("clipping-parent").Size(80, 40).Child(FluentElement.Button("anchor").Size(70, 34)),
+            FluentElement.Button("behind-popup").Size(180, 70).Margin(0, 42, 0, 0).Background("#00FF00")
+                .OnClick(() => backgroundClicks++),
+            FluentElement.Panel("page-scroll").Size(48, 120).Margin(190, 0, 0, 0).Scroll(ScrollAxis.Vertical)
+                .Child(FluentElement.Panel("overflow").Height(240))).Apply(scene);
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        var anchor = FindBox(scene, "anchor").Node;
+        Require(scene.FocusNode(anchor), "The anchor can take focus before opening the popup.");
+        scene.ShowPopup(FluentElement.Panel("popup").Width(100).Padding(12, 0).Gap(0).Background("#0000FF").Child(
+            FluentElement.Button("popup-first").Height(30),
+            FluentElement.Button("popup-last").Height(30)), anchor);
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        var popup = FindBox(scene, "popup");
+        var first = FindBox(scene, "popup-first").Node;
+        var last = FindBox(scene, "popup-last").Node;
+        var behind = FindBox(scene, "behind-popup").Node;
+        RequireNear(popup.Bounds.Y, FindBox(scene, "anchor").Bounds.Bottom, "An anchored popup opens below its anchor");
+        renderer.Draw(canvas, scene);
+        Require(bitmap.GetPixel(90, 65) == SKColors.Blue, "The popup paints above a later sibling outside the anchor parent's clip.");
+        Require(scene.Focused == first && scene.MoveFocus(reverse: true) && scene.Focused == last,
+            "Initial focus moves into the popup and Shift+Tab wraps inside it.");
+        Require(scene.MoveFocus(reverse: false) && scene.Focused == first && !scene.FocusNode(behind) && !scene.Activate(behind),
+            "Tab wraps and background controls cannot receive focus or activation while a popup is open.");
+        Require(!scene.ScrollBy(215, 70, 40), "An open popup captures input above the background scroller.");
+
+        scene.ShowPopup(FluentElement.Panel("inner-popup").Size(75, 50).Child(FluentElement.Button("inner-button")), first);
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(scene.Focused == FindBox(scene, "inner-button").Node && !scene.FocusNode(first),
+            "Only the topmost popup in the stack can receive focus.");
+        Require(scene.DismissPopup() && scene.Focused == first, "Dismissing a nested popup restores focus to its opener.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(scene.PressPointer(130, 75), "An outside press closes the popup and is consumed.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        scene.ReleasePointer(130, 75)?.Invoke();
+        Require(!scene.IsPopupOpen && scene.Focused == anchor && popupChanges == 4 && backgroundClicks == 0,
+            "Outside dismissal restores focus and prevents a click from reaching the control behind the popup.");
+        Require(scene.ScrollBy(215, 70, 40), "The underlying scroller can receive input again after dismissal.");
+
+        scene.ShowPopup(FluentElement.Panel("centered-popup").Size(100, 50));
+        scene.ArrangeBackground(160, 120, renderer);
+        var centered = FindBox(scene, "centered-popup").Bounds;
+        RequireNear(centered.X, 30, "Unanchored popups are centered after resizing");
+        RequireNear(centered.Y, 35, "Unanchored popups are centered vertically");
+        Require(scene.Focused is null && scene.MoveFocus(reverse: false), "A passive popup still prevents Tab from leaving its scope.");
+        Console.WriteLine("Popup stacking, paint order, viewport clipping, focus capture and outside dismissal passed.");
     }
 
     private static void CheckPaintTransforms(SkiaRenderer renderer)

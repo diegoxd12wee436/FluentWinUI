@@ -15,6 +15,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
     private FluentRenderBackend _renderBackend;
     private XamlRoot? _observedXamlRoot;
     private double _rasterizationScale;
+    private bool _popupFocusDirty;
 
     public FluentSurface()
     {
@@ -24,6 +25,11 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         IsTabStop = true;
         TabFocusNavigation = KeyboardNavigationMode.Once;
         RegisterPointerHandlers();
+        _scene.PopupChanged += (_, _) =>
+        {
+            _popupFocusDirty = true;
+            InvalidateSceneLayout();
+        };
         PreviewKeyDown += OnFocusNavigationKeyDown;
         KeyDown += OnFluentKeyDown;
         GotFocus += (_, args) =>
@@ -135,4 +141,9 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         _layoutDirty = true;
         RequestFrame();
     }
+
+    internal void ShowPopup(FluentElement content, bool anchorToFocus) =>
+        _scene.ShowPopup(content, anchorToFocus ? _scene.Focused : null);
+
+    internal bool DismissPopup() => _scene.DismissPopup();
 }
