@@ -120,7 +120,7 @@ public partial class FluentElement
         return this;
     }
 
-    /// <summary>Opts a button into the palette. Local color settings override the variant.</summary>
+    /// <summary>Selects the button's palette variant. Local color settings override the variant.</summary>
     public FluentElement UseButtonTheme(FluentButtonVariant variant = FluentButtonVariant.Standard)
     {
         if (!Enum.IsDefined(variant))
@@ -144,27 +144,27 @@ public partial class FluentElement
         bool plainButton = _isButton && !_backdrop.HasBlur && _backdrop.Tint.Alpha == 0;
         bool defaultFill = plainButton && _gradient is null && _gradientFill is null && _background is null &&
             _backgroundToken is null && _paintBackground is null;
-        bool themed = _buttonVariant is not null;
+        bool themedForeground = _isCard || _buttonVariant is not null || defaultFill || (_isButton && _backgroundToken is not null);
         bool accent = _buttonVariant == FluentButtonVariant.Accent;
         return new ElementStyle(
-            _background ?? (plainButton ? new UiColor(0, 81, 194) : default),
+            _background ?? default,
             _foreground ?? (_isButton ? new UiColor(255, 255, 255) : new UiColor(27, 30, 35)),
-            _hover ?? (!themed && defaultFill ? new UiColor(0, 63, 156) : null),
+            _hover,
             _radius ?? (_isButton ? 8 : 0))
         {
             CornerRadii = _cornerRadii,
             HoverScale = _hoverScale,
             HasCustomForeground = _foreground is not null || _foregroundToken is not null || _paintForeground is not null,
-            BackgroundToken = _backgroundToken ?? (themed && defaultFill
+            BackgroundToken = _backgroundToken ?? (defaultFill
                 ? accent ? ThemeColor.AccentButton : ThemeColor.Button : null),
-            ForegroundToken = _foregroundToken ?? (themed && _foreground is null && _paintForeground is null
+            ForegroundToken = _foregroundToken ?? (themedForeground && _foreground is null && _paintForeground is null
                 ? accent ? ThemeColor.OnAccent : ThemeColor.Text : null),
-            HoverToken = _hoverToken ?? (themed && defaultFill && _hover is null
+            HoverToken = _hoverToken ?? (defaultFill && _hover is null
                 ? accent ? ThemeColor.AccentButtonHover : ThemeColor.ButtonHover : null),
-            PressedToken = _pressedToken ?? (themed && defaultFill && _hover is null && _hoverToken is null
+            PressedToken = _pressedToken ?? (defaultFill && _hover is null && _hoverToken is null
                 ? accent ? ThemeColor.AccentButtonPressed : ThemeColor.ButtonPressed : null),
             BorderToken = _borderToken,
-            ThemedFocus = themed,
+            ThemedFocus = _isButton,
             Typography = _typography,
             TextAlignment = _textAlignment,
             Gradient = _gradient,

@@ -104,7 +104,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                     return style.Foreground;
             }
             else if (box.GpuCard == box.Node)
-                DrawUnavailableCard(canvas, box);
+                DrawUnavailableCard(canvas, box, scene.Palette);
             return null;
         }
         finally
@@ -129,11 +129,11 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         canvas.Scale(transform.ScaleX, transform.ScaleY, pivotX, pivotY);
     }
 
-    private void DrawUnavailableCard(SKCanvas canvas, in LayoutBox box)
+    private void DrawUnavailableCard(SKCanvas canvas, in LayoutBox box, FluentPalette palette)
     {
         var bounds = box.Bounds;
         var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
-        DrawFill(canvas, rect, box.Node.Style.Corners, new SKColor(28, 40, 53));
+        DrawFill(canvas, rect, box.Node.Style.Corners, ToSkia(palette[ThemeColor.SurfaceRaised]));
         const string notice = "GPU no disponible";
         var run = GetTextRun(notice, new TextStyle());
         var line = run.Lines[0];
@@ -141,7 +141,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         {
             canvas.Save();
             canvas.ClipRect(rect);
-            _paint.Color = SKColors.White;
+            _paint.Color = ToSkia(palette[ThemeColor.Text]);
             canvas.DrawText(line.Blob, rect.MidX - line.Width / 2,
                 rect.MidY - run.Measurement.Height / 2 + run.Baseline, _paint);
             canvas.Restore();

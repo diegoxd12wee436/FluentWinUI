@@ -48,15 +48,18 @@ public sealed partial class SkiaRenderer
                 return;
             var track = SKRect.Create(rect.Right - width - 9, rect.MidY - height / 2, width, height);
             float t = scene.GetTogglePosition(node);
-            var trackColor = t > .5f
-                ? ToSkia(appearance.On ?? new UiColor(86, 193, 227))
-                : ToSkia(appearance.Off ?? new UiColor(62, 78, 98));
-            DrawFill(canvas, track, radius, trackColor);
+            bool isOn = t > .5f;
+            var palette = scene.Palette;
+            var trackColor = isOn ? appearance.On ?? palette[ThemeColor.AccentButton]
+                : appearance.Off ?? palette[ThemeColor.SecondaryText];
+            DrawFill(canvas, track, radius, ToSkia(trackColor));
             if (outlined)
-                DrawBorder(canvas, track, radius, new ElementBorder(new UiColor(220, 240, 252), 1));
+                DrawBorder(canvas, track, radius, new ElementBorder(palette[ThemeColor.Border], 1));
             float knob = height - inset * 2;
             var thumb = SKRect.Create(track.Left + inset + (width - height) * t, track.Top + inset, knob, knob);
-            DrawFill(canvas, thumb, MathF.Min(knob / 2, radius), ToSkia(appearance.Thumb ?? new UiColor(255, 255, 255)));
+            var thumbColor = appearance.Thumb ?? (appearance.On is not null ? new UiColor(255, 255, 255)
+                : palette[isOn ? ThemeColor.OnAccent : ThemeColor.SurfaceRaised]);
+            DrawFill(canvas, thumb, MathF.Min(knob / 2, radius), ToSkia(thumbColor));
             label.Right = track.Left - 6;
         }
         else if (node.Control is { Kind: ControlKind.Checkbox or ControlKind.Radio } choice)
@@ -89,9 +92,10 @@ public sealed partial class SkiaRenderer
             float y = node.Text.Length == 0 ? rect.MidY : rect.Bottom - 11;
             var track = SKRect.Create(rect.Left + 12, y - 2, rect.Width - 24, 4);
             float width = (float)((slider.Value - slider.Minimum) / (slider.Maximum - slider.Minimum)) * track.Width;
-            DrawFill(canvas, track, 2, new SKColor(73, 100, 126));
-            DrawFill(canvas, SKRect.Create(track.Left, track.Top, width, 4), 2, new SKColor(86, 193, 227));
-            _paint.Color = SKColors.White;
+            var palette = scene.Palette;
+            DrawFill(canvas, track, 2, ToSkia(palette[ThemeColor.SecondaryText]));
+            DrawFill(canvas, SKRect.Create(track.Left, track.Top, width, 4), 2, ToSkia(palette[ThemeColor.AccentButton]));
+            _paint.Color = ToSkia(palette[ThemeColor.Text]);
             canvas.DrawCircle(track.Left + width, y, 6, _paint);
             label.Bottom = y - 6;
         }

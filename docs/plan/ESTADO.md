@@ -27,12 +27,18 @@ FluentElement.Panel("panel").Background(ThemeColor.SurfaceRaised).Border(ThemeCo
     .Apply(window);
 ```
 
-`UseButtonTheme()` aplica la variante estándar. Las variantes definen colores de reposo, hover, presión y foco. Cada propiedad local puede usar un token distinto o un color explícito. Un fondo local conserva su color base al hacer hover salvo que se configure `Hover`. La presión oscurece ese fondo por defecto y `PressedColor` permite elegir un token.
+`Button(...)` y `.AsButton()` usan la variante estándar por defecto. `UseButtonTheme(...)` permite seleccionar la variante de acento. Las variantes definen colores de reposo, hover, presión y foco. Cada propiedad local puede usar un token distinto o un color explícito. Un fondo local conserva su color base al hacer hover salvo que se configure `Hover`. La presión oscurece ese fondo por defecto y `PressedColor` permite elegir un token.
 
 En Cantera Release x64 abierto con identidad de paquete, se probaron Claro, Oscuro y Sistema con el backend Raster. En Sistema se cambió Windows de Oscuro a Claro y de vuelta a Oscuro sin cerrar Cantera. El fondo, la barra de título, Ajustes y los botones temáticos se actualizaron en vivo. «Jugar» conservó sus colores explícitos. «Partida preparada» y la tarjeta seleccionada «Refugio al anochecer» se mantuvieron durante todos los cambios.
 
 El smoke raster comprobó también los colores de reposo, hover y presión, la resolución de tokens locales, los colores explícitos y la conservación del foco y la pulsación durante un cambio de paleta. Pasó la suite completa de `FluentWinUI.Smoke`.
 El smoke nativo de TextBox pasó en Debug x64, con cambio de Raster a GPU y conservación del texto y la selección.
+
+### Colores semánticos por defecto
+
+Las tarjetas usan `SurfaceRaised` con las dos rutas de renderizado, incluida la alternativa de Raster para una tarjeta que requiere GPU. Los interruptores y sliders usan tokens en el fondo, la pista y el indicador. `.ToggleColors(...)` conserva los colores explícitos. La galería adopta tokens para sus superficies, textos, botones y filas virtualizadas. Las muestras de degradado, materiales y dibujo siguen mostrando sus colores de ejemplo.
+
+El smoke de Release verificó los colores en Claro y Oscuro, los estados del botón, el relleno de la tarjeta con y sin GPU disponible, la pista del interruptor y las dos secciones del slider. También verificó que el interruptor y el slider conservan sus valores al cambiar de paleta. En Release x64 empaquetado con Raster y tema Oscuro, la galería mostró los colores semánticos y permitió activar el interruptor y cambiar **Intensidad** de 35 a 40 con el teclado.
 
 ```powershell
 dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release -p:Platform=x64 -p:WinAppRunDevTools=off --no-launch-profile
@@ -302,7 +308,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Continuar con E1 del roadmap, la migración a tokens de color por defecto.
+1. Continuar con E2 del roadmap, tokens de espaciado, radios, tipografía y duración.
 2. Medir CPU, GPU y memoria durante scroll en una escena grande.
 3. Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
 
@@ -311,7 +317,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 - La fase de temas y tokens quedó integrada en `main` mediante el PR #2. Se verificaron los tres modos en Cantera empaquetado, el seguimiento del tema de Windows y la conservación de partida y tarjeta.
 - El trabajo posterior está en `codex/paint-transforms`. Las secciones anteriores documentan A, B, C y las pruebas de D1 y D2. D1 cubrió la navegación con teclado en Cantera empaquetado. D2 verificó los arrastres con ratón y la activación posterior con Enter. La prueba táctil queda pendiente.
 - D3 añadió `.Cursor(...)` y el ejemplo `ResizeEW`. La suite de Release y la prueba del cambio de cursor sobre el rombo de la galería empaquetada pasaron.
-- La fase actual está en la fila 5 de `docs/plan/PLAN.md`. El roadmap detallado está en el texto adjunto al chat original. La siguiente tarea es E1, **Terminar la migración a tokens**.
+- La fase actual está en la fila 5 de `docs/plan/PLAN.md`. El roadmap detallado está en el texto adjunto al chat original. E1 terminó la migración a colores semánticos por defecto. La siguiente tarea es E2, **Más tokens**.
 
 ## Compilar y probar
 

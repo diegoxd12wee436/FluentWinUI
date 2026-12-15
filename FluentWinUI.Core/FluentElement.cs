@@ -32,7 +32,7 @@ public partial class FluentElement : IFluentParent
     public static FluentElement Panel(string id) => Design(id);
     public static FluentElement Card(string id)
     {
-        var card = Panel(id).Padding(16).Background("#172535").BorderRadius(12)
+        var card = Panel(id).Padding(16).Background(ThemeColor.SurfaceRaised).BorderRadius(12)
             .Elevation(2).Animate(AnimationCurve.EaseOut);
         card._isCard = true;
         return card;

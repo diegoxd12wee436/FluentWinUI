@@ -15,14 +15,13 @@ public sealed partial class HomePage : FluentPage
     protected override void Compose()
     {
         var page = FluentElement.Panel("control-gallery").VStack(12).Padding(14).Scroll(ScrollAxis.Vertical)
-            .Background("#101B2A").Border("#2B4051").BorderRadius(16);
+            .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(16);
 
         var heading = FluentElement.Panel("gallery-header").HStack(12);
         FluentElement.Design("title").Text("Galería de controles").FontSize(26).Bold()
-            .TextColor("#F1F6FB").Height(34).Apply(heading);
+            .TextColor(ThemeColor.Text).Height(34).Apply(heading);
         FluentElement.Button("open-launcher").Text("Abrir launcher").Size(148, 34)
-            .Background("#245FC2").TextColor("#F1F6FB").BorderRadius(8)
-            .Hover(bg: "#2767C9").OnClick(OpenLauncher).Apply(heading);
+            .UseButtonTheme(FluentButtonVariant.Accent).OnClick(OpenLauncher).Apply(heading);
         FluentElement.Button("open-motion").Text("Animación").Size(114, 34)
             .UseButtonTheme().OnClick(OpenMotion).Apply(heading);
         FluentElement.Button("open-popup").Text("Menú").Size(88, 34)
@@ -38,7 +37,7 @@ public sealed partial class HomePage : FluentPage
 
         var widgets = FluentElement.Panel("widgets").HStack(10);
         FluentElement.Toggle("toggle").Text("Activar").Variant(ToggleVariant.Outline)
-            .ToggleColors("#4ABF9F", "#304B63").ToggleSize(58, 22)
+            .ToggleSize(58, 22)
             .Ripple().Apply(widgets);
         FluentElement.Checkbox("checkbox", isChecked: null, isThreeState: true).Text("Seleccionar todo").Apply(widgets);
         FluentElement.Dropdown("language", ["Español", "English", "Français", "Português"]).Text("Idioma").Width(154).Apply(widgets);
@@ -52,7 +51,7 @@ public sealed partial class HomePage : FluentPage
         }).Apply(widgets);
         widgets.Apply(page);
         FluentElement.RadioGroup("difficulty", ["Normal", "Difícil"]).Text("Dificultad")
-            .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor("#D3E6F2").HStack(10).Apply(page);
+            .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text).HStack(10).Apply(page);
         var examples = FluentElement.Panel("interactive-examples").HStack(12);
         AddVirtualList(examples);
         AddCustomDrawing(examples);
@@ -69,7 +68,7 @@ public sealed partial class HomePage : FluentPage
         FluentElement.Tabs("gallery-tabs", [
             new("Vista", FluentElement.Toggle("gallery-details").Text("Mostrar detalles").Width(216)),
             new("Opciones", FluentElement.Checkbox("gallery-labels", isChecked: true).Text("Mostrar etiquetas").Width(216))])
-            .Text("Pestañas de ejemplo").TextColor("#D3E6F2").Apply(page);
+            .Text("Pestañas de ejemplo").TextColor(ThemeColor.Text).Apply(page);
         bool loading = false;
         FluentElement.Panel("progress-examples").HStack(12).Child(
             FluentElement.ProgressBar("progress-bar").Text("Progreso lineal").Width(210).VAlign(Align.Center).Progress(() => progress),
@@ -128,14 +127,15 @@ public sealed partial class HomePage : FluentPage
         FluentElement.Button("save").Style(ButtonStyle).Text("Guardar")
             .Enabled(() => canSave)
             .Tooltip("Prueba la acción del botón Guardar.")
-            .Background("#245FC2").BorderRadius(10).Shadow("#4D123B84", offsetY: 2, blur: 6)
-            .Hover(bg: "#2767C9", scale: 1.025).Animate(AnimationCurve.EaseOut, 145)
+            .UseButtonTheme(FluentButtonVariant.Accent).BorderRadius(10).Shadow("#48000000", offsetY: 2, blur: 6)
+            .Hover(scale: 1.025).Animate(AnimationCurve.EaseOut, 145)
             .OnClick(() => ShowMessage("Guardar", "El botón sólido recibió el clic."))
             .Apply(buttons);
 
         FluentElement.Button("preview").Style(ButtonStyle).Text("Vista previa")
-            .Background("#102236").TextColor("#CBEAF8").Border("#6BA9CC", BorderLineStyle.Dashed).BorderRadius(8)
-            .Hover(bg: "#173C52").Animate(AnimationCurve.EaseInOut, 170)
+            .Background(ThemeColor.SurfaceRaised).TextColor(ThemeColor.AccentText)
+            .Border(ThemeColor.Border, BorderLineStyle.Dashed).BorderRadius(8)
+            .Hover(ThemeColor.ButtonHover).Animate(AnimationCurve.EaseInOut, 170)
             .OnClick(() => ShowMessage("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible."))
             .Apply(buttons);
 
@@ -160,13 +160,13 @@ public sealed partial class HomePage : FluentPage
     private static void AddMaterialSample(FluentElement parent, string id, string title, float amount, bool acrylic)
     {
         var card = (acrylic ? FluentElement.Card(id).HoverElevation(6) : FluentElement.Panel(id)).VStack(5).Padding(10)
-            .Background("#172535").Border("#365164").BorderRadius(14);
+            .Background(ThemeColor.SurfaceRaised).Border(ThemeColor.Border).BorderRadius(14);
         FluentElement.Design("caption").Text($"{title} · {amount:0} DIP").Height(22)
-            .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor("#F1F6FB").Apply(card);
+            .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text).Apply(card);
 
         const float previewHeight = 104;
         var preview = FluentElement.Panel("preview").Overlay().Height(previewHeight)
-            .Background("#0D1725").BorderRadius(10);
+            .Background(ThemeColor.SurfaceInset).BorderRadius(10);
         var stripes = FluentElement.Panel("stripes").HStack(3).Padding(6).Height(previewHeight);
         string[] colors = ["#0AB5AD", "#125C88", "#E7894E", "#00A3A9", "#C86F5E", "#4373A2"];
         for (int i = 0; i < colors.Length; i++)
@@ -191,7 +191,7 @@ public sealed partial class HomePage : FluentPage
 
     private static void AddGradientSample(FluentElement parent)
     {
-        const string surface = "#172535";
+        const ThemeColor surface = ThemeColor.SurfaceRaised;
         var radial = FluentElement.Panel("radial").Height(80).BorderRadius(10)
             .RadialGradient((.42, .44), .64, ("#F1CD82", 0), ("#438F8A", .42), ("#132539", 1));
         var ring = FluentElement.Panel("conic-ring").Size(72, 72).Overlay().Padding(9).BorderRadius(36)
@@ -206,7 +206,7 @@ public sealed partial class HomePage : FluentPage
             .Shadow("#26DBFAF4", inset: true, offsetY: 2, blur: 1)
             .Child(
                 FluentElement.Design("caption").Text("Radial y cónico").Height(22)
-                    .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor("#F1F6FB"),
+                    .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text),
                 FluentElement.Panel("previews").HStack(10).Height(104).Padding(0, 12).Child(radial, ring))
             .Apply(parent);
     }
@@ -215,22 +215,22 @@ public sealed partial class HomePage : FluentPage
     {
         var list = FluentElement.Panel("list-example").VStack(4);
         FluentElement.Design("list-title").Text("Lista virtualizada · 100 000 filas").Height(26)
-            .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor("#D3E6F2").Apply(list);
+            .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text).Apply(list);
 
         FluentElement.VirtualList("activity", GalleryRowCount, GalleryRowHeight, CreateActivityRow)
-            .Height(108).Background("#142337").Border("#365164").BorderRadius(8).Apply(list);
+            .Height(108).Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(8).Apply(list);
         list.Apply(parent);
     }
 
     private FluentElement CreateActivityRow(int index) =>
         FluentElement.Button($"row-{index}").Text($"Elemento {index + 1:D6}").TextAlign(TextAlignment.Left)
-            .FontSize(14).TextColor("#E5F1FA").BorderRadius(0)
-            .Background(index % 2 == 0 ? "#192A40" : "#15253A").Hover(bg: "#254661")
+            .FontSize(14).BorderRadius(0)
+            .Background(index % 2 == 0 ? ThemeColor.SurfaceRaised : ThemeColor.SurfaceInset).Hover(ThemeColor.ButtonHover)
             .OnClick(() => ShowMessage("Lista virtualizada", $"Seleccionaste el elemento {index + 1:D6}."));
 
     private static void AddDiagnosticButton(FluentElement parent, string id, string label, Action action) =>
-        FluentElement.Button(id).Text(label).FontSize(13).TextColor("#B6CEDD").Height(34)
-            .Background("#152435").Border("#375064").BorderRadius(6).Hover(bg: "#254661")
+        FluentElement.Button(id).Text(label).FontSize(13).Height(34)
+            .Border(ThemeColor.Border).BorderRadius(6)
             .Animate(AnimationCurve.EaseOut, 120).OnClick(action).Apply(parent);
 
     private async void ShowDiagnostics()

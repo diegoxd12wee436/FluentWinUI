@@ -75,6 +75,7 @@ internal static partial class Program
         (x, y) = Center(FindBox(scene, "hover"));
         scene.MovePointer(x, y);
         Require(scene.Hovered?.Id == "hover", "A hover token participates in hit testing on a plain element.");
+        CheckDefaultControlColors(renderer);
         Console.WriteLine("Semantic colors, theme changes and button states passed.");
 
         void Draw()
@@ -88,6 +89,57 @@ internal static partial class Program
             var (centerX, centerY) = Center(box);
             Require(bitmap.GetPixel((int)centerX, (int)centerY) == new SKColor(color.Red, color.Green, color.Blue, color.Alpha),
                 $"The fill of {box.Node.Id} matches the current style.");
+        }
+    }
+
+    private static void CheckDefaultControlColors(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        FluentElement.Panel("controls").Grid("100, 100, 100, 100", gap: 0).Child(
+            FluentElement.Button("button").Size(96, 40),
+            FluentElement.Card("card").Size(96, 40),
+            FluentElement.Toggle("switch", true).Size(96, 40),
+            FluentElement.Slider("slider", 0, 100, 5, 50).Size(96, 40)).Apply(scene);
+        using var bitmap = new SKBitmap(448, 88);
+        using var canvas = new SKCanvas(bitmap);
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        var button = FindBox(scene, "button");
+        var card = FindBox(scene, "card");
+        var toggle = FindBox(scene, "switch");
+        var slider = FindBox(scene, "slider");
+
+        foreach (var palette in new[] { FluentPalette.Light, FluentPalette.Dark })
+        {
+            scene.Palette = palette;
+            scene.SetHardwareCardsEnabled(false);
+            canvas.Clear(SKColors.Transparent);
+            renderer.Draw(canvas, scene);
+            CheckPixel(card, 32, ThemeColor.SurfaceRaised, yOffset: 8);
+
+            scene.SetHardwareCardsEnabled(true);
+            canvas.Clear(SKColors.Transparent);
+            renderer.Draw(canvas, scene);
+
+            var buttonStyle = button.Node.Style.ResolveColors(palette);
+            Require(buttonStyle.Foreground == palette[ThemeColor.Text] &&
+                buttonStyle.HoverBackground == palette[ThemeColor.ButtonHover] &&
+                buttonStyle.PressedBackground == palette[ThemeColor.ButtonPressed] &&
+                buttonStyle.FocusColor == palette[ThemeColor.Focus], "An unstyled button follows the standard variant.");
+            CheckPixel(button, 32, ThemeColor.Button);
+            CheckPixel(card, 32, ThemeColor.SurfaceRaised, yOffset: 8);
+            CheckPixel(toggle, toggle.Bounds.Width - 31, ThemeColor.AccentButton);
+            CheckPixel(slider, 25, ThemeColor.AccentButton);
+            CheckPixel(slider, 70, ThemeColor.SecondaryText);
+            Require(toggle.Node.Control?.IsChecked == true && slider.Node.Control?.Value == 50,
+                "Switch and slider values survive the theme change.");
+        }
+
+        void CheckPixel(LayoutBox box, float offset, ThemeColor token, float? yOffset = null)
+        {
+            var color = scene.Palette[token];
+            var actual = bitmap.GetPixel((int)(box.Bounds.X + offset), (int)(box.Bounds.Y + (yOffset ?? box.Bounds.Height / 2)));
+            var expected = new SKColor(color.Red, color.Green, color.Blue, color.Alpha);
+            Require(actual == expected, $"{box.Node.Id} uses {token}: expected {expected}, got {actual} at {box.Bounds}.");
         }
     }
 }
