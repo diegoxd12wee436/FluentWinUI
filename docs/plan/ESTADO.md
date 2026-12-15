@@ -257,6 +257,8 @@ En Cantera Release x64 empaquetado, arrastrar con el ratón a la izquierda centr
 
 El smoke de Release verificó la forma interactiva personalizada, el orden de superposición, los cambios con el puntero quieto al deshabilitar o recortar elementos y la restauración al salir o soltar. La galería usa `CursorKind.ResizeEW` en el rombo arrastrable.
 
+En la galería Release x64 empaquetada, Windows devolvió el cursor de redimensionado horizontal sobre el rombo y la flecha al salir de su forma. El host aplica `ProtectedCursor` mediante la cola de WinUI después de procesar el evento de puntero.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -282,8 +284,15 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Validar el recorrido de Cantera con teclado y Narrador a 200 % en una ventana real.
+1. Continuar con D4 del roadmap. Probar Narrador en botones, casillas, interruptores y slider. Validar Cantera con teclado a 200 % y al mover la ventana entre monitores. Revisar alto contraste, movimiento reducido y nombres de automatización.
 2. Medir CPU, GPU y memoria durante scroll en una escena grande.
+
+## Retomar el roadmap
+
+- La fase de temas y tokens quedó integrada en `main` mediante el PR #2. Se verificaron los tres modos en Cantera empaquetado, el seguimiento del tema de Windows y la conservación de partida y tarjeta.
+- El trabajo posterior está en `codex/paint-transforms`. Las secciones anteriores documentan A, B, C y las pruebas de D1 y D2. D1 cubrió la navegación con teclado en Cantera empaquetado. D2 verificó los arrastres con ratón y la activación posterior con Enter. La prueba táctil queda pendiente.
+- D3 añadió `.Cursor(...)` y el ejemplo `ResizeEW`. La suite de Release y la prueba del cambio de cursor sobre el rombo de la galería empaquetada pasaron.
+- La fase actual está en la fila 5 de `docs/plan/PLAN.md`. El roadmap detallado está en el texto adjunto al chat original. Su siguiente sección es D4, **Accesibilidad completa**.
 
 ## Compilar y probar
 
