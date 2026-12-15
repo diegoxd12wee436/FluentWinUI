@@ -59,6 +59,7 @@ public sealed class FluentTextBox : FluentElement
         return this;
     }
 
+    public new FluentTextBox AutomationName(string? name) { base.AutomationName(name); return this; }
     public new FluentTextBox Size(double width, double height) { base.Size(width, height); return this; }
     public new FluentTextBox Width(double width) { base.Width(width); return this; }
     public new FluentTextBox Height(double height) { base.Height(height); return this; }

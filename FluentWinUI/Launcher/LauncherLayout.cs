@@ -10,6 +10,12 @@ internal static class LauncherLayout
 
     internal static FluentElement Create(FluentElement navigation, FluentElement brand, FluentElement status,
         FluentElement feature, FluentElement profile, FluentElement journal, FluentElement sessionNote) =>
+        FluentElement.Panel("launcher-viewport").Scroll(ScrollAxis.Vertical)
+            .AutomationName("Contenido de Cantera")
+            .Child(Content(navigation, brand, status, feature, profile, journal, sessionNote));
+
+    private static FluentElement Content(FluentElement navigation, FluentElement brand, FluentElement status,
+        FluentElement feature, FluentElement profile, FluentElement journal, FluentElement sessionNote) =>
         FluentElement.Panel("launcher").MaxWidth(1100).HAlign(Align.Center).Grid("70, *", gap: 14).Padding(12)
             .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(20)
             .Child(

@@ -15,6 +15,7 @@ public sealed partial class RenderNode
     public string Id { get; }
     public string Text { get; }
     public string DisplayText => Control?.SelectedLabel ?? Text;
+    public string? AutomationName { get; internal init; }
     public string? TooltipText { get; internal init; }
     public string? BadgeText { get; internal init; }
     public bool IsButton { get; }

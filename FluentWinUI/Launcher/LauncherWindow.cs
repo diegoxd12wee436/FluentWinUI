@@ -59,7 +59,8 @@ internal sealed class LauncherWindow : FluentWindow
     private FluentElement Feature() =>
         FluentElement.Panel("copper-pass").Overlay().Height(FeatureHeight).BorderRadius(14).Border(ThemeColor.Border)
             .Child(
-                FluentElement.Design("cover").Height(FeatureHeight).Draw(_artwork.DrawHero),
+                FluentElement.Design("cover").AutomationName("Un arco de cobre entre islas flotantes")
+                    .Height(FeatureHeight).Draw(_artwork.DrawHero),
                 FluentElement.Panel("feature-copy").Width(348).Height(FeatureHeight).VStack(6).Padding(23, 21, 10, 15)
                     .Child(
                         LauncherControls.Label("edition", "EXPEDICIÓN PRINCIPAL", 11, 22, bold: true)

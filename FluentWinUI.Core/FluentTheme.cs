@@ -39,14 +39,39 @@ public sealed class FluentPalette
     public static FluentPalette Light { get; } = new(false);
     public static FluentPalette Dark { get; } = new(true);
 
+    private readonly (UiColor Background, UiColor Text, UiColor Highlight, UiColor HighlightText, UiColor DisabledText)? _contrast;
+
     private FluentPalette(bool isDark) => IsDark = isDark;
 
+    private FluentPalette(UiColor background, UiColor text, UiColor highlight, UiColor highlightText, UiColor disabledText)
+        : this(2 * background.Red + 5 * background.Green + background.Blue < 8 * 128)
+    {
+        _contrast = (background, text, highlight, highlightText, disabledText);
+    }
+
     public bool IsDark { get; }
+    public bool IsHighContrast => _contrast.HasValue;
+
+    public static FluentPalette CreateHighContrast(UiColor background, UiColor text, UiColor highlight,
+        UiColor highlightText, UiColor disabledText) => new(background, text, highlight, highlightText, disabledText);
 
     public UiColor this[ThemeColor token]
     {
         get
         {
+            if (_contrast is { } contrast)
+                return token switch
+                {
+                    ThemeColor.Surface or ThemeColor.SurfaceInset or ThemeColor.SurfaceRaised or
+                        ThemeColor.Button or ThemeColor.ButtonHover or ThemeColor.ButtonPressed => contrast.Background,
+                    ThemeColor.Text or ThemeColor.SecondaryText or ThemeColor.Border or
+                        ThemeColor.AccentText or ThemeColor.Focus => contrast.Text,
+                    ThemeColor.AccentButton or ThemeColor.AccentButtonHover or ThemeColor.AccentButtonPressed => contrast.Highlight,
+                    ThemeColor.OnAccent => contrast.HighlightText,
+                    ThemeColor.TextDisabled => contrast.DisabledText,
+                    _ => throw new ArgumentOutOfRangeException(nameof(token))
+                };
+
             var (light, dark) = token switch
             {
                 ThemeColor.Surface             => (0xE8F0ED, 0x141B20),

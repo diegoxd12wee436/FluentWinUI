@@ -55,6 +55,23 @@ internal static partial class Program
         scene.ReleasePointer(x, y)?.Invoke();
         Require(activations == 1, "Release still activates the original button once.");
 
+        var background = new UiColor(0, 0, 0);
+        var text = new UiColor(255, 255, 255);
+        var highlight = new UiColor(255, 255, 0);
+        var disabled = new UiColor(128, 128, 128);
+        scene.Palette = FluentPalette.CreateHighContrast(background, text, highlight, background, disabled);
+        Draw();
+        RequirePixel(accent, highlight);
+        RequirePixel(custom, background);
+        var contrastStyle = accent.Node.Style.ResolveColors(scene.Palette);
+        Require(contrastStyle.Foreground == background && contrastStyle.FocusColor == text &&
+            scene.Palette[ThemeColor.TextDisabled] == disabled && scene.Focused == accent.Node,
+            "High contrast uses system text, highlight, focus and disabled colors while retaining focus.");
+
+        scene.Palette = FluentPalette.Light;
+        Draw();
+        RequirePixel(accent, FluentPalette.Light[ThemeColor.AccentButtonHover]);
+
         (x, y) = Center(FindBox(scene, "hover"));
         scene.MovePointer(x, y);
         Require(scene.Hovered?.Id == "hover", "A hover token participates in hit testing on a plain element.");

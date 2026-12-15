@@ -244,6 +244,11 @@ internal sealed partial class FluentSurface
 
     private void PaintScene(SKCanvas canvas, FluentRenderBackend backend, SKColor clearColor, float scaleX, float scaleY)
     {
+        if (Palette.IsHighContrast)
+        {
+            var background = Palette[ThemeColor.Surface];
+            clearColor = new SKColor(background.Red, background.Green, background.Blue, background.Alpha);
+        }
         if (_renderer is null || !_paintVisible)
             return;
 

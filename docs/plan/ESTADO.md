@@ -259,6 +259,24 @@ El smoke de Release verificó la forma interactiva personalizada, el orden de su
 
 En la galería Release x64 empaquetada, Windows devolvió el cursor de redimensionado horizontal sobre el rombo y la flecha al salir de su forma. El host aplica `ProtectedCursor` mediante la cola de WinUI después de procesar el evento de puntero.
 
+### Accesibilidad de Cantera y la galería
+
+`.AutomationName("Ajustes")` asigna un nombre accesible independiente del texto visible. Se puede usar en botones con icono y campos nativos. El contenido ilustrado sin texto se expone como imagen y queda fuera del recorrido de Tab. Un cliente externo de UI Automation comprobó que **Un arco de cobre entre islas flotantes** se publica como imagen y carece de las acciones de foco e invocación.
+
+En Release x64 empaquetado, el cliente externo recibió eventos de foco para **Abrir launcher**, **Seleccionar todo**, **Activar** e **Intensidad**. La consulta global de foco identificó esos mismos controles. Tab desde **Abrir launcher** emitió el evento de foco de **Animación** y la consulta global confirmó el destino. La casilla y el interruptor publicaron sus cambios mediante Toggle, y el slider emitió el cambio de 35 a 40 mediante RangeValue.
+
+El historial de voz de Narrador confirmó **Restaurar** como botón, **Activar** como botón encendido, **Seleccionar todo** como casilla indeterminada y después desmarcada con Espacio, e **Intensidad** como deslizador al 35 % que anunció 40 % al pulsar Flecha derecha. Narrador se desactivó al terminar.
+
+En Cantera Release x64 empaquetado, reducir la altura recortaba **Ajustes** y las tarjetas. Con el área desplazable, Av Pág mostró ambas zonas. Tab y Enter abrieron **Ajustes**. Tras cerrarlo, Tab llegó a la tarjeta centrada, Flecha derecha seleccionó **Refugio al anochecer** y Enter abrió el hallazgo. El árbol de accesibilidad mostró el área **Contenido de Cantera**.
+
+El smoke de Release comprobó Cantera en un área de contenido de 960 × 485 DIPs, con desplazamiento y acceso a Ajustes y la tarjeta mediante teclado. También verificó la restitución del desplazamiento al recuperar la altura y la conservación del foco de la tarjeta. La prueba raster general pasó al 200 %.
+
+En Cantera Release x64 empaquetado con Raster se cambió Windows del 125 % al 175 % y de vuelta al 125 % con la misma ventana abierta. Se conservaron **Partida preparada** y **Refugio al anochecer**. Al 175 %, Av Pág mostró la parte inferior de la escena. Con Tab y Enter se abrieron **Ajustes** y el hallazgo de **Refugio al anochecer**. Al restaurar el 125 %, la escena volvió a caber sin desplazamiento. En esta pantalla de 1920 × 1080, el selector estándar ofreció hasta el 175 %. Windows detectó un monitor activo.
+
+La paleta de alto contraste lee los colores del tema de contraste de Windows y los aplica a los tokens de la escena. El editor nativo recupera sus pinceles de WinUI. El smoke verificó los colores de una paleta de prueba en raster, el retorno a Claro y la conservación del foco. En Release x64 empaquetado se aplicó **Night sky** con la galería abierta. Cantera se abrió con fondo negro, bordes y texto blancos y el botón **Preparar partida** en color de selección. Al restaurar el ajuste original de Windows, Cantera recuperó su paleta con la ventana abierta.
+
+Con los efectos de animación de Windows desactivados, el probe de movimiento en Debug x64 empaquetado con Raster registró cero cuadros nuevos durante 300 ms. Se restauró el ajuste original al terminar.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -284,15 +302,16 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Continuar con D4 del roadmap. Probar Narrador en botones, casillas, interruptores y slider. Validar Cantera con teclado a 200 % y al mover la ventana entre monitores. Revisar alto contraste, movimiento reducido y nombres de automatización.
+1. Continuar con E1 del roadmap, la migración a tokens de color por defecto.
 2. Medir CPU, GPU y memoria durante scroll en una escena grande.
+3. Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
 
 ## Retomar el roadmap
 
 - La fase de temas y tokens quedó integrada en `main` mediante el PR #2. Se verificaron los tres modos en Cantera empaquetado, el seguimiento del tema de Windows y la conservación de partida y tarjeta.
 - El trabajo posterior está en `codex/paint-transforms`. Las secciones anteriores documentan A, B, C y las pruebas de D1 y D2. D1 cubrió la navegación con teclado en Cantera empaquetado. D2 verificó los arrastres con ratón y la activación posterior con Enter. La prueba táctil queda pendiente.
 - D3 añadió `.Cursor(...)` y el ejemplo `ResizeEW`. La suite de Release y la prueba del cambio de cursor sobre el rombo de la galería empaquetada pasaron.
-- La fase actual está en la fila 5 de `docs/plan/PLAN.md`. El roadmap detallado está en el texto adjunto al chat original. Su siguiente sección es D4, **Accesibilidad completa**.
+- La fase actual está en la fila 5 de `docs/plan/PLAN.md`. El roadmap detallado está en el texto adjunto al chat original. La siguiente tarea es E1, **Terminar la migración a tokens**.
 
 ## Compilar y probar
 

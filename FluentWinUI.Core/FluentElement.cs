@@ -10,6 +10,7 @@ public partial class FluentElement : IFluentParent
     private readonly string _id;
     private readonly List<RenderNode> _children = [];
     private string _text = "";
+    private string? _automationName;
     private string? _tooltipText;
     private string? _badgeText;
     private bool _isButton;
@@ -47,6 +48,13 @@ public partial class FluentElement : IFluentParent
     {
         ArgumentNullException.ThrowIfNull(text);
         _text = text;
+        return this;
+    }
+
+    /// <summary>Sets the name used by assistive technology. Pass null to use the default name.</summary>
+    public FluentElement AutomationName(string? name)
+    {
+        _automationName = string.IsNullOrWhiteSpace(name) ? null : name;
         return this;
     }
 
@@ -133,6 +141,7 @@ public partial class FluentElement : IFluentParent
     private RenderNode CreateNode(RenderNode[] children, ChoiceSelection? choiceSelection = null) =>
         new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } click ? GuardAsyncClick(click) : _click, children)
         {
+            AutomationName = _automationName,
             TooltipText = _tooltipText,
             BadgeText = _badgeText,
             TabIndex = _tabIndex,

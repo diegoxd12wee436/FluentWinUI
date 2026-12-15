@@ -6,7 +6,22 @@ public sealed partial class RenderScene
     private const double ToggleDuration = 150;
     private readonly Dictionary<RenderNode, (float From, long Start)> _toggleAnimations = [];
     private (RenderNode Node, float X, float Y, long Start)? _ripple;
-    public RenderNode? Focused { get; private set; }
+    private RenderNode? _focused;
+
+    public RenderNode? Focused
+    {
+        get => _focused;
+        private set
+        {
+            if (_focused == value)
+                return;
+            _focused = value;
+            FocusChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Reports when the focused scene element changes or loses focus.</summary>
+    public event Action? FocusChanged;
 
     /// <summary>Reports the control and its previous and current values after a change.</summary>
     public event Action<RenderNode, double, double>? ControlValueChanged;
@@ -67,6 +82,8 @@ public sealed partial class RenderScene
 
     public bool TryGetProgressBox(RenderNode node, out LayoutBox box) =>
         TryGetNonInteractiveBox(node, node.Control?.IsProgressIndicator == true, out box);
+
+    public bool TryGetVisibleBox(RenderNode node, out LayoutBox box) => TryGetNonInteractiveBox(node, true, out box);
 
     private bool TryGetNonInteractiveBox(RenderNode node, bool eligible, out LayoutBox box)
     {

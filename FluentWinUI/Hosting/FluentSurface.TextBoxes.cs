@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
-using Windows.UI.ViewManagement;
 
 namespace FluentWinUI.Hosting;
 
@@ -61,7 +60,7 @@ internal sealed partial class FluentSurface
             AutomationProperties.SetHelpText(editor.Control, help);
         if (node.BadgeText is { } status)
             AutomationProperties.SetItemStatus(editor.Control, status);
-        editor.ApplyColors(node.Style.ResolveColors(Palette));
+        editor.ApplyColors(node.Style.ResolveColors(Palette), Palette.IsHighContrast);
         editor.Control.GotFocus += (_, _) =>
         {
             _scene.FocusNode(node);
@@ -172,7 +171,7 @@ internal sealed partial class FluentSurface
             };
 
             AutomationProperties.SetAutomationId(Control, node.Id);
-            AutomationProperties.SetName(Control, field.Label);
+            AutomationProperties.SetName(Control, node.AutomationName ?? field.Label);
             ScrollViewer.SetVerticalScrollBarVisibility(Control,
                 field.AcceptsReturn ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
             var corners = style.Corners;
@@ -182,32 +181,34 @@ internal sealed partial class FluentSurface
             _field.TextChanged += OnFieldTextChanged;
         }
 
-        internal void ApplyColors(ElementStyle style)
+        internal void ApplyColors(ElementStyle style, bool highContrast)
         {
-            if (!new AccessibilitySettings().HighContrast)
-            {
-                if (style.HasCustomForeground)
-                {
-                    if (_foregroundBrush is null)
-                    {
-                        _foregroundBrush = new SolidColorBrush();
-                        Control.Foreground = _foregroundBrush;
-                    }
-                    ApplyForeground(style.Foreground);
-                }
-                if (_hasPaintBackground || style.Background.Alpha > 0 || style.HasGradient || style.Backdrop.HasBlur)
-                {
-                    var transparent = new SolidColorBrush(Colors.Transparent);
-                    Control.Background = transparent;
-                    Control.Resources["TextControlBackgroundPointerOver"] = transparent;
-                    Control.Resources["TextControlBackgroundFocused"] = transparent;
-                }
-            }
-            else if (_foregroundBrush is not null)
+            if (highContrast)
             {
                 Control.ClearValue(TextBox.ForegroundProperty);
+                Control.ClearValue(TextBox.BackgroundProperty);
+                Control.Resources.Remove("TextControlBackgroundPointerOver");
+                Control.Resources.Remove("TextControlBackgroundFocused");
                 _foregroundBrush = null;
                 _appliedForeground = null;
+                return;
+            }
+
+            if (style.HasCustomForeground)
+            {
+                if (_foregroundBrush is null)
+                {
+                    _foregroundBrush = new SolidColorBrush();
+                    Control.Foreground = _foregroundBrush;
+                }
+                ApplyForeground(style.Foreground);
+            }
+            if (_hasPaintBackground || style.Background.Alpha > 0 || style.HasGradient || style.Backdrop.HasBlur)
+            {
+                var transparent = new SolidColorBrush(Colors.Transparent);
+                Control.Background = transparent;
+                Control.Resources["TextControlBackgroundPointerOver"] = transparent;
+                Control.Resources["TextControlBackgroundFocused"] = transparent;
             }
         }
 

@@ -10,6 +10,7 @@ internal static partial class Program
         CheckContainerVisibility(renderer);
         CheckLayoutVariants(renderer);
         CheckCanteraBreakpoints(renderer);
+        CheckCanteraCompactHeight(renderer);
         Console.WriteLine("Container visibility, responsive layout variants and headless Cantera breakpoints passed.");
     }
 
@@ -115,5 +116,46 @@ internal static partial class Program
             if (box.Node.Id == id)
                 return true;
         return false;
+    }
+
+    private static void CheckCanteraCompactHeight(SkiaRenderer renderer)
+    {
+        const int windowWidth = 960;
+        const int contentHeight = 485;
+        var scene = new RenderScene();
+        LauncherLayout.Create(
+            FluentElement.Panel("navigation").VStack().Size(70, 527).Padding(9).Child(
+                FluentElement.Button("play").Text("Jugar").Height(55),
+                FluentElement.Spacer("space"),
+                FluentElement.Button("settings-icon").AutomationName("Ajustes").Height(55)),
+            FluentElement.Design("brand").Height(40),
+            FluentElement.Design("status").Height(40),
+            FluentElement.Panel("feature").Height(250),
+            FluentElement.Panel("profile").Size(196, 250),
+            FluentElement.Panel("journal").VStack(8).Child(
+                FluentElement.Design("journal-title").Height(28),
+                FluentElement.Button("journal-entry").Text("Señales del abismo").Height(164)),
+            FluentElement.Design("note").Height(23)).Apply(scene);
+
+        scene.Arrange(windowWidth, contentHeight, renderer);
+        var settings = FindBox(scene, "settings-icon").Node;
+        Require(settings.AutomationName == "Ajustes" && settings.Text.Length == 0,
+            "An icon button can have an automation name without visible text.");
+        var play = FindBox(scene, "play").Node;
+        var viewport = scene.ScrollViewports[0];
+        Require(viewport.MaximumOffset > 0 && scene.FocusNode(play) && scene.ScrollFocusedPage(forward: true),
+            "At the logical height of a Full HD display at 200%, Cantera can page to the clipped content from the keyboard.");
+
+        scene.Arrange(windowWidth, contentHeight, renderer);
+        bool reachedSettings = scene.MoveFocus(reverse: false) &&
+            (scene.Focused == settings || (scene.Focused == play && scene.MoveFocus(reverse: false) && scene.Focused == settings));
+        Require(reachedSettings,
+            "Tab can reach settings once the compact Cantera viewport has scrolled.");
+        var entry = FindBox(scene, "journal-entry");
+        Require(scene.MoveFocus(reverse: false) && scene.Focused == entry.Node && entry.Bounds.Bottom <= contentHeight,
+            "Tab can reach the fully visible journal entry after paging.");
+        scene.Arrange(windowWidth, 652, renderer);
+        Require(scene.ScrollViewports[0].Offset == 0 && scene.Focused == entry.Node,
+            "Restoring window height resets the scroll offset and retains the journal focus.");
     }
 }

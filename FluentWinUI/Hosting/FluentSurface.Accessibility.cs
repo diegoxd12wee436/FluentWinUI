@@ -18,9 +18,11 @@ internal sealed partial class FluentSurface
     protected override AutomationPeer OnCreateAutomationPeer()
     {
         var peer = new SurfacePeer(this);
+        _scene.FocusChanged += peer.QueueFocusChanged;
         _scene.ControlValueChanged += peer.OnControlValueChanged;
         _scene.EnabledStateChanged += (_, _) => peer.OnEnabledStateChanged();
         _scene.PopupChanged += (_, _) => peer.OnPopupChanged();
+        peer.QueueFocusChanged();
         return peer;
     }
 
@@ -156,10 +158,45 @@ internal sealed partial class FluentSurface
         _ => null
     };
 
+    private static bool IsNamedContent(RenderNode node) => node.AutomationName is not null &&
+        !node.IsButton && node.Control is null && node.TextBox is null && !node.IsScrollContainer &&
+        !node.IsRadioGroup && !node.IsTabGroup && node.TabPanelOwner is null && node.DropdownOwner is null;
+
+    private UiRect VisibleAutomationBounds(in LayoutBox box)
+    {
+        var viewport = new UiRect(0, 0, (float)ActualWidth, (float)ActualHeight);
+        return box.Bounds.Intersect(box.ClipBounds ?? viewport).Intersect(viewport);
+    }
+
     [WinRT.GeneratedWinRTExposedType]
     private sealed partial class SurfacePeer(FluentSurface surface) : FrameworkElementAutomationPeer(surface)
     {
         private readonly Dictionary<RenderNode, ElementPeer> _peers = [];
+        private ElementPeer? _announcedFocus;
+        private bool _focusChangeQueued;
+
+        private ElementPeer? FocusedScenePeer =>
+            surface.XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), surface) &&
+            surface._scene.Focused is { } node && IsExposed(node) ? PeerFor(node) : null;
+
+        protected override object GetFocusedElementCore() => FocusedScenePeer ?? base.GetFocusedElementCore();
+
+        public void QueueFocusChanged()
+        {
+            if (!_focusChangeQueued)
+                _focusChangeQueued = surface.DispatcherQueue.TryEnqueue(NotifyFocusChanged);
+        }
+
+        private void NotifyFocusChanged()
+        {
+            _focusChangeQueued = false;
+            var focused = FocusedScenePeer;
+            if (focused == _announcedFocus)
+                return;
+            _announcedFocus = focused;
+            if (ListenerExists(AutomationEvents.AutomationFocusChanged))
+                focused?.RaiseAutomationEvent(AutomationEvents.AutomationFocusChanged);
+        }
 
         public void OnPopupChanged()
         {
@@ -190,7 +227,7 @@ internal sealed partial class FluentSurface
             else if (node.Control is { Kind: ControlKind.Dropdown } dropdown)
                 peer.RaisePropertyChangedEvent(ValuePatternIdentifiers.ValueProperty,
                     dropdown.GetDropdownLabel((int)previous) ?? "", dropdown.GetDropdownLabel((int)current) ?? "");
-            else if (node.Control?.IsProgressIndicator == true)
+            else if (node.Control?.Kind == ControlKind.Slider || node.Control?.IsProgressIndicator == true)
                 peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, previous, current);
         }
 
@@ -236,7 +273,7 @@ internal sealed partial class FluentSurface
                     continue;
                 if (!surface._scene.IsButtonVisible(box) && !surface._scene.TryGetRadioGroupBox(box.Node, out _) &&
                     !surface._scene.TryGetDropdownBox(box.Node, out _) && !surface._scene.TryGetTabBox(box.Node, out _) &&
-                    !surface._scene.TryGetProgressBox(box.Node, out _) &&
+                    !surface._scene.TryGetProgressBox(box.Node, out _) && !IsVisibleNamedContent(box.Node) &&
                     !(box.Node.IsScrollContainer && surface._scene.TryGetScrollViewport(box.Node, out var viewport) && viewport.MaximumOffset > 0))
                     continue;
                 children.Add(PeerFor(box.Node));
@@ -255,8 +292,10 @@ internal sealed partial class FluentSurface
             surface._scene.TryGetRadioGroupBox(node, out _) ||
             surface._scene.TryGetDropdownBox(node, out _) ||
             surface._scene.TryGetTabBox(node, out _) ||
-            surface._scene.TryGetProgressBox(node, out _) ||
+            surface._scene.TryGetProgressBox(node, out _) || IsVisibleNamedContent(node) ||
             (node.IsScrollContainer && surface._scene.TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0);
+
+        private bool IsVisibleNamedContent(RenderNode node) => IsNamedContent(node) && surface._scene.TryGetVisibleBox(node, out _);
     }
 
     [WinRT.GeneratedWinRTExposedType]
@@ -268,14 +307,15 @@ internal sealed partial class FluentSurface
         private bool _dropdownWasOpen = surface._scene.IsDropdownOpen(node);
         private bool _wasEnabled = surface._scene.IsEnabled(node);
 
-        protected override string GetNameCore() => node.TabPanelOwner?.Text ??
+        protected override string GetNameCore() => node.AutomationName ?? node.TabPanelOwner?.Text ??
             (string.IsNullOrWhiteSpace(node.Text) ? node.Id : node.Text);
         protected override string GetHelpTextCore() => node.TooltipText ?? "";
         protected override string GetItemStatusCore() => node.BadgeText ?? "";
         protected override string GetAutomationIdCore() => node.Id;
         protected override AutomationControlType GetAutomationControlTypeCore() => Control?.Kind switch
         {
-            ControlKind.Toggle or ControlKind.Checkbox => AutomationControlType.CheckBox,
+            ControlKind.Checkbox => AutomationControlType.CheckBox,
+            ControlKind.Toggle => AutomationControlType.Button,
             ControlKind.Radio => AutomationControlType.RadioButton,
             ControlKind.Tab => AutomationControlType.TabItem,
             ControlKind.Slider => AutomationControlType.Slider,
@@ -285,12 +325,13 @@ internal sealed partial class FluentSurface
             _ when node.IsRadioGroup => AutomationControlType.Group,
             _ when node.IsTabGroup => AutomationControlType.Tab,
             _ when node.TabPanelOwner is not null => AutomationControlType.Pane,
+            _ when IsNamedContent(node) => string.IsNullOrWhiteSpace(node.Text) ? AutomationControlType.Image : AutomationControlType.Text,
             _ => node.IsScrollContainer ? AutomationControlType.Pane : AutomationControlType.Button
         };
         protected override bool IsControlElementCore() => true;
         protected override bool IsContentElementCore() => true;
         protected override bool IsKeyboardFocusableCore() => !node.IsRadioGroup && !node.IsTabGroup &&
-            node.TabPanelOwner is null && Control?.IsProgressIndicator != true && IsEnabledCore();
+            node.TabPanelOwner is null && !IsNamedContent(node) && Control?.IsProgressIndicator != true && IsEnabledCore();
         protected override bool HasKeyboardFocusCore() => surface._scene.Focused == node;
         protected override bool IsEnabledCore() => surface._scene.IsEnabled(node) && !IsOffscreenCore();
         protected override bool IsOffscreenCore() => !TryGetAccessibleBounds(out _);
@@ -307,7 +348,7 @@ internal sealed partial class FluentSurface
         protected override object? GetPatternCore(PatternInterface patternInterface) => patternInterface switch
         {
             PatternInterface.Invoke when Control is null && !node.IsScrollContainer &&
-                !node.IsRadioGroup && !node.IsTabGroup && node.TabPanelOwner is null => this,
+                !node.IsRadioGroup && !node.IsTabGroup && node.TabPanelOwner is null && !IsNamedContent(node) => this,
             PatternInterface.Toggle when Control?.Kind is ControlKind.Toggle or ControlKind.Checkbox => this,
             PatternInterface.RangeValue when Control?.Kind == ControlKind.Slider => this,
             PatternInterface.RangeValue when Control is { IsProgressIndicator: true, ProgressValue: not null } => this,
@@ -347,10 +388,10 @@ internal sealed partial class FluentSurface
         {
             if (surface._scene.TryGetButtonBox(node, out var box) || surface._scene.TryGetRadioGroupBox(node, out box) ||
                 surface._scene.TryGetDropdownBox(node, out box) || surface._scene.TryGetTabBox(node, out box) ||
-                surface._scene.TryGetProgressBox(node, out box))
+                surface._scene.TryGetProgressBox(node, out box) || (IsNamedContent(node) && surface._scene.TryGetVisibleBox(node, out box)))
             {
-                bounds = box.Bounds;
-                return true;
+                bounds = surface.VisibleAutomationBounds(box);
+                return bounds.Width > 0 && bounds.Height > 0;
             }
             if (node.IsScrollContainer && surface._scene.TryGetScrollViewport(node, out var viewport) &&
                 viewport.MaximumOffset > 0)
