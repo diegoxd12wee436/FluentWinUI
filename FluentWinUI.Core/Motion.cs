@@ -3,6 +3,15 @@ namespace FluentWinUI.Core;
 /// <summary>A numeric animation sampled against the scene clock.</summary>
 public readonly record struct Motion
 {
+    /// <summary>Fast transition duration in milliseconds.</summary>
+    public const int Fast = 120;
+
+    /// <summary>Standard transition duration in milliseconds.</summary>
+    public const int Normal = 160;
+
+    /// <summary>Slow transition duration in milliseconds.</summary>
+    public const int Slow = 240;
+
     private readonly double _from;
     private readonly double _to;
     private readonly double _seconds;

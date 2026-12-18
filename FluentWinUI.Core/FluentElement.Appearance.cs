@@ -132,7 +132,7 @@ public partial class FluentElement
     private static ThemeColor RequireThemeColor(ThemeColor color) => Enum.IsDefined(color)
         ? color : throw new ArgumentOutOfRangeException(nameof(color));
 
-    public FluentElement Animate(AnimationCurve curve, int durationMs = 160)
+    public FluentElement Animate(AnimationCurve curve, int durationMs = Motion.Normal)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
         _transition = (curve, TimeSpan.FromMilliseconds(durationMs));
@@ -150,7 +150,7 @@ public partial class FluentElement
             _background ?? default,
             _foreground ?? (_isButton ? new UiColor(255, 255, 255) : new UiColor(27, 30, 35)),
             _hover,
-            _radius ?? (_isButton ? 8 : 0))
+            _radius ?? (_isButton ? Radius.Control : 0))
         {
             CornerRadii = _cornerRadii,
             HoverScale = _hoverScale,

@@ -24,7 +24,12 @@ public enum ThemeColor
     AccentButtonPressed,
     OnAccent,
     Focus,
-    TextDisabled
+    TextDisabled,
+    Success,
+    Warning,
+    Danger,
+    Muted,
+    Scrim
 }
 
 public enum FluentButtonVariant
@@ -59,13 +64,17 @@ public sealed class FluentPalette
     {
         get
         {
+            if (token == ThemeColor.Scrim)
+                return (_contrast?.Background ?? new UiColor(0, 0, 0)) with { Alpha = 153 };
+
             if (_contrast is { } contrast)
                 return token switch
                 {
                     ThemeColor.Surface or ThemeColor.SurfaceInset or ThemeColor.SurfaceRaised or
                         ThemeColor.Button or ThemeColor.ButtonHover or ThemeColor.ButtonPressed => contrast.Background,
                     ThemeColor.Text or ThemeColor.SecondaryText or ThemeColor.Border or
-                        ThemeColor.AccentText or ThemeColor.Focus => contrast.Text,
+                        ThemeColor.AccentText or ThemeColor.Focus or ThemeColor.Muted or
+                        ThemeColor.Success or ThemeColor.Warning or ThemeColor.Danger => contrast.Text,
                     ThemeColor.AccentButton or ThemeColor.AccentButtonHover or ThemeColor.AccentButtonPressed => contrast.Highlight,
                     ThemeColor.OnAccent => contrast.HighlightText,
                     ThemeColor.TextDisabled => contrast.DisabledText,
@@ -90,6 +99,10 @@ public sealed class FluentPalette
                 ThemeColor.OnAccent            => (0xFFFFFF, 0x10211C),
                 ThemeColor.Focus               => (0x155A86, 0xC0E5FF),
                 ThemeColor.TextDisabled        => (0x526763, 0x95ABA8),
+                ThemeColor.Success             => (0x176546, 0x83E5AD),
+                ThemeColor.Warning             => (0x745000, 0xF6CA74),
+                ThemeColor.Danger              => (0xA42636, 0xFFA4AC),
+                ThemeColor.Muted               => (0x526763, 0xA7BCB7),
                 _ => throw new ArgumentOutOfRangeException(nameof(token))
             };
             int rgb = IsDark ? dark : light;

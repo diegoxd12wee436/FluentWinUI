@@ -16,13 +16,13 @@ internal static class LauncherLayout
 
     private static FluentElement Content(FluentElement navigation, FluentElement brand, FluentElement status,
         FluentElement feature, FluentElement profile, FluentElement journal, FluentElement sessionNote) =>
-        FluentElement.Panel("launcher").MaxWidth(1100).HAlign(Align.Center).Grid("70, *", gap: 14).Padding(12)
+        FluentElement.Panel("launcher").MaxWidth(1100).HAlign(Align.Center).Grid("70, *", gap: 14).Padding(Space.M)
             .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(20)
             .Child(
                 navigation,
                 FluentElement.Panel("main").VStack(13).Child(
                     FluentElement.Panel("header").Grid("*, Auto", gap: 0).Child(
-                        brand, status.Width(187).Margin(12, 0, 0, 0).VisibleWhen(width => width >= StatusMinimumWidth)),
+                        brand, status.Width(187).Margin(Space.M, 0, 0, 0).VisibleWhen(width => width >= StatusMinimumWidth)),
                     FluentElement.Panel("featured").Grid("*, Auto", gap: 0)
                         .When(width => width < ProfileMinimumWidth, layout => layout.VStack())
                         .Child(feature, profile.Margin(13, 0, 0, 0).VisibleWhen(width => width >= ProfileMinimumWidth)),

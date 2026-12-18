@@ -14,11 +14,11 @@ public sealed partial class HomePage : FluentPage
 
     protected override void Compose()
     {
-        var page = FluentElement.Panel("control-gallery").VStack(12).Padding(14).Scroll(ScrollAxis.Vertical)
-            .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(16);
+        var page = FluentElement.Panel("control-gallery").VStack(Space.M).Padding(14).Scroll(ScrollAxis.Vertical)
+            .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(Radius.Panel);
 
-        var heading = FluentElement.Panel("gallery-header").HStack(12);
-        FluentElement.Design("title").Text("Galería de controles").FontSize(26).Bold()
+        var heading = FluentElement.Panel("gallery-header").HStack(Space.M);
+        FluentElement.Design("title").Text("Galería de controles").Style(Typography.Title)
             .TextColor(ThemeColor.Text).Height(34).Apply(heading);
         FluentElement.Button("open-launcher").Text("Abrir launcher").Size(148, 34)
             .UseButtonTheme(FluentButtonVariant.Accent).OnClick(OpenLauncher).Apply(heading);
@@ -29,7 +29,7 @@ public sealed partial class HomePage : FluentPage
         heading.Apply(page);
         AddButtonSamples(page);
 
-        var samples = FluentElement.Panel("materials").HStack(12);
+        var samples = FluentElement.Panel("materials").HStack(Space.M);
         AddMaterialSample(samples, "blur", "Blur", 8, acrylic: false);
         AddMaterialSample(samples, "acrylic", "Vidrio · Acrylic", 18, acrylic: true);
         AddGradientSample(samples);
@@ -52,12 +52,12 @@ public sealed partial class HomePage : FluentPage
         widgets.Apply(page);
         FluentElement.RadioGroup("difficulty", ["Normal", "Difícil"]).Text("Dificultad")
             .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text).HStack(10).Apply(page);
-        var examples = FluentElement.Panel("interactive-examples").HStack(12);
+        var examples = FluentElement.Panel("interactive-examples").HStack(Space.M);
         AddVirtualList(examples);
         AddCustomDrawing(examples);
         examples.Apply(page);
 
-        var diagnostics = FluentElement.Panel("diagnostics").HStack(8);
+        var diagnostics = FluentElement.Panel("diagnostics").HStack(Space.S);
         AddDiagnosticButton(diagnostics, "profile-auto", "Auto", () => SelectProfile(FluentRenderProfile.Auto));
         AddDiagnosticButton(diagnostics, "profile-performance", "Rendimiento", () => SelectProfile(FluentRenderProfile.Performance));
         AddDiagnosticButton(diagnostics, "profile-saving", "Ahorro", () => SelectProfile(FluentRenderProfile.BatterySaver));
@@ -70,7 +70,7 @@ public sealed partial class HomePage : FluentPage
             new("Opciones", FluentElement.Checkbox("gallery-labels", isChecked: true).Text("Mostrar etiquetas").Width(216))])
             .Text("Pestañas de ejemplo").TextColor(ThemeColor.Text).Apply(page);
         bool loading = false;
-        FluentElement.Panel("progress-examples").HStack(12).Child(
+        FluentElement.Panel("progress-examples").HStack(Space.M).Child(
             FluentElement.ProgressBar("progress-bar").Text("Progreso lineal").Width(210).VAlign(Align.Center).Progress(() => progress),
             FluentElement.ProgressRing("progress-ring").Text("Progreso circular").VAlign(Align.Center)
                 .Progress(() => loading ? null : progress),
@@ -134,7 +134,7 @@ public sealed partial class HomePage : FluentPage
 
         FluentElement.Button("preview").Style(ButtonStyle).Text("Vista previa")
             .Background(ThemeColor.SurfaceRaised).TextColor(ThemeColor.AccentText)
-            .Border(ThemeColor.Border, BorderLineStyle.Dashed).BorderRadius(8)
+            .Border(ThemeColor.Border, BorderLineStyle.Dashed).BorderRadius(Radius.Control)
             .Hover(ThemeColor.ButtonHover).Animate(AnimationCurve.EaseInOut, 170)
             .OnClick(() => ShowMessage("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible."))
             .Apply(buttons);
@@ -142,7 +142,7 @@ public sealed partial class HomePage : FluentPage
         FluentElement.Button("reset").Style(ButtonStyle).Text("Restaurar")
             .Gradient(28, ("#714337", 0), ("#8A4F50", .58), ("#513346", 1))
             .TextColor("#FFF2E8").BorderRadius(22).Glow("#36D98567", 7)
-            .Hover(bg: "#22FFAD81", scale: 1.04).Animate(AnimationCurve.Spring, 190)
+            .Hover(bg: "#22FFAD81", scale: 1.04).Animate(AnimationCurve.Spring, Motion.Slow)
             .OnClick(() =>
             {
                 RenderBackend = FluentRenderBackend.Auto;
@@ -213,12 +213,12 @@ public sealed partial class HomePage : FluentPage
 
     private void AddVirtualList(FluentElement parent)
     {
-        var list = FluentElement.Panel("list-example").VStack(4);
+        var list = FluentElement.Panel("list-example").VStack(Space.XS);
         FluentElement.Design("list-title").Text("Lista virtualizada · 100 000 filas").Height(26)
             .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text).Apply(list);
 
         FluentElement.VirtualList("activity", GalleryRowCount, GalleryRowHeight, CreateActivityRow)
-            .Height(108).Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(8).Apply(list);
+            .Height(108).Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(Radius.Control).Apply(list);
         list.Apply(parent);
     }
 
@@ -231,7 +231,7 @@ public sealed partial class HomePage : FluentPage
     private static void AddDiagnosticButton(FluentElement parent, string id, string label, Action action) =>
         FluentElement.Button(id).Text(label).FontSize(13).Height(34)
             .Border(ThemeColor.Border).BorderRadius(6)
-            .Animate(AnimationCurve.EaseOut, 120).OnClick(action).Apply(parent);
+            .Animate(AnimationCurve.EaseOut, Motion.Fast).OnClick(action).Apply(parent);
 
     private async void ShowDiagnostics()
     {

@@ -41,8 +41,8 @@ internal sealed class LauncherWindow : FluentWindow
                 Feature(),
                 Profile(),
                 Journal(),
-                LauncherControls.Label("session-note", "Mundo local  ·  Prototipo interactivo", 12, 23, ThemeColor.SecondaryText)
-                    .Margin(0, 2, 0, 0).Opacity(.88))
+                FluentElement.Design("session-note").Text("Mundo local  ·  Prototipo interactivo")
+                    .Style(Typography.Caption).Height(23).TextColor(ThemeColor.Muted).Margin(0, 2, 0, 0).Opacity(.88))
             .Apply(this);
 
     private FluentElement Navigation() =>

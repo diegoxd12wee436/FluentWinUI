@@ -40,6 +40,23 @@ Las tarjetas usan `SurfaceRaised` con las dos rutas de renderizado, incluida la 
 
 El smoke de Release verificó los colores en Claro y Oscuro, los estados del botón, el relleno de la tarjeta con y sin GPU disponible, la pista del interruptor y las dos secciones del slider. También verificó que el interruptor y el slider conservan sus valores al cambiar de paleta. En Release x64 empaquetado con Raster y tema Oscuro, la galería mostró los colores semánticos y permitió activar el interruptor y cambiar **Intensidad** de 35 a 40 con el teclado.
 
+### Tokens de diseño reutilizables
+
+`Space` y `Radius` se usan directamente en las operaciones de layout y borde y se expresan en DIPs. `Typography.Title`, `Typography.Body` y `Typography.Caption` aplican tamaño y peso mediante `.Style(...)`. Las llamadas posteriores como `.FontSize(...)` pueden ajustar cada propiedad. `Motion.Fast`, `Motion.Normal` y `Motion.Slow` se expresan en milisegundos para `.Animate(...)`.
+
+```csharp
+FluentElement.Panel("summary").VStack(Space.S).Padding(Space.M).BorderRadius(Radius.Panel)
+    .Child(
+        FluentElement.Design("title").Text("Expedición").Style(Typography.Title)
+            .TextColor(ThemeColor.Text),
+        FluentElement.Button("start").Text("Comenzar").Style(Typography.Body)
+            .Animate(AnimationCurve.EaseOut, Motion.Fast));
+```
+
+`Success`, `Warning`, `Danger` y `Muted` son colores de primer plano. `Scrim` es un relleno traslúcido para superposiciones. Los colores siguen la paleta y respetan alto contraste. La galería y Cantera usan los nuevos tokens en el layout y los controles. Cantera usa `Success` en el indicador de partida preparada y `Muted` en el estado de espera y el pie.
+
+El smoke de Release verificó el padding, la separación y los radios, una variante local de tamaño de fuente, el punto medio de una transición rápida y la resolución de los colores nuevos en Claro, Oscuro y alto contraste.
+
 ```powershell
 dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release -p:Platform=x64 -p:WinAppRunDevTools=off --no-launch-profile
 dotnet run --project tests/FluentWinUI.Smoke/FluentWinUI.Smoke.csproj -c Release
@@ -308,7 +325,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Continuar con E2 del roadmap, tokens de espaciado, radios, tipografía y duración.
+1. Continuar con E3 del roadmap, variantes reutilizables y orden de resolución de estilos.
 2. Medir CPU, GPU y memoria durante scroll en una escena grande.
 3. Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
 
@@ -317,7 +334,7 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 - La fase de temas y tokens quedó integrada en `main` mediante el PR #2. Se verificaron los tres modos en Cantera empaquetado, el seguimiento del tema de Windows y la conservación de partida y tarjeta.
 - El trabajo posterior está en `codex/paint-transforms`. Las secciones anteriores documentan A, B, C y las pruebas de D1 y D2. D1 cubrió la navegación con teclado en Cantera empaquetado. D2 verificó los arrastres con ratón y la activación posterior con Enter. La prueba táctil queda pendiente.
 - D3 añadió `.Cursor(...)` y el ejemplo `ResizeEW`. La suite de Release y la prueba del cambio de cursor sobre el rombo de la galería empaquetada pasaron.
-- La fase actual está en la fila 5 de `docs/plan/PLAN.md`. El roadmap detallado está en el texto adjunto al chat original. E1 terminó la migración a colores semánticos por defecto. La siguiente tarea es E2, **Más tokens**.
+- La fase actual está en la fila 5 de `docs/plan/PLAN.md`. El roadmap detallado está en el texto adjunto al chat original. E1 migró los colores por defecto y E2 añadió tokens de diseño reutilizables. La siguiente tarea es E3, **Variantes reutilizables**.
 
 ## Compilar y probar
 

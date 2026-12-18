@@ -59,7 +59,8 @@ internal static partial class Program
         var text = new UiColor(255, 255, 255);
         var highlight = new UiColor(255, 255, 0);
         var disabled = new UiColor(128, 128, 128);
-        scene.Palette = FluentPalette.CreateHighContrast(background, text, highlight, background, disabled);
+        var contrastPalette = FluentPalette.CreateHighContrast(background, text, highlight, background, disabled);
+        scene.Palette = contrastPalette;
         Draw();
         RequirePixel(accent, highlight);
         RequirePixel(custom, background);
@@ -76,6 +77,7 @@ internal static partial class Program
         scene.MovePointer(x, y);
         Require(scene.Hovered?.Id == "hover", "A hover token participates in hit testing on a plain element.");
         CheckDefaultControlColors(renderer);
+        CheckDesignTokens(renderer, contrastPalette);
         Console.WriteLine("Semantic colors, theme changes and button states passed.");
 
         void Draw()
@@ -90,6 +92,44 @@ internal static partial class Program
             Require(bitmap.GetPixel((int)centerX, (int)centerY) == new SKColor(color.Red, color.Green, color.Blue, color.Alpha),
                 $"The fill of {box.Node.Id} matches the current style.");
         }
+    }
+
+    private static void CheckDesignTokens(SkiaRenderer renderer, FluentPalette contrastPalette)
+    {
+        var clock = new TestClock();
+        var scene = new RenderScene(clock);
+        FluentElement.Panel("layout").HStack(Space.S).Padding(Space.M).BorderRadius(Radius.Panel).Child(
+            FluentElement.Design("heading").Text("Tokens").Style(Typography.Title).FontSize(18).Size(84, 32),
+            FluentElement.Button("action").Text("Abrir").Style(Typography.Body).Size(72, 32)
+                .Animate(AnimationCurve.Linear, Motion.Fast)).Apply(scene);
+        scene.Arrange(280, 126, renderer);
+        var panel = FindBox(scene, "layout");
+        var heading = FindBox(scene, "heading");
+        var action = FindBox(scene, "action");
+
+        RequireNear(heading.Bounds.X - panel.Bounds.X, Space.M, "Panel padding");
+        RequireNear(action.Bounds.X - heading.Bounds.Right, Space.S, "Gap between controls");
+        Require(panel.Node.Style.Radius == Radius.Panel && action.Node.Style.Radius == Radius.Control,
+            "Corner tokens provide the explicit panel radius and the default control radius.");
+        Require(heading.Node.Style.Typography is { Size: 18, Weight: TextWeight.Bold } &&
+            action.Node.Style.Typography is { Size: 15, Weight: TextWeight.Normal },
+            "Typography roles work with local font overrides.");
+
+        var (x, y) = Center(action);
+        scene.MovePointer(x, y);
+        clock.Advance(Motion.Fast / 2);
+        scene.AdvanceAnimations();
+        RequireNear(scene.GetVisualState(action.Node).Hover, .5f, "Half of the fast transition");
+
+        foreach (var role in new[] { ThemeColor.Success, ThemeColor.Warning, ThemeColor.Danger, ThemeColor.Muted })
+        {
+            Require(FluentPalette.Light[role] != FluentPalette.Dark[role] && contrastPalette[role] == contrastPalette[ThemeColor.Text],
+                $"{role} follows the current palette and uses system text in high contrast.");
+        }
+        byte scrimAlpha = FluentPalette.Light[ThemeColor.Scrim].Alpha;
+        Require(scrimAlpha is > 0 and < 255 &&
+            contrastPalette[ThemeColor.Scrim] == (contrastPalette[ThemeColor.Surface] with { Alpha = scrimAlpha }),
+            "The scrim is translucent and follows the system background in high contrast.");
     }
 
     private static void CheckDefaultControlColors(SkiaRenderer renderer)
