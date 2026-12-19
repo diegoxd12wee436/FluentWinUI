@@ -5,19 +5,21 @@ namespace FluentWinUI;
 
 public sealed partial class HomePage
 {
-    private static void AddCustomDrawing(FluentElement parent)
+    private float _diamondPosition = .32f;
+
+    private void AddCustomDrawing(FluentElement parent)
     {
         const float radius = 15;
-        float position = .32f;
         float grabOffset = 0;
         bool dragging = false;
 
         var example = FluentElement.Panel("custom-drawing-example").VStack(4);
         FluentElement.Design("drawing-title").Text("Dibujo propio · arrastra el rombo").Height(26)
-            .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor("#D3E6F2").Apply(example);
+            .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text).Apply(example);
 
-        FluentElement.Design("diamond-track").Height(108).Background("#142337")
-            .Border("#365164").BorderRadius(8)
+        FluentElement.Design("diamond-track").Height(108).Background(ThemeColor.SurfaceInset)
+            .Border(ThemeColor.Border).BorderRadius(8)
+            .Cursor(CursorKind.ResizeEW)
             .DrawShapes(draw =>
             {
                 var (start, end) = Track(draw.Width);
@@ -50,7 +52,7 @@ public sealed partial class HomePage
                     case ElementPointerEventKind.Released when dragging:
                         var (start, end) = Track(point.Width);
                         if (end > start)
-                            position = Math.Clamp((point.X - grabOffset - start) / (end - start), 0, 1);
+                            _diamondPosition = Math.Clamp((point.X - grabOffset - start) / (end - start), 0, 1);
                         dragging = input.Kind == ElementPointerEventKind.Moved;
                         break;
                     case ElementPointerEventKind.Canceled:
@@ -64,7 +66,7 @@ public sealed partial class HomePage
         float CenterX(float width)
         {
             var (start, end) = Track(width);
-            return start + (end - start) * position;
+            return start + (end - start) * _diamondPosition;
         }
 
         static (float Start, float End) Track(float width)

@@ -18,7 +18,7 @@ public sealed partial class SkiaRenderer
 
     private void DrawLabel(SKCanvas canvas, in LayoutBox box, SKRect rect, ElementStyle style)
     {
-        string label = box.Node.Text;
+        string label = box.Node.DisplayText;
         if ((label.Length == 0 && style.Icon is null) || canvas.QuickReject(rect))
             return;
 
@@ -46,7 +46,8 @@ public sealed partial class SkiaRenderer
             if (size > 0)
             {
                 var target = SKRect.Create(x, rect.MidY - size / 2, size, size);
-                if (DrawImage(canvas, target, canvas.TotalMatrix.MapRect(target), style with { Image = icon.Source, Radius = 0 }, 0))
+                var iconStyle = style with { Image = icon.Source, Radius = 0, CornerRadii = null };
+                if (DrawImage(canvas, target, canvas.TotalMatrix.MapRect(target), iconStyle, 0))
                 {
                     rect.Left = x + reserve;
                     rect.Right = x + width;
@@ -90,17 +91,22 @@ public sealed partial class SkiaRenderer
         float lineHeight = style.LineHeight ?? font.Spacing;
         float firstLineHeight = Math.Max(inkHeight, lineHeight);
         float baseline = (firstLineHeight - inkHeight) / 2 - metrics.Ascent;
-        var lines = new List<TextLine>();
+        int count = 0;
+        foreach (var line in text.AsSpan().EnumerateLines())
+            count++;
+
+        var lines = new TextLine[count];
+        int index = 0;
         float width = 0;
         foreach (var line in text.AsSpan().EnumerateLines())
         {
             var run = CreateLine(line, font, style.LetterSpacing);
             width = Math.Max(width, run.Width);
-            lines.Add(run);
+            lines[index++] = run;
         }
 
-        var measurement = new TextMeasurement(width, firstLineHeight + (lines.Count - 1) * lineHeight);
-        var result = new TextRun(lines.ToArray(), measurement, baseline, lineHeight);
+        var measurement = new TextMeasurement(width, firstLineHeight + (lines.Length - 1) * lineHeight);
+        var result = new TextRun(lines, measurement, baseline, lineHeight);
         _labels.Add(key, result);
         return result;
     }

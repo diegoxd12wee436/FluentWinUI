@@ -1,4 +1,5 @@
 using FluentWinUI.Core;
+using Microsoft.UI.System;
 using Microsoft.UI.Xaml;
 using Windows.UI.ViewManagement;
 
@@ -7,6 +8,7 @@ namespace FluentWinUI.Hosting;
 internal sealed partial class FluentSurface
 {
     private readonly UISettings _uiSettings = new();
+    private ThemeSettings? _themeSettings;
     private FluentTheme _theme;
     private bool _observingSystemTheme;
 
@@ -21,7 +23,6 @@ internal sealed partial class FluentSurface
                 return;
 
             _theme = value;
-            ObserveSystemTheme(IsLoaded);
             ApplyTheme();
         }
     }
@@ -31,29 +32,52 @@ internal sealed partial class FluentSurface
 
     private void ObserveSystemTheme(bool loaded)
     {
-        bool observe = loaded && _theme == FluentTheme.System;
-        if (observe == _observingSystemTheme)
+        if (loaded == _observingSystemTheme)
             return;
 
-        _observingSystemTheme = observe;
-        if (observe)
+        _observingSystemTheme = loaded;
+        if (loaded)
+        {
             _uiSettings.ColorValuesChanged += OnSystemColorsChanged;
+            if (XamlRoot?.ContentIslandEnvironment?.AppWindowId is { Value: not 0 } windowId)
+            {
+                _themeSettings = ThemeSettings.CreateForWindowId(windowId);
+                _themeSettings.Changed += OnHighContrastChanged;
+            }
+        }
         else
+        {
             _uiSettings.ColorValuesChanged -= OnSystemColorsChanged;
+            if (_themeSettings is not null)
+            {
+                _themeSettings.Changed -= OnHighContrastChanged;
+                _themeSettings = null;
+            }
+        }
     }
 
     private void OnSystemColorsChanged(UISettings sender, object args) =>
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_observingSystemTheme)
+            if (_observingSystemTheme && (_theme == FluentTheme.System || _themeSettings?.HighContrast == true))
+                ApplyTheme();
+        });
+
+    private void OnHighContrastChanged(ThemeSettings sender, object args) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (ReferenceEquals(_themeSettings, sender))
                 ApplyTheme();
         });
 
     private void ApplyTheme()
     {
         bool dark = _theme == FluentTheme.Dark || (_theme == FluentTheme.System && IsSystemDark());
-        var palette = dark ? FluentPalette.Dark : FluentPalette.Light;
-        RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        var palette = _themeSettings?.HighContrast == true
+            ? FluentPalette.CreateHighContrast(SystemColor(UIElementType.Window), SystemColor(UIElementType.WindowText),
+                SystemColor(UIElementType.Highlight), SystemColor(UIElementType.HighlightText), SystemColor(UIElementType.GrayText))
+            : dark ? FluentPalette.Dark : FluentPalette.Light;
+        RequestedTheme = palette.IsDark ? ElementTheme.Dark : ElementTheme.Light;
         if (ReferenceEquals(_scene.Palette, palette))
             return;
 
@@ -61,10 +85,16 @@ internal sealed partial class FluentSurface
         if (_pageBackground is not null)
             _pageBackground.Palette = palette;
         foreach (var (node, editor) in _textBoxes)
-            editor.ApplyColors(node.Style.ResolveColors(palette));
+            editor.ApplyColors(node.Style.ResolveColors(palette), palette.IsHighContrast);
 
         RequestFrame();
         PaletteChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private UiColor SystemColor(UIElementType type)
+    {
+        var color = _uiSettings.UIElementColor(type);
+        return new UiColor(color.R, color.G, color.B, color.A);
     }
 
     private bool IsSystemDark()

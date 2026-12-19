@@ -14,9 +14,11 @@ internal static class TextBoxProbe
     {
         var window = new FluentWindow { Title = "FluentWinUI · TextBox smoke", RenderBackend = backend };
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32(660, 495));
+        double formOpacity = 1;
+        var notesColor = UiColor.Parse("#ECF4F4");
         var notes = FluentElement.TextBox("notes", "Notas de expedición")
             .Multiline().Placeholder("Escribe aquí…").Height(142).Padding(6)
-            .Background("#1D282E").Border("#48636B").BorderRadius(12).TextColor("#ECF4F4");
+            .Background("#1D282E").Border("#48636B").BorderRadius(12, 3, 15, 6).TextColor(() => notesColor);
         var name = FluentElement.TextBox("name", "Nombre").Placeholder("Una línea");
         int edits = 0;
         string saved = "";
@@ -24,7 +26,7 @@ internal static class TextBoxProbe
         notes.Text = "Antes de montar";
         var save = FluentElement.Button("save").Text("Guardar").OnClick(() => saved = notes.Text);
 
-        FluentElement.Panel("form").Child(name, notes, save).Apply(window);
+        FluentElement.Panel("form").Opacity(() => formOpacity).Child(name, notes, save).Apply(window);
         window.Activate();
         _ = VerifyAsync();
         return window;
@@ -38,6 +40,8 @@ internal static class TextBoxProbe
                 await WaitForAsync(() => FindTextBox(surface, "notes") is not null && window.RenderedFrameCount > 0);
                 var editor = FindTextBox(surface, "notes")!;
                 var nameEditor = FindTextBox(surface, "name")!;
+                Require(editor.CornerRadius is { TopLeft: 12, TopRight: 3, BottomRight: 15, BottomLeft: 6 },
+                    "The native editor preserves the four corners in clockwise order.");
                 Require(!nameEditor.AcceptsReturn && editor.AcceptsReturn, "Single and multiline defaults diverged");
                 Require(editor.Text == notes.Text && edits == 1, "Initial text or its notification was lost");
                 editor.Text = "Expedición 🧭\rملاحظات";
@@ -61,6 +65,19 @@ internal static class TextBoxProbe
                 editor.Focus(FocusState.Programmatic);
                 editor.Select(1, 3);
 
+                formOpacity = .5;
+                notesColor = UiColor.Parse("#A0E1CB");
+                window.InvalidateDrawing();
+                await WaitForAsync(() => editor.Opacity == .5 && nameEditor.Opacity == .5);
+                if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+                {
+                    var expected = Windows.UI.Color.FromArgb(255, 160, 225, 203);
+                    Require(editor.Foreground is SolidColorBrush brush && brush.Color.Equals(expected),
+                        "The native editor must use the sampled foreground.");
+                }
+                Require(editor.SelectionStart == 1 && editor.SelectionLength == 3,
+                    "Paint callbacks must preserve the native selection.");
+
                 var initialBackend = window.ActualRenderBackend;
                 var previousFrames = window.RenderedFrameCount;
                 window.AppWindow.Resize(new Windows.Graphics.SizeInt32(690, 520));
@@ -69,7 +86,7 @@ internal static class TextBoxProbe
                 Require(ReferenceEquals(FindTextBox(surface, "notes"), editor) && editor.SelectionStart == 1 && editor.SelectionLength == 3,
                     "Resize and renderer replacement must preserve editor identity and selection");
                 Require(editor.Text == "Selección", "Resize and renderer replacement must preserve text");
-                report = $"PASS. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
+                report = $"PASS. Native paint callbacks and four corner radii. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
             }
             catch (Exception error)
             {

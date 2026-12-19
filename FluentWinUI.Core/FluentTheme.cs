@@ -23,13 +23,26 @@ public enum ThemeColor
     AccentButtonHover,
     AccentButtonPressed,
     OnAccent,
-    Focus
+    Focus,
+    TextDisabled,
+    Success,
+    Warning,
+    Danger,
+    Muted,
+    Scrim,
+    DangerButton,
+    DangerButtonHover,
+    DangerButtonPressed,
+    OnDanger
 }
 
 public enum FluentButtonVariant
 {
     Standard,
-    Accent
+    Accent,
+    Subtle,
+    Outline,
+    Danger
 }
 
 /// <summary>The semantic colors of an effective light or dark theme.</summary>
@@ -38,14 +51,44 @@ public sealed class FluentPalette
     public static FluentPalette Light { get; } = new(false);
     public static FluentPalette Dark { get; } = new(true);
 
+    private readonly (UiColor Background, UiColor Text, UiColor Highlight, UiColor HighlightText, UiColor DisabledText)? _contrast;
+
     private FluentPalette(bool isDark) => IsDark = isDark;
 
+    private FluentPalette(UiColor background, UiColor text, UiColor highlight, UiColor highlightText, UiColor disabledText)
+        : this(2 * background.Red + 5 * background.Green + background.Blue < 8 * 128)
+    {
+        _contrast = (background, text, highlight, highlightText, disabledText);
+    }
+
     public bool IsDark { get; }
+    public bool IsHighContrast => _contrast.HasValue;
+
+    public static FluentPalette CreateHighContrast(UiColor background, UiColor text, UiColor highlight,
+        UiColor highlightText, UiColor disabledText) => new(background, text, highlight, highlightText, disabledText);
 
     public UiColor this[ThemeColor token]
     {
         get
         {
+            if (token == ThemeColor.Scrim)
+                return (_contrast?.Background ?? new UiColor(0, 0, 0)) with { Alpha = 153 };
+
+            if (_contrast is { } contrast)
+                return token switch
+                {
+                    ThemeColor.Surface or ThemeColor.SurfaceInset or ThemeColor.SurfaceRaised or
+                        ThemeColor.Button or ThemeColor.ButtonHover or ThemeColor.ButtonPressed => contrast.Background,
+                    ThemeColor.Text or ThemeColor.SecondaryText or ThemeColor.Border or
+                        ThemeColor.AccentText or ThemeColor.Focus or ThemeColor.Muted or
+                        ThemeColor.Success or ThemeColor.Warning or ThemeColor.Danger => contrast.Text,
+                    ThemeColor.AccentButton or ThemeColor.AccentButtonHover or ThemeColor.AccentButtonPressed or
+                        ThemeColor.DangerButton or ThemeColor.DangerButtonHover or ThemeColor.DangerButtonPressed => contrast.Highlight,
+                    ThemeColor.OnAccent or ThemeColor.OnDanger => contrast.HighlightText,
+                    ThemeColor.TextDisabled => contrast.DisabledText,
+                    _ => throw new ArgumentOutOfRangeException(nameof(token))
+                };
+
             var (light, dark) = token switch
             {
                 ThemeColor.Surface             => (0xE8F0ED, 0x141B20),
@@ -63,6 +106,15 @@ public sealed class FluentPalette
                 ThemeColor.AccentButtonPressed => (0x0F513B, 0x78D5B3),
                 ThemeColor.OnAccent            => (0xFFFFFF, 0x10211C),
                 ThemeColor.Focus               => (0x155A86, 0xC0E5FF),
+                ThemeColor.TextDisabled        => (0x526763, 0x95ABA8),
+                ThemeColor.Success             => (0x176546, 0x83E5AD),
+                ThemeColor.Warning             => (0x745000, 0xF6CA74),
+                ThemeColor.Danger              => (0xA42636, 0xFFA4AC),
+                ThemeColor.Muted               => (0x526763, 0xA7BCB7),
+                ThemeColor.DangerButton         => (0xA42636, 0xFFA4AC),
+                ThemeColor.DangerButtonHover    => (0x8D2030, 0xFFC4C9),
+                ThemeColor.DangerButtonPressed  => (0x721927, 0xEF8591),
+                ThemeColor.OnDanger             => (0xFFFFFF, 0x321019),
                 _ => throw new ArgumentOutOfRangeException(nameof(token))
             };
             int rgb = IsDark ? dark : light;

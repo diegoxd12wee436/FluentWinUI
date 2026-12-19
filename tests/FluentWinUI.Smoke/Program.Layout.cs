@@ -11,6 +11,12 @@ internal static partial class Program
         CheckChildComposition();
         using var renderer = new SkiaRenderer();
         CheckAdaptiveLayout(renderer);
+        CheckLayoutConstraints(renderer);
+        CheckResponsiveLayout(renderer);
+        CheckGridCells(renderer);
+        CheckPopupLayer(renderer);
+        CheckBadge(renderer);
+        CheckTooltip(renderer);
         var scene = new RenderScene();
         var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
         string? clicked = null;
@@ -61,7 +67,321 @@ internal static partial class Program
 
         CheckAncestorClip(renderer);
         CheckCenteredStrip(renderer);
-        Console.WriteLine("Grid, stack alignment, reflow, hit testing and ancestor clip passed.");
+        CheckPaintTransforms(renderer);
+        Console.WriteLine("Grid tracks and spans, stack alignment, reflow, hit testing and ancestor clip passed.");
+    }
+
+    private static void CheckGridCells(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        bool clicked = false;
+        FluentElement.Panel("tracks").Grid(columns: "80, Auto, *, 2*", rows: "30, Auto, *, 2*", gap: 10).Child(
+            FluentElement.Panel("automatic"),
+            FluentElement.Panel("header").Cell(0, 0, columnSpan: 2).Height(50),
+            FluentElement.Panel("intrinsic").Cell(1, 1).Size(50, 40),
+            FluentElement.Panel("centered").Cell(2, 0).Height(10).VAlign(Align.Center),
+            FluentElement.Button("span").Cell(2, 1, rowSpan: 2, columnSpan: 2).OnClick(() => clicked = true),
+            FluentElement.Panel("last-star").Cell(3, 3),
+            FluentElement.Panel("collapsed").Cell(8, 8).VisibleWhen(_ => false)).Apply(scene);
+        scene.ArrangeBackground(320, 220, renderer);
+
+        var header = FindBox(scene, "header").Bounds;
+        var automatic = FindBox(scene, "automatic").Bounds;
+        var intrinsic = FindBox(scene, "intrinsic").Bounds;
+        var span = FindBox(scene, "span").Bounds;
+        var last = FindBox(scene, "last-star").Bounds;
+        RequireNear(header.Width, 140, "A span includes the gap between its columns");
+        RequireNear(header.Height, 30, "Fixed rows cap child height");
+        RequireNear(automatic.X, 150, "Explicit children reserve cells before automatic placement");
+        RequireNear(intrinsic.Y, 40, "Auto rows follow the fixed row and its gap");
+        RequireNear(automatic.Width * 2, last.Width, "Star columns divide remaining width by weight");
+        RequireNear(last.Height, 80, "Star rows divide remaining height by weight");
+        RequireNear(span.Height, 130, "A row span includes both star rows and the gap between them");
+        RequireNear(FindBox(scene, "centered").Bounds.Y, 105, "Explicit alignment uses the allocated row height");
+        Require(scene.PressPointer(120, 135), "A spanning button is hit-testable across the internal row gap.");
+        scene.ReleasePointer(120, 135)?.Invoke();
+        Require(clicked, "The spanning button receives the click.");
+
+        var natural = new RenderScene();
+        FluentElement.Panel("auto-height").Grid(columns: "Auto, Auto", rows: "Auto, Auto, *, 2*", gap: 8).Child(
+            FluentElement.Panel("first-row").Cell(0, 0).Size(30, 20),
+            FluentElement.Panel("auto-span").Cell(0, 0, rowSpan: 2, columnSpan: 2).Size(108, 72),
+            FluentElement.Panel("natural-star").Cell(2, 0).Height(18),
+            FluentElement.Panel("natural-two-stars").Cell(3, 0).Height(60),
+            FluentElement.Panel("implicit-row").Cell(4, 1).Height(12)).Apply(natural);
+        natural.Arrange(320, 280, renderer);
+        var grid = FindBox(natural, "auto-height").Bounds;
+        RequireNear(FindBox(natural, "auto-span").Bounds.Width, 108, "Auto columns grow to fit spanning content");
+        RequireNear(FindBox(natural, "natural-star").Bounds.Y - grid.Y, 80, "Auto rows grow to fit spanning content");
+        RequireNear(FindBox(natural, "implicit-row").Bounds.Y - grid.Y, 186,
+            "Unbounded star rows preserve proportions and are followed by implicit Auto rows");
+
+        var responsive = new RenderScene();
+        FluentElement.Panel("variants").Grid("*, *", null).Gap(0)
+            .When(width => width >= 240, layout => layout.Grid(columns: "120, *", rows: "25, 40"))
+            .When(width => width < 150, layout => layout.Grid("*, *", null)).Child(
+                FluentElement.Panel("switching").Height(10),
+                FluentElement.Panel("second").Height(10),
+                FluentElement.Panel("third").Height(10)).Apply(responsive);
+        responsive.Arrange(320, 120, renderer);
+        var variant = FindBox(responsive, "variants").Bounds;
+        RequireNear(FindBox(responsive, "third").Bounds.Y - variant.Y, 25, "Breakpoints can apply row tracks");
+        responsive.Arrange(120, 120, renderer);
+        variant = FindBox(responsive, "variants").Bounds;
+        RequireNear(FindBox(responsive, "third").Bounds.Y - variant.Y, 10, "Column-only grids keep their natural row heights");
+
+        var empty = new RenderScene();
+        FluentElement.Panel("empty-grid").Grid(columns: "*", rows: "20, 30", gap: 8).Apply(empty);
+        empty.Arrange(160, 120, renderer);
+        RequireNear(FindBox(empty, "empty-grid").Bounds.Height, 58, "Declared fixed rows exist without children");
+
+        var nested = new RenderScene();
+        FluentElement.Panel("outer").Grid("Auto, *", gap: 0).Child(
+            FluentElement.Panel("nested").Grid(columns: "Auto, Auto", rows: "Auto", gap: 5).Child(
+                FluentElement.Panel("nested-span").Cell(0, 0, columnSpan: 2).Size(100, 25)),
+            FluentElement.Panel("nested-neighbor")).Apply(nested);
+        nested.Arrange(200, 120, renderer);
+        RequireNear(FindBox(nested, "nested-neighbor").Bounds.X - FindBox(nested, "outer").Bounds.X, 100,
+            "A parent Auto column measures a nested grid's spanning content");
+    }
+
+    private static void CheckPopupLayer(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(240, 200);
+        using var canvas = new SKCanvas(bitmap);
+        var scene = new RenderScene();
+        int backgroundClicks = 0;
+        int popupChanges = 0;
+        scene.PopupChanged += (_, _) => popupChanges++;
+        FluentElement.Panel("page").Overlay().Child(
+            FluentElement.Panel("clipping-parent").Size(80, 40).Child(FluentElement.Button("anchor").Size(70, 34)),
+            FluentElement.Button("behind-popup").Size(180, 70).Margin(0, 42, 0, 0).Background("#00FF00")
+                .OnClick(() => backgroundClicks++),
+            FluentElement.Panel("page-scroll").Size(48, 120).Margin(190, 0, 0, 0).Scroll(ScrollAxis.Vertical)
+                .Child(FluentElement.Panel("overflow").Height(240))).Apply(scene);
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        var anchor = FindBox(scene, "anchor").Node;
+        Require(scene.FocusNode(anchor), "The anchor can take focus before opening the popup.");
+        scene.ShowPopup(FluentElement.Panel("popup").Width(100).Padding(12, 0).Gap(0).Background("#0000FF").Child(
+            FluentElement.Button("popup-first").Height(30),
+            FluentElement.Button("popup-last").Height(30)), anchor);
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        var popup = FindBox(scene, "popup");
+        var first = FindBox(scene, "popup-first").Node;
+        var last = FindBox(scene, "popup-last").Node;
+        var behind = FindBox(scene, "behind-popup").Node;
+        RequireNear(popup.Bounds.Y, FindBox(scene, "anchor").Bounds.Bottom, "An anchored popup opens below its anchor");
+        renderer.Draw(canvas, scene);
+        Require(bitmap.GetPixel(90, 65) == SKColors.Blue, "The popup paints above a later sibling outside the anchor parent's clip.");
+        Require(scene.Focused == first && scene.MoveFocus(reverse: true) && scene.Focused == last,
+            "Initial focus moves into the popup and Shift+Tab wraps inside it.");
+        Require(scene.MoveFocus(reverse: false) && scene.Focused == first && !scene.FocusNode(behind) && !scene.Activate(behind),
+            "Tab wraps and background controls cannot receive focus or activation while a popup is open.");
+        Require(!scene.ScrollBy(215, 70, 40), "An open popup captures input above the background scroller.");
+
+        scene.ShowPopup(FluentElement.Panel("inner-popup").Size(75, 50).Child(FluentElement.Button("inner-button")), first);
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(scene.Focused == FindBox(scene, "inner-button").Node && !scene.FocusNode(first),
+            "Only the topmost popup in the stack can receive focus.");
+        Require(scene.DismissPopup() && scene.Focused == first, "Dismissing a nested popup restores focus to its opener.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(scene.PressPointer(130, 75), "An outside press closes the popup and is consumed.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        scene.ReleasePointer(130, 75)?.Invoke();
+        Require(!scene.IsPopupOpen && scene.Focused == anchor && popupChanges == 4 && backgroundClicks == 0,
+            "Outside dismissal restores focus and prevents a click from reaching the control behind the popup.");
+        Require(scene.ScrollBy(215, 70, 40), "The underlying scroller can receive input again after dismissal.");
+
+        scene.ShowPopup(FluentElement.Panel("centered-popup").Size(100, 50));
+        scene.ArrangeBackground(160, 120, renderer);
+        var centered = FindBox(scene, "centered-popup").Bounds;
+        RequireNear(centered.X, 30, "Unanchored popups are centered after resizing");
+        RequireNear(centered.Y, 35, "Unanchored popups are centered vertically");
+        Require(scene.Focused is null && scene.MoveFocus(reverse: false), "A passive popup still prevents Tab from leaving its scope.");
+        Console.WriteLine("Popup stacking, paint order, viewport clipping, focus capture and outside dismissal passed.");
+    }
+
+    private static void CheckBadge(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(240, 160);
+        using var canvas = new SKCanvas(bitmap);
+        var plain = Build(null);
+        var decorated = Build("3");
+        var owner = FindBox(decorated, "badged");
+        Require(owner.Bounds == FindBox(plain, "badged").Bounds &&
+            FindBox(decorated, "badge-neighbor").Bounds == FindBox(plain, "badge-neighbor").Bounds &&
+            decorated.Boxes.Length == plain.Boxes.Length,
+            "Badge paint leaves size, sibling positions and the scene's layout entries unchanged.");
+
+        int sampleX = (int)owner.Bounds.Right - 9;
+        int sampleY = (int)owner.Bounds.Y + 2;
+        renderer.Draw(canvas, plain);
+        Require(bitmap.GetPixel(sampleX, sampleY) == SKColors.Red, "An opaque child occupies the owner's upper corner.");
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, decorated);
+        var token = decorated.Palette[ThemeColor.AccentButton];
+        var accent = new SKColor(token.Red, token.Green, token.Blue);
+        Require(bitmap.GetPixel(sampleX, sampleY) == accent, "The badge paints above the opaque descendant.");
+        Require(bitmap.GetPixel(sampleX, (int)owner.Bounds.Y - 2) == accent &&
+            !decorated.PressPointer(sampleX, owner.Bounds.Y - 2), "The overhang draws without expanding pointer input.");
+        Require(decorated.MoveFocus(reverse: false) && decorated.Focused?.Id == "badge-neighbor",
+            "A badge on a panel adds no separate focus stop.");
+
+        var faded = Build("3", opacity: .5);
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, faded);
+        Require(bitmap.GetPixel(sampleX, sampleY).Alpha is >= 126 and <= 129,
+            "The badge and child both paint through the owner's group opacity.");
+
+        var clipped = Build("3", clip: true);
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, clipped);
+        Require(bitmap.GetPixel(sampleX, sampleY) == accent && bitmap.GetPixel(sampleX, (int)owner.Bounds.Y - 2).Alpha == 0,
+            "The badge can extend over the owner while honoring an ancestor's clip.");
+
+        var translated = Build("3", translation: 16);
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, translated);
+        Require(bitmap.GetPixel(sampleX + 16, sampleY) == accent && bitmap.GetPixel(sampleX, sampleY) != accent,
+            "The badge follows the owner's paint translation without changing layout.");
+        Console.WriteLine("Badge layout, layering, opacity, clipping, transform and pointer behavior passed.");
+
+        RenderScene Build(string? badge, double opacity = 1, bool clip = false, double translation = 0)
+        {
+            var scene = new RenderScene();
+            var panel = FluentElement.Panel("badged").Size(100, 36).Badge(badge).Opacity(opacity).Translate(translation, 0)
+                .Child(FluentElement.Panel("cover").Size(100, 36).Background("#FF0000"));
+            if (clip)
+                FluentElement.Panel("clip-box").Size(128, 64).Child(panel).Apply(scene);
+            else
+                panel.Apply(scene);
+            FluentElement.Button("badge-neighbor").Size(100, 30).Apply(scene);
+            scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+            return scene;
+        }
+    }
+
+    private static void CheckTooltip(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(360, 170);
+        using var canvas = new SKCanvas(bitmap);
+        var clock = new TestClock();
+        var scene = new RenderScene(clock);
+        int clicks = 0;
+        FluentElement.Panel("root").Overlay().Child(
+            FluentElement.Panel("scroller").Size(280, 150).VStack(0).Scroll(ScrollAxis.Vertical).Child(
+                FluentElement.Panel("clip").Size(80, 32).Child(FluentElement.Button("anchor").Size(80, 32)
+                    .Tooltip("Ayuda visible fuera del contenedor")),
+                FluentElement.Button("under-tooltip").Height(40).Background("#FF0000").OnClick(() => clicks++),
+                FluentElement.Panel("overflow").Height(240)),
+            FluentElement.Panel("passive-anchor").Size(48, 24).Margin(290, 0, 0, 0).Tooltip("Solo ayuda")).Apply(scene);
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        var anchor = FindBox(scene, "anchor").Node;
+
+        scene.MovePointer(20, 10);
+        clock.Advance(400);
+        scene.MovePointer(22, 12);
+        clock.Advance(99);
+        Require(scene.TooltipDelayRemaining == TimeSpan.FromMilliseconds(1) && !scene.AdvanceTooltip(),
+            "Pointer movement within the same anchor keeps the original 500 ms tooltip deadline.");
+        clock.Advance(1);
+        Require(scene.AdvanceTooltip() && scene.IsTooltipOpen && scene.Focused is null && !scene.IsPopupOpen,
+            "A tooltip opens at its deadline without taking focus or becoming modal.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        var tooltip = FindBox(scene, "tooltip").Bounds;
+        RequireNear(tooltip.Y, 38, "The tooltip opens a short distance below its anchor");
+        renderer.Draw(canvas, scene);
+        var surface = scene.Palette[ThemeColor.SurfaceRaised];
+        Require(bitmap.GetPixel(100, 43) == new SKColor(surface.Red, surface.Green, surface.Blue),
+            "Tooltip paint escapes the anchor clip and covers the next row.");
+        Require(scene.PressPointer(100, 43) && !scene.IsTooltipOpen, "A press on the tooltip dismisses it and reaches the button below.");
+        scene.ReleasePointer(100, 43)?.Invoke();
+        Require(clicks == 1, "The tooltip does not intercept clicks.");
+
+        scene.MovePointer(295, 9, supportsTooltips: false);
+        Require(scene.TooltipDelayRemaining is null, "Contact-only pointers do not schedule hover help.");
+        scene.MovePointer(295, 9);
+        clock.Advance(250);
+        scene.LeavePointer();
+        clock.Advance(250);
+        Require(!scene.AdvanceTooltip() && scene.TooltipDelayRemaining is null, "Leaving a passive anchor cancels its pending tooltip.");
+        scene.MovePointer(295, 9);
+        clock.Advance(500);
+        Require(scene.AdvanceTooltip(), "A noninteractive element can provide hover help.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(FindBox(scene, "tooltip").Bounds.Right <= bitmap.Width, "Help near the right edge is kept inside the viewport.");
+
+        scene.LeavePointer();
+        Require(scene.FocusNode(anchor), "The anchor can receive keyboard focus.");
+        scene.RequestFocusedTooltip();
+        clock.Advance(500);
+        Require(scene.AdvanceTooltip() && scene.Focused == anchor, "Contextual help also opens from keyboard focus.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(scene.ScrollBy(100, 43, 30) && !scene.IsTooltipOpen,
+            "Scrolling through an open tooltip moves the underlying viewport and dismisses the help.");
+        scene.ArrangeBackground(bitmap.Width, bitmap.Height, renderer);
+        Require(!scene.Boxes.ToArray().Any(box => box.Node.Id == "tooltip"), "Dismissed help is removed from the top layer.");
+        Console.WriteLine("Tooltip delay, focus, render placement, passive input and dismissal passed.");
+    }
+
+    private static void CheckPaintTransforms(SkiaRenderer renderer)
+    {
+        using var bitmap = new SKBitmap(240, 168);
+        using var canvas = new SKCanvas(bitmap);
+        var plain = ArrangeSquare(0);
+        var rotated = ArrangeSquare(45);
+        var square = FindBox(rotated, "square");
+        var neighbor = FindBox(rotated, "neighbor");
+        Require(square.Bounds == FindBox(plain, "square").Bounds &&
+            neighbor.Bounds == FindBox(plain, "neighbor").Bounds,
+            "A paint rotation preserves the measured square and its neighbor.");
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, plain);
+        int x = (int)square.Bounds.X;
+        int y = (int)square.Bounds.Y;
+        Require(bitmap.GetPixel(x + 2, y + 2) == SKColors.Red, "The unrotated square fills its corner.");
+
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, rotated);
+        Require(bitmap.GetPixel(x + 2, y + 2).Alpha == 0 && bitmap.GetPixel(x + 44, y + 20) == SKColors.Red,
+            "The square rotates 45 degrees around its center.");
+        Require(bitmap.GetPixel(x - 2, y + 20).Alpha == 0,
+            "The rotated drawing respects the untransformed ancestor clip.");
+        Require(bitmap.GetPixel((int)neighbor.Bounds.X + 3, y + 3) == SKColors.Blue,
+            "The canvas transform is restored before drawing a sibling.");
+        Require(!rotated.PressPointer(x + 44, y + 20) && rotated.PressPointer(x + 2, y + 2),
+            "Hit testing continues to use the original bounds.");
+
+        var combined = new RenderScene();
+        FluentElement.Design("bar").Size(20, 10).Background("#FF0000")
+            .Pivot(0, 0).Scale(2, 1).Rotate(90).Translate(25, 0).Apply(combined);
+        combined.Arrange(bitmap.Width, bitmap.Height, renderer);
+        var bar = FindBox(combined, "bar").Bounds;
+        canvas.Clear(SKColors.Transparent);
+        renderer.Draw(canvas, combined);
+        x = (int)bar.X;
+        y = (int)bar.Y;
+        Require(bitmap.GetPixel(x + 20, y + 34) == SKColors.Red &&
+            bitmap.GetPixel(x + 14, y + 25).Alpha == 0 &&
+            bitmap.GetPixel(x + 20, y + 42).Alpha == 0,
+            "Scale and quarter turn use the selected pivot before translation.");
+        long allocated = MeasureWarmAllocations(renderer, canvas, combined);
+        Console.WriteLine($"Transformed drawing: {allocated} managed bytes / 256 draws (best of three).");
+        Require(allocated <= 1024, "Warm drawing of transformed elements exceeded the managed allocation budget.");
+        Console.WriteLine("Paint transforms, fixed hit bounds and parent clipping passed.");
+
+        RenderScene ArrangeSquare(double degrees)
+        {
+            var scene = new RenderScene();
+            FluentElement.Panel("frame").Size(132, 76).HStack(gap: 16)
+                .Child(
+                    FluentElement.Design("square").Size(40, 40).Background("#FF0000")
+                        .Rotate(degrees).OnClick(() => { }),
+                    FluentElement.Design("neighbor").Size(40, 40).Background("#0000FF"))
+                .Apply(scene);
+            scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+            return scene;
+        }
     }
 
     private static void CheckAdaptiveLayout(SkiaRenderer renderer)

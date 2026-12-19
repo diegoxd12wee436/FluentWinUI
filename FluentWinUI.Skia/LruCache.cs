@@ -1,12 +1,15 @@
 namespace FluentWinUI.Skia;
 
 internal sealed class LruCache<TKey, TValue>(int capacity, Action<TValue>? release = null,
-    IEqualityComparer<TKey>? comparer = null) where TKey : notnull
+    IEqualityComparer<TKey>? comparer = null, long maxWeight = long.MaxValue,
+    Func<TValue, long>? getWeight = null) where TKey : notnull
 {
-    private readonly Dictionary<TKey, LinkedListNode<(TKey Key, TValue Value)>> _entries = new(comparer);
-    private readonly LinkedList<(TKey Key, TValue Value)> _usage = new();
+    private readonly Dictionary<TKey, LinkedListNode<(TKey Key, TValue Value, long Weight)>> _entries = new(comparer);
+    private readonly LinkedList<(TKey Key, TValue Value, long Weight)> _usage = new();
+    private long _weight;
 
     public int Count => _entries.Count;
+    public long Weight => _weight;
 
     public bool TryGetValue(TKey key, out TValue value)
     {
@@ -28,14 +31,27 @@ internal sealed class LruCache<TKey, TValue>(int capacity, Action<TValue>? relea
 
     public void Add(TKey key, TValue value)
     {
-        if (_entries.Count == capacity && _usage.Last is { } last)
+        long weight = getWeight?.Invoke(value) ?? 0;
+        if (weight < 0 || weight > maxWeight)
+            throw new ArgumentOutOfRangeException(nameof(value));
+
+        var entry = _usage.Last;
+        while ((_entries.Count >= capacity || weight > maxWeight - _weight) && _usage.Last is { } last)
         {
             _usage.RemoveLast();
             _entries.Remove(last.Value.Key);
+            _weight -= last.Value.Weight;
             release?.Invoke(last.Value.Value);
         }
 
-        _entries.Add(key, _usage.AddFirst((key, value)));
+        var item = (key, value, weight);
+        if (entry is { List: null })
+            entry.Value = item;
+        else
+            entry = new(item);
+        _entries.Add(key, entry);
+        _usage.AddFirst(entry);
+        _weight += weight;
     }
 
     public void Clear()
@@ -48,5 +64,6 @@ internal sealed class LruCache<TKey, TValue>(int capacity, Action<TValue>? relea
 
         _usage.Clear();
         _entries.Clear();
+        _weight = 0;
     }
 }

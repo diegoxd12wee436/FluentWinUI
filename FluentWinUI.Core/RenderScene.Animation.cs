@@ -8,11 +8,13 @@ public sealed partial class RenderScene
     private RenderNode? _hoveredCard;
     private long _frameTime;
 
-    public bool HasActiveAnimations => _transitions.Count > 0 || _ripple is not null || _toggleAnimations.Count > 0;
+    public bool HasActiveAnimations => HasInteractionAnimations || _hasPaintMotion;
+
+    private bool HasInteractionAnimations => _transitions.Count > 0 || _ripple is not null || _toggleAnimations.Count > 0;
 
     public void AdvanceAnimations()
     {
-        if (!HasActiveAnimations)
+        if (!HasInteractionAnimations)
             return;
 
         _frameTime = _clock.GetTimestamp();
@@ -38,6 +40,7 @@ public sealed partial class RenderScene
         _transitions.Clear();
         _toggleAnimations.Clear();
         _ripple = null;
+        StopPaintMotion();
     }
 
     private void UpdatePointerState(RenderNode? hovered, RenderNode? pressed)

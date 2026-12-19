@@ -17,8 +17,15 @@ internal static partial class Program
             CheckTransitions();
             CheckTypography();
             CheckEffects();
+            CheckGradientFills();
+            CheckShadows();
+            CheckOutlines();
             CheckLayout();
+            CheckPaintValues();
+            CheckPaintMotion();
             CheckVirtualLists();
+            CheckScrollContent();
+            CheckRecomposition();
             CheckGpuCardsAndControls();
             CheckImageFiles();
             if (args.Contains("--benchmark", StringComparer.Ordinal))
@@ -67,13 +74,18 @@ internal static partial class Program
         Require(scene.Hovered is null, "Resizing clears hover outside the visible viewport.");
         Require(!scene.PressPointer(x, y), "Clipped content cannot receive a press.");
         scene.Arrange(320, 180, renderer);
+        scene.MovePointer(-1, -1);
 
         canvas.Clear(SKColors.Transparent);
         renderer.Draw(canvas, scene);
         var fill = bitmap.GetPixel((int)box.Bounds.X + 10, (int)y);
-        Require(fill.Alpha == 255 && fill.Blue > fill.Red, "The raster contains the button fill.");
+        var background = scene.Palette[ThemeColor.Button];
+        Require(fill == new SKColor(background.Red, background.Green, background.Blue, background.Alpha),
+            "The raster contains the themed button fill.");
         Require(bitmap.GetPixel(0, 0).Alpha == 0, "Pixels outside the button stay transparent.");
-        Require(ContainsBrightPixel(bitmap, box.Bounds), "The raster contains the light button label.");
+        var foreground = scene.Palette[ThemeColor.Text];
+        Require(ContainsPixel(bitmap, box.Bounds, new SKColor(foreground.Red, foreground.Green, foreground.Blue, foreground.Alpha)),
+            "The raster contains the themed button label.");
 
         long allocatedBytes = MeasureWarmAllocations(renderer, canvas, scene);
         Console.WriteLine($"Raster and pointer passed. Warm draw: {allocatedBytes} managed bytes / 256 draws (best of three).");
@@ -218,7 +230,7 @@ internal static partial class Program
         return ink;
     }
 
-    private static bool ContainsBrightPixel(SKBitmap bitmap, UiRect bounds)
+    private static bool ContainsPixel(SKBitmap bitmap, UiRect bounds, SKColor color)
     {
         int left = Math.Max(0, (int)bounds.X);
         int top = Math.Max(0, (int)bounds.Y);
@@ -228,8 +240,7 @@ internal static partial class Program
         {
             for (int x = left; x < right; x++)
             {
-                var pixel = bitmap.GetPixel(x, y);
-                if (pixel.Alpha == 255 && pixel.Red > 200 && pixel.Green > 200)
+                if (bitmap.GetPixel(x, y) == color)
                     return true;
             }
         }

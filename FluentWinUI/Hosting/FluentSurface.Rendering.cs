@@ -33,7 +33,7 @@ internal sealed partial class FluentSurface
 
     internal void SetPageBackground(FluentElement background, BackdropMaterial material)
     {
-        var scene = new RenderScene { Palette = Palette };
+        var scene = new RenderScene { Palette = Palette, PaintMotionEnabled = _scene.PaintMotionEnabled };
         background.Apply(scene);
         _pageBackground = scene;
         _pageMaterial = material;
@@ -49,7 +49,7 @@ internal sealed partial class FluentSurface
 
     internal void RequestFrame()
     {
-        if (_renderer is null || _frameQueued)
+        if (_renderer is null || _frameQueued || !_paintVisible)
             return;
 
         _frameQueued = DispatcherQueue.TryEnqueue(_drawQueuedFrame);
@@ -58,7 +58,7 @@ internal sealed partial class FluentSurface
     private void DrawQueuedFrame()
     {
         _frameQueued = false;
-        if (_renderer is null)
+        if (_renderer is null || !_paintVisible)
             return;
 
         ArrangeScene();
@@ -244,12 +244,16 @@ internal sealed partial class FluentSurface
 
     private void PaintScene(SKCanvas canvas, FluentRenderBackend backend, SKColor clearColor, float scaleX, float scaleY)
     {
-        if (_renderer is null)
+        if (Palette.IsHighContrast)
+        {
+            var background = Palette[ThemeColor.Surface];
+            clearColor = new SKColor(background.Red, background.Green, background.Blue, background.Alpha);
+        }
+        if (_renderer is null || !_paintVisible)
             return;
 
         ArrangeScene();
         _scene.AdvanceAnimations();
-        ListenForAnimationFrames(_scene.HasActiveAnimations);
         canvas.Clear(clearColor);
         int saveCount = canvas.Save();
         try
@@ -260,7 +264,7 @@ internal sealed partial class FluentSurface
                 _renderer.Draw(canvas, _pageBackground);
                 _renderer.DrawPageBackdrop(canvas, _layoutWidth, _layoutHeight, _pageMaterial);
             }
-            _renderer.Draw(canvas, _scene);
+            _renderer.Draw(canvas, _scene, _textBoxes.Count == 0 ? null : _paintTextBox);
         }
         finally
         {
@@ -269,6 +273,8 @@ internal sealed partial class FluentSurface
 
         ActualRenderBackend = backend;
         RenderedFrameCount++;
+        ListenForAnimationFrames(_paintVisible &&
+            (_scene.HasActiveAnimations || _pageBackground?.HasActiveAnimations == true));
     }
 
     private void ListenForAnimationFrames(bool listen)
@@ -306,14 +312,25 @@ internal sealed partial class FluentSurface
         float height = (float)ActualHeight;
         if (_layoutDirty || _layoutWidth != width || _layoutHeight != height)
         {
+            _layoutDirty = false;
             _scene.Arrange(width, height, _renderer);
             _pageBackground?.ArrangeBackground(width, height, _renderer);
             _hasVisibleBlur = _pageMaterial.HasBlur || HasVisibleBackdrop(width, height);
             _hasVisibleCards = _scene.HasVisibleGpuCard();
             _layoutWidth = width;
             _layoutHeight = height;
-            _layoutDirty = false;
             ArrangeTextBoxes(width, height);
+            if (_popupFocusDirty)
+            {
+                _popupFocusDirty = false;
+                FocusSceneTarget();
+            }
+        }
+        else
+        {
+            if (_scene.RefreshEnabled())
+                RefreshTextBoxEnabledStates();
+            _pageBackground?.RefreshEnabled();
         }
     }
 

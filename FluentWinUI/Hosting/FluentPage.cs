@@ -44,8 +44,16 @@ public abstract partial class FluentPage : Page, IFluentParent
 
     public void Add(RenderNode node) => _surface.Add(node);
 
+    /// <summary>Shows a modal popup anchored to the focused scene element, or centered if there is no anchor.</summary>
+    public void ShowPopup(FluentElement content, bool anchorToFocus = true) => _surface.ShowPopup(content, anchorToFocus);
+
+    /// <summary>Closes the topmost popup on this page.</summary>
+    public bool DismissPopup() => _surface.DismissPopup();
+
     /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
     public void InvalidateDrawing() => _surface.RequestFrame();
+
+    internal void EnsureInitialKeyboardFocus() => _surface.EnsureInitialKeyboardFocus();
 
     internal void SetBackground(FluentElement background, BackdropMaterial material) =>
         _surface.SetPageBackground(background, material);
@@ -53,6 +61,6 @@ public abstract partial class FluentPage : Page, IFluentParent
     private void ComposeOnce(object sender, RoutedEventArgs e)
     {
         Loaded -= ComposeOnce;
-        Compose();
+        _surface.SetComposition(Compose);
     }
 }

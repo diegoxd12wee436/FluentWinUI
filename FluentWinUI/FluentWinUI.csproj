@@ -22,6 +22,8 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(FluentWinUITestHost)' == 'true'">
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\TextBoxProbe.cs" Link="Tests\TextBoxProbe.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\MotionProbe.cs" Link="Tests\MotionProbe.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\ScrollProbe.cs" Link="Tests\ScrollProbe.cs" />
   </ItemGroup>
 
   <ItemGroup>

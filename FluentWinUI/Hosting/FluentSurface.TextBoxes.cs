@@ -5,13 +5,13 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
-using Windows.UI.ViewManagement;
 
 namespace FluentWinUI.Hosting;
 
 internal sealed partial class FluentSurface
 {
     private readonly Dictionary<RenderNode, NativeTextBox> _textBoxes = [];
+    private readonly Action<RenderNode, float, UiColor?> _paintTextBox;
     private Canvas? _editorLayer;
     private int _editorLayoutVersion;
 
@@ -56,7 +56,11 @@ internal sealed partial class FluentSurface
         }
 
         var editor = new NativeTextBox(field, node);
-        editor.ApplyColors(node.Style.ResolveColors(Palette));
+        if (node.TooltipText is { } help)
+            AutomationProperties.SetHelpText(editor.Control, help);
+        if (node.BadgeText is { } status)
+            AutomationProperties.SetItemStatus(editor.Control, status);
+        editor.ApplyColors(node.Style.ResolveColors(Palette), Palette.IsHighContrast);
         editor.Control.GotFocus += (_, _) =>
         {
             _scene.FocusNode(node);
@@ -74,8 +78,9 @@ internal sealed partial class FluentSurface
         float top = Math.Max(0, Math.Max(ancestor.Y, content.Y));
         float right = Math.Min(width, Math.Min(ancestor.Right, content.Right));
         float bottom = Math.Min(height, Math.Min(ancestor.Bottom, content.Bottom));
-        bool visible = right > left && bottom > top && _scene.IsFocusable(box);
+        bool visible = right > left && bottom > top && _scene.IsTextBoxVisible(box);
         editor.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        editor.IsEnabled = box.IsEnabled;
         editor.Opacity = box.EffectiveOpacity;
         if (!visible)
             return;
@@ -85,6 +90,18 @@ internal sealed partial class FluentSurface
         editor.Width = content.Width;
         editor.Height = content.Height;
         editor.Clip = new RectangleGeometry { Rect = new Rect(left - content.X, top - content.Y, right - left, bottom - top) };
+    }
+
+    private void RefreshTextBoxEnabledStates()
+    {
+        foreach (var (node, editor) in _textBoxes)
+            editor.Control.IsEnabled = _scene.IsEnabled(node);
+    }
+
+    private void PaintTextBox(RenderNode node, float opacity, UiColor? foreground)
+    {
+        if (_textBoxes.TryGetValue(node, out var editor))
+            editor.ApplyPaint(opacity, foreground);
     }
 
     private bool IsEditorSource(object? source)
@@ -126,11 +143,15 @@ internal sealed partial class FluentSurface
     private sealed class NativeTextBox : IDisposable
     {
         private readonly FluentTextBox _field;
+        private readonly bool _hasPaintBackground;
+        private SolidColorBrush? _foregroundBrush;
+        private UiColor? _appliedForeground;
         private bool _syncing;
 
         internal NativeTextBox(FluentTextBox field, RenderNode node)
         {
             _field = field;
+            _hasPaintBackground = node.HasPaintBackground;
             var style = node.Style;
             var typography = style.Typography;
             Control = new TextBox
@@ -150,32 +171,61 @@ internal sealed partial class FluentSurface
             };
 
             AutomationProperties.SetAutomationId(Control, node.Id);
-            AutomationProperties.SetName(Control, field.Label);
+            AutomationProperties.SetName(Control, node.AutomationName ?? field.Label);
             ScrollViewer.SetVerticalScrollBarVisibility(Control,
                 field.AcceptsReturn ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
-            Control.CornerRadius = new CornerRadius(style.Radius);
+            var corners = style.Corners;
+            Control.CornerRadius = new CornerRadius(corners.TopLeft, corners.TopRight, corners.BottomRight, corners.BottomLeft);
 
             Control.TextChanged += OnNativeTextChanged;
             _field.TextChanged += OnFieldTextChanged;
         }
 
-        internal void ApplyColors(ElementStyle style)
+        internal void ApplyColors(ElementStyle style, bool highContrast)
         {
-            if (!new AccessibilitySettings().HighContrast)
+            if (highContrast)
             {
-                if (style.HasCustomForeground)
-                {
-                    var color = style.Foreground;
-                    Control.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue));
-                }
-                if (style.Background.Alpha > 0 || style.Gradient is not null || style.Backdrop.HasBlur)
-                {
-                    var transparent = new SolidColorBrush(Colors.Transparent);
-                    Control.Background = transparent;
-                    Control.Resources["TextControlBackgroundPointerOver"] = transparent;
-                    Control.Resources["TextControlBackgroundFocused"] = transparent;
-                }
+                Control.ClearValue(TextBox.ForegroundProperty);
+                Control.ClearValue(TextBox.BackgroundProperty);
+                Control.Resources.Remove("TextControlBackgroundPointerOver");
+                Control.Resources.Remove("TextControlBackgroundFocused");
+                _foregroundBrush = null;
+                _appliedForeground = null;
+                return;
             }
+
+            if (style.HasCustomForeground)
+            {
+                if (_foregroundBrush is null)
+                {
+                    _foregroundBrush = new SolidColorBrush();
+                    Control.Foreground = _foregroundBrush;
+                }
+                ApplyForeground(style.Foreground);
+            }
+            if (_hasPaintBackground || style.Background.Alpha > 0 || style.HasGradient || style.Backdrop.HasBlur)
+            {
+                var transparent = new SolidColorBrush(Colors.Transparent);
+                Control.Background = transparent;
+                Control.Resources["TextControlBackgroundPointerOver"] = transparent;
+                Control.Resources["TextControlBackgroundFocused"] = transparent;
+            }
+        }
+
+        internal void ApplyPaint(float opacity, UiColor? foreground)
+        {
+            if (Control.Opacity != opacity)
+                Control.Opacity = opacity;
+            if (foreground is { } color)
+                ApplyForeground(color);
+        }
+
+        private void ApplyForeground(UiColor color)
+        {
+            if (_foregroundBrush is not { } brush || _appliedForeground == color)
+                return;
+            brush.Color = Windows.UI.Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue);
+            _appliedForeground = color;
         }
 
         internal TextBox Control { get; }

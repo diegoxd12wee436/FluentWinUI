@@ -108,8 +108,10 @@ internal static partial class Program
                 var color = bitmap.GetPixel(x, y);
                 Require(path == pngPath ? color.Green > 200 : color.Red > 200,
                     $"{Path.GetExtension(path)} draws the icon before the text.");
-                Require(Enumerable.Range(x + 19, 42).Any(px => Enumerable.Range(y - 8, 16)
-                    .Any(py => bitmap.GetPixel(px, py) == SKColors.White)), "The label remains visible to the right.");
+                var foreground = scene.Palette[ThemeColor.Text];
+                Require(ContainsPixel(bitmap, new UiRect(x + 19, y - 8, 42, 16),
+                    new SKColor(foreground.Red, foreground.Green, foreground.Blue, foreground.Alpha)),
+                    "The label remains visible to the right.");
             }
         }
         finally
