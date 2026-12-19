@@ -364,6 +364,8 @@ El Smoke de Release ejecutó el layout de Cantera (`LauncherLayout`) con control
 
 Para reproducir el caso junto al resto del Smoke, ejecutar `dotnet run --project tests/FluentWinUI.Smoke/FluentWinUI.Smoke.csproj -c Release`.
 
+En Cantera Release x64 empaquetado, **Jugar** abrió el diálogo de preparación de **Umbral de cobre**. Esc cerró el diálogo, el indicador siguió en **Listo para explorar** y el contorno de foco volvió a **Jugar**. Enter desde ese foco reabrió el diálogo. Al pulsar **Preparar**, el diálogo se cerró y el indicador cambió a **Partida preparada**.
+
 ## Pendientes
 
 - D2 · Validación de arrastre y swipe en WinUI bloqueada por falta de pantalla táctil. Windows devolvió `GetSystemMetrics(94) = 0x0` y `GetSystemMetrics(95) = 0`, y `pnputil /enum-devices /connected /class HIDClass /deviceids` no identificó una pantalla táctil conectada.
@@ -388,13 +390,13 @@ Este es el estado de la fase 5 de `docs/plan/PLAN.md` al preparar el traspaso a 
 
 ### Próximo chat en modo Goal
 
-**Fase 6 · Escenas de aceptación.** El recorrido de teclado al cruzar el umbral del perfil de Cantera ya está cubierto por el Smoke. Queda por verificar en la ventana empaquetada que Esc cancela la preparación de **Umbral de cobre**, deja el indicador en **Listo para explorar** y permite reintentar desde **Jugar**. Después quedan las escenas de música y productividad.
+**Fase 6 · Escenas de aceptación.** El Smoke cubre el recorrido de teclado al cruzar el umbral del perfil de Cantera. En Cantera Release x64 empaquetado quedó verificado el caso de cancelación con Esc y preparación en el segundo intento de **Umbral de cobre** desde **Jugar**. Quedan las escenas de música y productividad.
 
 D2 se retoma cuando haya una pantalla táctil. En la ventana WinUI quedan por probar los umbrales del arrastre y del swipe, la cancelación y la supresión del clic al soltar después de un arrastre. La prueba de Cantera con Windows al 200 % sigue aplazada.
 
 Mensaje para pegar en el próximo chat
 
-> Continúa FluentWinUI en modo Goal en `codex/paint-transforms`. Lee «Próximo chat en modo Goal» en `docs/plan/ESTADO.md` y la fase 6 de `docs/plan/PLAN.md`. Verifica la cancelación y el segundo intento de preparación en Cantera Release x64 empaquetado. Documenta las comprobaciones realizadas y crea un commit al completar la tarea. Deja D2 pendiente de una pantalla táctil y mantén aplazada la prueba de Cantera con Windows al 200 %.
+> Continúa FluentWinUI en modo Goal en `codex/paint-transforms`. Lee «Próximo chat en modo Goal» en `docs/plan/ESTADO.md` y la fase 6 de `docs/plan/PLAN.md`. Retoma la fase 6 con un solo caso de la escena de música. Documenta las comprobaciones realizadas y crea un commit al completar la tarea. Deja D2 pendiente de una pantalla táctil y mantén aplazada la prueba de Cantera con Windows al 200 %.
 
 ### Ajuste y truncamiento de texto
 
