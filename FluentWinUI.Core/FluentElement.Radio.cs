@@ -41,9 +41,17 @@ public partial class FluentElement
         }
 
         var children = new List<RenderNode>(selection.Options);
+        AddExtraChildren(children);
+        return selection.Owner = CreateNode(children.ToArray(), selection);
+    }
+
+    private void AddExtraChildren(List<RenderNode> children)
+    {
+        if (_children is null)
+            return;
+
         foreach (var child in _children)
             RenderNode.AddChild(children, child);
-        return selection.Owner = CreateNode(children.ToArray(), selection);
     }
 }
 

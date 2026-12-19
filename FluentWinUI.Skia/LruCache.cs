@@ -35,6 +35,7 @@ internal sealed class LruCache<TKey, TValue>(int capacity, Action<TValue>? relea
         if (weight < 0 || weight > maxWeight)
             throw new ArgumentOutOfRangeException(nameof(value));
 
+        var entry = _usage.Last;
         while ((_entries.Count >= capacity || weight > maxWeight - _weight) && _usage.Last is { } last)
         {
             _usage.RemoveLast();
@@ -43,7 +44,13 @@ internal sealed class LruCache<TKey, TValue>(int capacity, Action<TValue>? relea
             release?.Invoke(last.Value.Value);
         }
 
-        _entries.Add(key, _usage.AddFirst((key, value, weight)));
+        var item = (key, value, weight);
+        if (entry is { List: null })
+            entry.Value = item;
+        else
+            entry = new(item);
+        _entries.Add(key, entry);
+        _usage.AddFirst(entry);
         _weight += weight;
     }
 

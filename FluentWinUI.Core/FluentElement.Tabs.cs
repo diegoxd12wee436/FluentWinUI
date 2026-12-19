@@ -27,6 +27,7 @@ public partial class FluentElement
         var panels = new RenderNode[items.Length];
         var selection = new ChoiceSelection(items.Length, selectedIndex, changed) { TabPanels = panels };
         var strip = Panel("tab-strip").HStack(6);
+        IFluentParent stripParent = strip;
         for (int i = 0; i < items.Length; i++)
         {
             int index = i;
@@ -36,7 +37,7 @@ public partial class FluentElement
             var tab = header.CreateNode();
             tab.Control!.JoinChoiceGroup(selection, index);
             selection.Options[index] = tab;
-            RenderNode.AddChild(strip._children, tab);
+            stripParent.Add(tab);
 
             var panel = Panel($"tab-panel-{suffix}").VStack(0)
                 .Visibility(() => selection.SelectedIndex == index ? ElementVisibility.Visible : ElementVisibility.Collapsed)
@@ -47,8 +48,7 @@ public partial class FluentElement
 
         var children = new List<RenderNode> { strip.CreateNode() };
         children.AddRange(panels);
-        foreach (var child in _children)
-            RenderNode.AddChild(children, child);
+        AddExtraChildren(children);
         return selection.Owner = CreateNode(children.ToArray(), selection);
     }
 }

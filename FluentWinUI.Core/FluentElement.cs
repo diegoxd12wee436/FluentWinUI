@@ -8,7 +8,7 @@ public interface IFluentParent
 public partial class FluentElement : IFluentParent
 {
     private readonly string _id;
-    private readonly List<RenderNode> _children = [];
+    private List<RenderNode>? _children;
     private string _text = "";
     private string? _automationName;
     private string? _tooltipText;
@@ -102,7 +102,7 @@ public partial class FluentElement : IFluentParent
     /// <remarks>Each child's current configuration is captured, as with Apply.</remarks>
     public FluentElement Child(params ReadOnlySpan<FluentElement> children)
     {
-        int previousCount = _children.Count;
+        int previousCount = _children?.Count ?? 0;
         try
         {
             foreach (var child in children)
@@ -113,7 +113,7 @@ public partial class FluentElement : IFluentParent
         }
         catch
         {
-            _children.RemoveRange(previousCount, _children.Count - previousCount);
+            _children?.RemoveRange(previousCount, _children.Count - previousCount);
             throw;
         }
 
@@ -135,7 +135,7 @@ public partial class FluentElement : IFluentParent
             return CreateRadioGroup(group.Labels, group.SelectedIndex, group.Changed);
         if (_tabs is { } tabs)
             return CreateTabs(tabs.Items, tabs.SelectedIndex, tabs.Changed);
-        return CreateNode(_children.ToArray());
+        return CreateNode(_children?.ToArray() ?? []);
     }
 
     private RenderNode CreateNode(RenderNode[] children, ChoiceSelection? choiceSelection = null) =>
@@ -200,6 +200,6 @@ public partial class FluentElement : IFluentParent
         if (_virtualList is not null)
             throw new InvalidOperationException("A virtual list gets its children from its item factory.");
 
-        RenderNode.AddChild(_children, node);
+        RenderNode.AddChild(_children ??= [], node);
     }
 }

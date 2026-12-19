@@ -91,17 +91,22 @@ public sealed partial class SkiaRenderer
         float lineHeight = style.LineHeight ?? font.Spacing;
         float firstLineHeight = Math.Max(inkHeight, lineHeight);
         float baseline = (firstLineHeight - inkHeight) / 2 - metrics.Ascent;
-        var lines = new List<TextLine>();
+        int count = 0;
+        foreach (var line in text.AsSpan().EnumerateLines())
+            count++;
+
+        var lines = new TextLine[count];
+        int index = 0;
         float width = 0;
         foreach (var line in text.AsSpan().EnumerateLines())
         {
             var run = CreateLine(line, font, style.LetterSpacing);
             width = Math.Max(width, run.Width);
-            lines.Add(run);
+            lines[index++] = run;
         }
 
-        var measurement = new TextMeasurement(width, firstLineHeight + (lines.Count - 1) * lineHeight);
-        var result = new TextRun(lines.ToArray(), measurement, baseline, lineHeight);
+        var measurement = new TextMeasurement(width, firstLineHeight + (lines.Length - 1) * lineHeight);
+        var result = new TextRun(lines, measurement, baseline, lineHeight);
         _labels.Add(key, result);
         return result;
     }

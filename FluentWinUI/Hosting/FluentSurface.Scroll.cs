@@ -11,6 +11,14 @@ internal sealed partial class FluentSurface
     private const float TouchDragThreshold = 4;
     private ScrollGesture? _scrollGesture;
 
+#if FLUENT_WINUI_TEST_HOST
+    internal void ScrollProbeTo(double offset)
+    {
+        ArrangeScene();
+        ScrollTo(_scene.ScrollViewports[0].Node, offset);
+    }
+#endif
+
     private void ScrollWheel(object sender, PointerRoutedEventArgs e)
     {
         var point = e.GetCurrentPoint(this);

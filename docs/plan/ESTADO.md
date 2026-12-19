@@ -325,10 +325,36 @@ Release x64 autocontenido, laboratorio publicado en `e97b6e2`, Intel UHD Graphic
 
 Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para la ventana vacía se conservó la misma ventana y se omitió la creación de `HomePage` y su superficie. La variante Win32 quedó fuera de esta medición.
 
+### Scroll de una lista de 100 000 filas
+
+Se midieron dos procesos nuevos por backend antes y después del cambio, con Release x64. Cada pasada dibujó 720 cuadros tras el calentamiento y avanzó una fila de 38 DIPs por paso. Se eliminó la lista vacía de los constructores de nodos sin hijos, se construyeron los renglones de texto directamente en su arreglo final y se reutilizaron las entradas expulsadas de las cachés LRU.
+
+| Backend y versión | Bytes administrados en el hilo de UI | CPU del proceso, ms | Pico de RAM privada, MiB | Pico de caché GPU de Skia, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Raster, base | 3 521 952–3 526 704 | 1718,8–2109,4 | 40,85–40,90 | 0 |
+| Raster, optimizado | 3 385 552–3 522 608 | 2187,5–2953,1 | 41,48–41,95 | 0 |
+| GPU, base | 2 263 024–2 268 080 | 1359,4–1500,0 | 108,57–112,37 | 5,46 |
+| GPU, optimizado | 2 125 536–2 125 616 | 1453,1–1484,4 | 110,61–111,09 | 5,46 |
+
+Los bytes administrados bajaron un 6,2 % en GPU, calculado sobre la media de las dos pasadas. En Raster la diferencia varió entre pasadas y los dos picos de RAM privada optimizados quedaron por encima de la base. Las muestras de ocupación de GPU de Windows fueron parciales y quedaron fuera de la comparación. El smoke de Release pasó, con 0 bytes administrados en 256 cuadros de la lista sin desplazamiento tras el calentamiento.
+
+Para repetir la prueba, abrir una sesión de PowerShell y ejecutar:
+
+```powershell
+$env:EnableWinAppRunSupport = 'false'
+$env:WindowsPackageType = 'None'
+$env:Platform = 'x64'
+$env:FluentWinUITestHost = 'true'
+dotnet build FluentWinUI/FluentWinUI.csproj -c Release
+dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release --no-build --no-launch-profile -- --test-scroll --raster
+dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release --no-build --no-launch-profile -- --test-scroll --gpu
+```
+
+El informe se guarda en `FluentWinUI-scroll-<PID>.txt` en la carpeta temporal. `FLUENT_SCROLL_REPORT` permite indicar una ruta de salida concreta.
+
 ## Pendientes
 
-1. Medir CPU, GPU y memoria durante scroll en una escena grande.
-2. Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
+- Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
 
 ## Retomar el roadmap
 
