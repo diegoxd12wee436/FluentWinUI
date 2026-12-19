@@ -352,6 +352,12 @@ dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release --no-build --no-l
 
 El informe se guarda en `FluentWinUI-scroll-<PID>.txt` en la carpeta temporal. `FLUENT_SCROLL_REPORT` permite indicar una ruta de salida concreta.
 
+### Flujo con salto de línea y proporción
+
+`Flow(gap)` coloca los hijos en orden de inserción y comienza otra fila cuando el siguiente ancho preferido, incluidos sus márgenes, no cabe. `FlowGrow(peso)` reparte el espacio libre de cada fila entre hijos de ancho automático y redistribuye el sobrante cuando alcanzan `MaxWidth`. El mismo espaciado separa elementos y filas. `When(...)` también puede seleccionar `Flow`.
+
+El Smoke de Release verificó reflujo, foco y orden de tabulación, márgenes, límites de tamaño y extensión de scroll. Tras calentar una escena de 96 hijos, midió **0 bytes administrados** en 256 layouts con ancho fijo y **0 bytes** en 256 layouts con anchos distintos.
+
 ## Pendientes
 
 - Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
@@ -364,7 +370,7 @@ La fase actual es la 5 de `docs/plan/PLAN.md`. Los temas Claro, Oscuro y Sistema
 | --- | --- |
 | A1–A6 | Transformaciones de pintura, valores dinámicos, animaciones en bucle, degradados, sombras en capas, radios por esquina y bordes. |
 | A7 | Ajuste al ancho y puntos suspensivos opcionales. Verificados en layout y raster con el Smoke de Release. |
-| B1–B4 | Límites y alineación, Grid de filas y columnas con spans, desplazamiento general y reflujo por contenedor. B5, flujo con salto de línea y proporción, sigue pendiente. |
+| B1–B5 | Límites y alineación, Grid de filas y columnas con spans, desplazamiento general, reflujo por contenedor y flujo con salto de línea y proporción. |
 | C1–C3 | Capa superior, casillas, radios, tooltips, desplegables, pestañas, progreso, insignias y estado deshabilitado. |
 | D1–D3 | Navegación por teclado, arrastre y swipe, y cursores. Se verificaron teclado y ratón en la app empaquetada. La prueba táctil de D2 sigue pendiente. |
 | D4 | `753b88e` guarda lo verificado de UI Automation, Narrador, alto contraste, movimiento reducido y Cantera en ventanas compactas. La prueba de Windows al 200 % quedó aplazada. |

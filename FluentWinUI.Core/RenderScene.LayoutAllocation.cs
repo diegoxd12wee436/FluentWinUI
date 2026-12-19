@@ -2,38 +2,41 @@ namespace FluentWinUI.Core;
 
 public sealed partial class RenderScene
 {
-    private struct SpaceAllocation(double size, double maximum)
+    private struct SpaceAllocation(double size, double maximum, float weight = 1)
     {
         public double Size = size;
         public readonly double Maximum = maximum;
+        public readonly float Weight = weight;
     }
 
     private static void DistributeAvailableSpace(Span<SpaceAllocation> slots, double remaining)
     {
-        int flexible = 0;
-        foreach (ref readonly var slot in slots)
-            if (slot.Size < slot.Maximum)
-                flexible++;
-
-        while (remaining > 0 && flexible > 0)
+        while (remaining > 0)
         {
-            double share = remaining / flexible;
-            int nextFlexible = flexible;
+            double totalWeight = 0;
+            foreach (ref readonly var slot in slots)
+                if (slot.Size < slot.Maximum)
+                    totalWeight += slot.Weight;
+            if (totalWeight == 0)
+                break;
+
+            double budget = remaining;
+            bool reachedLimit = false;
             foreach (ref var slot in slots)
             {
                 double space = slot.Maximum - slot.Size;
                 if (space <= 0)
                     continue;
 
+                double share = budget * slot.Weight / totalWeight;
                 double allocated = Math.Min(share, space);
                 slot.Size += allocated;
                 remaining -= allocated;
                 if (share >= space)
-                    nextFlexible--;
+                    reachedLimit = true;
             }
-            if (nextFlexible == flexible)
+            if (!reachedLimit)
                 break;
-            flexible = nextFlexible;
         }
     }
 

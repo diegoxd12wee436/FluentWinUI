@@ -13,6 +13,7 @@ public sealed class ResponsiveLayout
 
     public ResponsiveLayout VStack(double? gap = null) => SetMode(LayoutMode.Vertical, gap);
     public ResponsiveLayout HStack(double? gap = null) => SetMode(LayoutMode.Horizontal, gap);
+    public ResponsiveLayout Flow(double? gap = null) => SetMode(LayoutMode.Flow, gap);
     public ResponsiveLayout Overlay() => SetMode(LayoutMode.Overlay, null);
 
     public ResponsiveLayout Grid(double minColumnWidth = 160, double? gap = null)

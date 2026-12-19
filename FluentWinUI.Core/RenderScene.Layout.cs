@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 
 namespace FluentWinUI.Core;
@@ -222,7 +223,7 @@ public sealed partial class RenderScene
                 childClip = (clip ?? _viewport).Intersect(childArea with { Height = Math.Max(0, contentBottom - childY) });
             }
 
-            var children = UncollapsedChildren(node.Children, innerWidth);
+            var children = layout.Mode == LayoutMode.Flow ? node.Children : UncollapsedChildren(node.Children, innerWidth);
             childHeight = ArrangeChildren(children, childArea, layout, textMeasurer, childClip, childHeightLimit);
         }
 
@@ -267,6 +268,7 @@ public sealed partial class RenderScene
         children.Length == 0 && (layout.Mode != LayoutMode.Grid || layout.Rows is null) ? 0 : layout.Mode switch
         {
             LayoutMode.Horizontal => ArrangeHorizontal(children, area, layout.Gap, textMeasurer, clip, childHeightLimit),
+            LayoutMode.Flow => ArrangeFlow(children, area, layout.Gap, textMeasurer, clip),
             LayoutMode.CenteredStrip => ArrangeCenteredStrip(children, area, layout, textMeasurer, clip, childHeightLimit),
             LayoutMode.Grid => ArrangeGrid(children, area, layout, textMeasurer, clip, childHeightLimit),
             LayoutMode.Overlay => ArrangeOverlay(children, area, textMeasurer, clip, childHeightLimit),
@@ -382,6 +384,68 @@ public sealed partial class RenderScene
             remaining -= cell.Size;
         }
 
+        return ArrangeHorizontalRow(nodes, widths, area, gap, textMeasurer, clip, availableHeight);
+    }
+
+    private float ArrangeFlow(RenderNode[] nodes, UiRect area, float gap, ITextMeasurer? textMeasurer, UiRect? clip)
+    {
+        SpaceAllocation[]? rented = null;
+        Span<SpaceAllocation> widths = nodes.Length <= 64 ? stackalloc SpaceAllocation[nodes.Length]
+            : (rented = ArrayPool<SpaceAllocation>.Shared.Rent(nodes.Length)).AsSpan(0, nodes.Length);
+        try
+        {
+            int rowStart = 0;
+            bool hasChild = false;
+            double usedWidth = 0;
+            double height = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                var node = nodes[i];
+                if (ResolveVisibility(node, area.Width) == ElementVisibility.Collapsed)
+                {
+                    widths[i] = default;
+                    continue;
+                }
+
+                var layout = node.Layout;
+                double preferred = Math.Min(area.Width, PreferredWidth(node, textMeasurer));
+                if (hasChild && usedWidth + gap + preferred > area.Width)
+                {
+                    height += ArrangeFlowRow(nodes.AsSpan(rowStart, i - rowStart), widths[rowStart..i], area,
+                        gap, usedWidth, height, textMeasurer, clip) + (double)gap;
+                    rowStart = i;
+                    usedWidth = 0;
+                    hasChild = false;
+                }
+
+                float weight = layout.Width is null ? layout.FlowWeight : 0;
+                double maximum = weight > 0 ? (layout.MaximumWidth ?? float.MaxValue) + HorizontalMargin(node) : preferred;
+                widths[i] = new(preferred, maximum, weight > 0 ? weight : 1);
+                usedWidth += (hasChild ? gap : 0) + preferred;
+                hasChild = true;
+            }
+
+            if (hasChild)
+                height += ArrangeFlowRow(nodes.AsSpan(rowStart), widths[rowStart..], area, gap, usedWidth, height, textMeasurer, clip);
+            return Coordinate(height);
+        }
+        finally
+        {
+            if (rented is not null)
+                ArrayPool<SpaceAllocation>.Shared.Return(rented);
+        }
+    }
+
+    private float ArrangeFlowRow(ReadOnlySpan<RenderNode> nodes, Span<SpaceAllocation> widths, UiRect area, float gap,
+        double usedWidth, double height, ITextMeasurer? textMeasurer, UiRect? clip)
+    {
+        DistributeAvailableSpace(widths, area.Width - usedWidth);
+        return ArrangeHorizontalRow(nodes, widths, area with { Y = Position(area.Y + height) }, gap, textMeasurer, clip, null);
+    }
+
+    private float ArrangeHorizontalRow(ReadOnlySpan<RenderNode> nodes, ReadOnlySpan<SpaceAllocation> widths, UiRect area,
+        float gap, ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight)
+    {
         float? rowHeight = null;
         if (NeedsVerticalAlignment(nodes))
         {
@@ -391,8 +455,9 @@ public sealed partial class RenderScene
             {
                 float measuredHeight = 0;
                 for (int i = 0; i < nodes.Length; i++)
-                    measuredHeight = Math.Max(measuredHeight, MeasureSlotHeight(nodes[i],
-                        area with { Width = (float)widths[i].Size }, textMeasurer, clip, fillWidth: true, area.Width));
+                    if (widths[i].Weight > 0)
+                        measuredHeight = Math.Max(measuredHeight, MeasureSlotHeight(nodes[i],
+                            area with { Width = (float)widths[i].Size }, textMeasurer, clip, fillWidth: true, area.Width));
                 rowHeight = measuredHeight;
             }
         }
@@ -401,6 +466,8 @@ public sealed partial class RenderScene
         float height = 0;
         for (int i = 0; i < nodes.Length; i++)
         {
+            if (widths[i].Weight == 0)
+                continue;
             double slotWidth = widths[i].Size;
             var bounds = ArrangeNode(nodes[i], new(Position(x), area.Y, (float)slotWidth, 0),
                 textMeasurer, clip, fillWidth: true, alignmentHeight: rowHeight, containerWidth: area.Width);

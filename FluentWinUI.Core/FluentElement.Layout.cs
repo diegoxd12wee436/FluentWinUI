@@ -1,6 +1,6 @@
 namespace FluentWinUI.Core;
 
-internal enum LayoutMode { Vertical, Horizontal, Grid, Overlay, CenteredStrip }
+internal enum LayoutMode { Vertical, Horizontal, Grid, Overlay, CenteredStrip, Flow }
 
 public enum ElementVisibility { Visible, Hidden, Collapsed }
 
@@ -17,6 +17,7 @@ internal readonly record struct ElementLayout(
     public GridTrack[]? Rows { get; init; }
     public GridCell? Cell { get; init; }
     public bool IsSpacer { get; init; }
+    public float FlowWeight { get; init; }
     public ElementVisibility Visibility { get; init; }
     public Func<ElementVisibility>? ResolveVisibility { get; init; }
     public bool IsEnabled { get; init; } = true;
@@ -66,6 +67,16 @@ public partial class FluentElement
 
     /// <summary>Arranges children in one row. Children without a width share the remaining space.</summary>
     public FluentElement HStack(double? gap = null) => SetLayout(LayoutMode.Horizontal, gap);
+
+    /// <summary>Fits children at their preferred widths in successive rows, using the same gap on both axes.</summary>
+    public FluentElement Flow(double? gap = null) => SetLayout(LayoutMode.Flow, gap);
+
+    /// <summary>Gives an auto-width child a proportional share of its flow row's free space, up to its maximum width.</summary>
+    public FluentElement FlowGrow(double weight = 1)
+    {
+        _layout = _layout with { FlowWeight = FluentNumber.NonNegative(weight, nameof(weight)) };
+        return this;
+    }
 
     /// <summary>Fits as many columns as the available width allows.</summary>
     public FluentElement Grid(double minColumnWidth = 160, double? gap = null)

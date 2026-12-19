@@ -10,7 +10,7 @@ public sealed partial class RenderScene
     private float ArrangeScrollContent(RenderNode node, ElementLayout layout, ScrollPosition position, UiRect area,
         float viewportLimit, float viewportMinimum, ITextMeasurer? textMeasurer, UiRect? ancestorClip, int ownerIndex)
     {
-        var children = UncollapsedChildren(node.Children, area.Width);
+        var children = layout.Mode == LayoutMode.Flow ? node.Children : UncollapsedChildren(node.Children, area.Width);
         bool wasMeasuring = _measuring;
         float? previousViewportHeight = _scrollContentViewportHeight;
         _scrollContentViewportHeight = viewportLimit;

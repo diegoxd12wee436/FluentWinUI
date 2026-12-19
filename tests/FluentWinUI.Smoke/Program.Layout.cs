@@ -13,6 +13,7 @@ internal static partial class Program
         CheckAdaptiveLayout(renderer);
         CheckLayoutConstraints(renderer);
         CheckResponsiveLayout(renderer);
+        CheckFlow(renderer);
         CheckGridCells(renderer);
         CheckPopupLayer(renderer);
         CheckBadge(renderer);
