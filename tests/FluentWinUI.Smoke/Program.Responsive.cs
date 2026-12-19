@@ -75,6 +75,7 @@ internal static partial class Program
     private static void CheckCanteraBreakpoints(SkiaRenderer renderer)
     {
         var scene = new RenderScene();
+        int profileOpens = 0;
         CanteraLayout().Apply(scene);
 
         scene.Arrange(569, 700, renderer);
@@ -94,20 +95,48 @@ internal static partial class Program
             ReferenceEquals(wideFeature.Node, compactFeature.Node),
             "At 694 DIPs the same hero is placed beside the profile and its margin.");
 
+        var profileButton = FindBox(scene, "open-profile").Node;
+        Require(scene.FocusNode(profileButton), "The wide layout can focus the profile card action.");
+        scene.Arrange(849, 700, renderer);
+        Require(scene.Focused is null && !HasBox(scene, "open-profile") && !scene.Activate(profileButton),
+            "When the focused profile card collapses, its action leaves the focus and activation paths.");
+        Require(scene.MoveFocus(reverse: false) && scene.Focused?.Id == "Jugar" &&
+            scene.MoveFocus(reverse: false) && scene.Focused?.Id == "Bitácora" &&
+            scene.MoveFocus(reverse: false) && scene.Focused?.Id == "Perfil",
+            "Tab restarts at Jugar and reaches the sidebar profile in the compact layout.");
+        var sidebarProfile = FindBox(scene, "Perfil").Node;
+        Require(scene.Activate(sidebarProfile) && profileOpens == 1, "The sidebar profile action remains available.");
+
+        scene.Arrange(850, 700, renderer);
+        Require(scene.Focused == sidebarProfile && FindBox(scene, "open-profile").Node == profileButton &&
+            scene.MoveFocus(reverse: false) && scene.Focused?.Id == "Ajustes" &&
+            scene.MoveFocus(reverse: false) && scene.Focused?.Id == "prepare" &&
+            scene.MoveFocus(reverse: false) && scene.Focused == profileButton &&
+            scene.Activate(profileButton) && profileOpens == 2,
+            "Widening keeps focus on the sidebar until Tab reaches the restored profile card action.");
+        Console.WriteLine("Cantera profile focus, keyboard fallback and restoration at the breakpoint passed.");
+
         var embedded = new RenderScene();
         FluentElement.Panel("embedded").Width(600).Child(CanteraLayout()).Apply(embedded);
         embedded.Arrange(1200, 700, renderer);
         Require(HasBox(embedded, "expedition-status") && !HasBox(embedded, "pilot-card"),
             "A narrow Cantera container keeps its compact layout inside a wide window.");
 
-        static FluentElement CanteraLayout() => LauncherLayout.Create(
-            FluentElement.Panel("navigation").Size(70, 527),
+        FluentElement CanteraLayout() => LauncherLayout.Create(
+            FluentElement.Panel("navigation").Size(70, 527).Child(
+                FluentElement.Button("Jugar"),
+                FluentElement.Button("Bitácora"),
+                FluentElement.Button("Perfil").OnClick(OpenProfile),
+                FluentElement.Button("Ajustes")),
             FluentElement.Design("brand").Text("CANTERA").Height(40),
             FluentElement.Design("expedition-status").Height(40),
-            FluentElement.Panel("copper-pass").Height(250),
-            FluentElement.Panel("pilot-card").Size(196, 250),
+            FluentElement.Panel("copper-pass").Height(250).Child(FluentElement.Button("prepare")),
+            FluentElement.Panel("pilot-card").Size(196, 250).Child(
+                FluentElement.Button("open-profile").OnClick(OpenProfile)),
             FluentElement.Panel("journal").Height(164),
             FluentElement.Design("session-note").Height(23));
+
+        void OpenProfile() => profileOpens++;
     }
 
     private static bool HasBox(RenderScene scene, string id)
