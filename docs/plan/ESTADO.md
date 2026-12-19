@@ -302,6 +302,39 @@ La paleta de alto contraste lee los colores del tema de contraste de Windows y l
 
 Con los efectos de animación de Windows desactivados, el probe de movimiento en Debug x64 empaquetado con Raster registró cero cuadros nuevos durante 300 ms. Se restauró el ajuste original al terminar.
 
+## Actualizaciones locales de texto
+
+En una página o ventana montada, usa un ID único entre los elementos dispuestos. Conserva en el modelo el valor que debe sobrevivir a Hot Reload y al reciclaje de filas. Llama desde el hilo de UI.
+
+```csharp
+// Durante la composición
+FluentElement.Design("contador").Size(120, 36).Text("0").Apply(this);
+
+// Después del montaje, por ejemplo desde un temporizador de UI
+UpdateText("contador", "42");
+```
+
+La llamada admite etiquetas y botones simples. Conserva los nodos y manejadores. Si se repite el texto, no solicita trabajo. Si hay dos ID iguales en el layout actual, lanza una excepción antes de mutarlos. En Core, `RenderScene.UpdateText` recibe el medidor usado en Arrange. Cuando `Changed` es verdadero y `Damage` es nulo, el consumidor debe repetir Arrange. El host lo gestiona automáticamente.
+
+El layout local usa la caja de tamaño fijo sin margen más cercana que pueda aislar el cambio. Reutiliza el algoritmo de layout y conserva los índices externos. Ante dependencias de tamaño, interacción o reglas dinámicas que no pueda aislar, vuelve al layout completo. Los cambios estructurales siguen usando ReplaceComposition. Los hermanos que conservan orden e ID se emparejan sin crear un diccionario.
+
+El host agrupa daños hasta el cuadro siguiente. En Raster, para escenas estáticas compatibles, el primer cambio prepara una superficie persistente. Los siguientes repintan el área dañada y copian el cuadro al destino. La superficie adicional usa cuatro bytes por píxel y admite hasta 4096 × 2160 píxeles en total. Una invalidación general prevalece sobre el daño local. GPU, materiales con blur, editores nativos, animaciones, scroll y otros casos sin límites seguros usan dibujo completo. La mejora de texto y el layout local son independientes de esta ruta Raster.
+
+### Prueba reproducible del cambio de un indicador
+
+`dotnet run --project tests/FluentWinUI.Smoke/FluentWinUI.Smoke.csproj -c Release -- --benchmark`
+
+Tres procesos Release, Raster sin ventana a 1048 × 848, 2 000 etiquetas en 40 filas. Se alternaron dos cadenas en una celda fija. Cada ruta calentó 8 cuadros y midió 60, primero la completa y después la incremental. El temporizador completo empieza con el texto instalado e incluye Arrange, limpieza y dibujo. El incremental incluye UpdateText, layout local, pintura y copia al destino. Se verificó la igualdad de los píxeles finales. Son resultados de FluentWinUI sin presentación WinUI ni comparación XAML.
+
+| Ruta | Media por cuadro en cada proceso, ms | Mediana de las medias, ms | Cajas pintadas |
+| --- | --- | ---: | ---: |
+| Completa | 6,968 · 7,614 · 6,355 | 6,968 | 2 041 |
+| Incremental | 1,781 · 2,301 · 1,786 | 1,786 | 13 |
+
+Ambas rutas registraron 0 bytes administrados en el hilo de prueba durante los 60 cuadros medidos en cada pasada. La ruta incremental redistribuyó una caja. En otra escena con texto que cambia de altura se redistribuyeron 3 de 7 cajas y se pintaron 4. Los píxeles coincidieron con la referencia completa al 100 %, 125 % y 150 %.
+
+En la prueba de ajuste de texto, las asignaciones administradas de 256 cuadros con anchos nuevos pasaron de 325 712 a 31 912 bytes. Redibujo estable y anchos repetidos registraron 0 bytes. La caché reutiliza las líneas mientras se mantengan las mismas decisiones de ajuste, incluidos los puntos suspensivos. Las cifras administradas excluyen memoria nativa.
+
 ## Mediciones registradas
 
 | WinUI x64 en Intel UHD | RAM privada | Caché GPU de Skia |
@@ -366,10 +399,11 @@ Para reproducir el caso junto al resto del Smoke, ejecutar `dotnet run --project
 
 En Cantera Release x64 empaquetado, **Jugar** abrió el diálogo de preparación de **Umbral de cobre**. Esc cerró el diálogo, el indicador siguió en **Listo para explorar** y el contorno de foco volvió a **Jugar**. Enter desde ese foco reabrió el diálogo. Al pulsar **Preparar**, el diálogo se cerró y el indicador cambió a **Partida preparada**.
 
+Con Raster, la misma ventana pasó del Samsung 4K al 200 % al panel integrado al 125 % y regresó al Samsung. `GetDpiForWindow` devolvió 192, 120 y 192 DPI, respectivamente. Con la ventana dentro del área visible de cada monitor, se vio la composición completa y se conservaron **Partida preparada**, la tarjeta seleccionada **Señales del abismo** y el foco en **Jugar**.
+
 ## Pendientes
 
 - D2 · Validación de arrastre y swipe en WinUI bloqueada por falta de pantalla táctil. Windows devolvió `GetSystemMetrics(94) = 0x0` y `GetSystemMetrics(95) = 0`, y `pnputil /enum-devices /connected /class HIDClass /deviceids` no identificó una pantalla táctil conectada.
-- Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
 
 ## Retomar el roadmap
 
@@ -382,7 +416,7 @@ Este es el estado de la fase 5 de `docs/plan/PLAN.md` al preparar el traspaso a 
 | B1–B5 | Límites y alineación, Grid de filas y columnas con spans, desplazamiento general y reflujo por contenedor. `29e8471` añade el flujo con salto de línea y proporción, verificado en el Smoke de Release y con la compilación WinUI Release x64. |
 | C1–C3 | Capa superior, casillas, radios, tooltips, desplegables, pestañas, progreso, insignias y estado deshabilitado. |
 | D1–D3 | Navegación por teclado, arrastre y swipe, y cursores. Se verificaron teclado y ratón en la app empaquetada. La prueba táctil de D2 sigue pendiente. |
-| D4 | `753b88e` guarda lo verificado de UI Automation, Narrador, alto contraste, movimiento reducido y Cantera en ventanas compactas. La prueba de Windows al 200 % quedó aplazada. |
+| D4 | `753b88e` guarda lo verificado de UI Automation, Narrador, alto contraste, movimiento reducido y Cantera en ventanas compactas. Se verificó después el traslado de Cantera entre monitores al 125 % y 200 %. |
 | E1–E2 | `52ee558` migró los colores por defecto. `7ad15f1` añadió tokens de espaciado, radios, tipografía, duración y color. Pasaron el Smoke de Release y la compilación Release x64. |
 | E3 | `093e22f` añade variantes reutilizables. El Smoke de Release verificó la prioridad de tema, variante, propiedades locales y estado en paletas clara, oscura y de alto contraste. La compilación Release x64 pasó con la advertencia de recorte IL2104 de SkiaSharp. |
 | F | `a4e0595` añade .NET Hot Reload. La galería WinUI abierta aplicó texto, color de hover y espaciado. Conservó el foco, el interruptor activado y el desplazamiento de la lista. El Smoke de Release comprobó la reconciliación de escena. |
@@ -390,13 +424,13 @@ Este es el estado de la fase 5 de `docs/plan/PLAN.md` al preparar el traspaso a 
 
 ### Próximo chat en modo Goal
 
-**Fase 6 · Escenas de aceptación.** El Smoke cubre el recorrido de teclado al cruzar el umbral del perfil de Cantera. En Cantera Release x64 empaquetado quedó verificado el caso de cancelación con Esc y preparación en el segundo intento de **Umbral de cobre** desde **Jugar**. Quedan las escenas de música y productividad.
+**Fase 6 · Escenas de aceptación.** El Smoke cubre el recorrido de teclado al cruzar el umbral del perfil de Cantera. En Cantera Release x64 empaquetado quedaron verificados la cancelación y el segundo intento de preparación de **Umbral de cobre**, así como el traslado de la misma ventana entre monitores al 125 % y 200 %. Quedan las escenas de música y productividad.
 
-D2 se retoma cuando haya una pantalla táctil. En la ventana WinUI quedan por probar los umbrales del arrastre y del swipe, la cancelación y la supresión del clic al soltar después de un arrastre. La prueba de Cantera con Windows al 200 % sigue aplazada.
+D2 se retoma cuando haya una pantalla táctil. En la ventana WinUI quedan por probar los umbrales del arrastre y del swipe, la cancelación y la supresión del clic al soltar después de un arrastre.
 
 Mensaje para pegar en el próximo chat
 
-> Continúa FluentWinUI en modo Goal en `codex/paint-transforms`. Lee «Próximo chat en modo Goal» en `docs/plan/ESTADO.md` y la fase 6 de `docs/plan/PLAN.md`. Retoma la fase 6 con un solo caso de la escena de música. Documenta las comprobaciones realizadas y crea un commit al completar la tarea. Deja D2 pendiente de una pantalla táctil y mantén aplazada la prueba de Cantera con Windows al 200 %.
+> Continúa FluentWinUI en modo Goal en `codex/paint-transforms`. Lee «Próximo chat en modo Goal» en `docs/plan/ESTADO.md` y la fase 6 de `docs/plan/PLAN.md`. Retoma la fase 6 con un solo caso de la escena de música. Documenta las comprobaciones realizadas y crea un commit al completar la tarea. Deja D2 pendiente de una pantalla táctil.
 
 ### Ajuste y truncamiento de texto
 

@@ -87,13 +87,13 @@ internal sealed partial class FluentSurface
         ArrangeScene();
         if (_scene.MovePointer((float)point.Position.X, (float)point.Position.Y,
             supportsTooltips: e.Pointer.PointerDeviceType != PointerDeviceType.Touch))
-            RequestFrame();
+            RequestPaintFrame();
     }
 
     private void LeavePointer(object sender, PointerRoutedEventArgs e)
     {
         if ((_activePointer is null || _activePointer == e.Pointer.PointerId) && _scene.LeavePointer())
-            RequestFrame();
+            RequestPaintFrame();
     }
 
     private void PressPointer(object sender, PointerRoutedEventArgs e)

@@ -7,6 +7,7 @@ internal static partial class Program
 {
     private static void CheckRecomposition()
     {
+        CheckUpdates();
         using var renderer = new SkiaRenderer();
         int oldClicks = 0;
         int newClicks = 0;

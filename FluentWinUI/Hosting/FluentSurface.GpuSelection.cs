@@ -69,7 +69,13 @@ internal sealed partial class FluentSurface
                 {
                     GpuRendererName ??= TryReadGpuRendererName() ?? adapter.Name;
                     PaintGpuCanvas(canvas, _selectedGpu.Context, scaleX, scaleY);
+#if FLUENT_WINUI_TEST_HOST
+                    long submitStart = Stopwatch.GetTimestamp();
+#endif
                     _selectedGpu.Present();
+#if FLUENT_WINUI_TEST_HOST
+                    SubmitTicks += Stopwatch.GetTimestamp() - submitStart;
+#endif
                 }
                 finally
                 {
@@ -81,6 +87,7 @@ internal sealed partial class FluentSurface
             {
                 _gpuSelectionFailure = $"{adapter.Name}: {e.GetBaseException().Message}";
                 Trace.TraceWarning("FluentWinUI GPU selection: {0}", _gpuSelectionFailure);
+                _renderer?.ReleaseRetainedFrame();
                 _selectedGpu?.Dispose();
                 _selectedGpu = null;
                 GpuRendererName = null;

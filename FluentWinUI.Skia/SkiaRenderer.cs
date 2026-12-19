@@ -14,7 +14,11 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     /// <summary>Draws the scene and optionally reports opacity and dynamic foregrounds to native editors.</summary>
     public void Draw(SKCanvas canvas, RenderScene scene, Action<RenderNode, float, UiColor?>? paintTextBox)
     {
+        _retainedScene = null;
+        ReusedRows = 0;
         var boxes = scene.Boxes;
+        _backdropSlot = 0;
+        _rootCanvas = canvas.SaveCount == 1;
         var scrollbars = scene.ScrollbarPaintOrder;
         int nextScrollbar = 0;
         float inheritedOpacity = 1;
@@ -24,6 +28,17 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             for (int i = 0; i < boxes.Length; i++)
             {
                 ref readonly var box = ref boxes[i];
+                // Hidden branches cannot paint. Still finish any ancestor layers
+                // and decorations due at the end of the skipped range.
+                if (box.IsHidden && paintTextBox is null && box.LastDescendantIndex > i &&
+                    (nextScrollbar == scrollbars.Length ||
+                     scrollbars[nextScrollbar].PaintAfterBoxIndex >= box.LastDescendantIndex))
+                {
+                    i = box.LastDescendantIndex;
+                    DrawTrailingDecorations(canvas, scene, i, ref nextScrollbar, ref inheritedOpacity);
+                    RestoreOpacityLayers(canvas, i, -1, ref inheritedOpacity);
+                    continue;
+                }
                 UiColor? foreground = null;
                 bool visible = !box.IsHidden && box.EffectiveOpacity > 0 && inheritedOpacity > 0;
                 if (visible)
@@ -41,7 +56,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                         _opacityLayers.Push((i, box.LastDescendantIndex, inheritedOpacity, saved));
                     inheritedOpacity *= dynamicOpacity;
                     visible = inheritedOpacity > 0;
-                    if (visible)
+                    if (visible && (!box.Node.CanCacheRowPixels ||
+                        !TryDrawRetainedRow(canvas, scene, box, elapsed)))
                         foreground = DrawClippedBox(canvas, scene, box, elapsed, i);
                 }
                 if (box.Node.TextBox is not null)
@@ -72,14 +88,15 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         }
     }
 
-    private UiColor? DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box, TimeSpan elapsed, int index)
+    private UiColor? DrawClippedBox(SKCanvas canvas, RenderScene scene, in LayoutBox box, TimeSpan elapsed, int index,
+        ElementTransform? sampledTransform = null)
     {
         var bounds = box.Bounds;
         var clip = box.ClipBounds;
         if (bounds.Width <= 0 || bounds.Height <= 0 || clip is { Width: <= 0 } or { Height: <= 0 })
             return null;
 
-        var transform = box.Node.ResolvePaintTransform(elapsed);
+        var transform = sampledTransform ?? box.Node.ResolvePaintTransform(elapsed);
         bool transformed = !transform.IsIdentity;
         bool restore = clip is not null || transformed;
         int saved = restore ? canvas.Save() : 0;
@@ -236,6 +253,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 
     public void Dispose()
     {
+        _retained?.Dispose();
+        _rowPixels?.Clear();
         DisposeTextResources();
         DisposeImages();
         DisposeEffects();

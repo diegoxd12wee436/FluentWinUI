@@ -10,6 +10,11 @@ internal static partial class Program
     {
         try
         {
+            if (args.Contains("--benchmark-layout", StringComparer.Ordinal))
+            {
+                BenchmarkLayout();
+                return 0;
+            }
             CheckPointerAndRaster();
             CheckThemeColors();
             CheckDpiScales();
@@ -26,11 +31,15 @@ internal static partial class Program
             CheckPaintMotion();
             CheckVirtualLists();
             CheckScrollContent();
+            CheckLayoutReuse();
             CheckRecomposition();
             CheckGpuCardsAndControls();
             CheckImageFiles();
             if (args.Contains("--benchmark", StringComparer.Ordinal))
+            {
+                BenchmarkUpdates();
                 BenchmarkEffects();
+            }
             Console.WriteLine("All FluentWinUI smoke checks passed.");
             return 0;
         }

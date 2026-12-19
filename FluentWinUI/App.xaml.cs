@@ -47,6 +47,16 @@ namespace FluentWinUI
             var backend = options.Contains("--raster") ? FluentRenderBackend.Raster :
                 options.Contains("--gpu") ? FluentRenderBackend.Gpu : FluentRenderBackend.Auto;
 #if FLUENT_WINUI_TEST_HOST
+            if (options.Contains("--compare-updates"))
+            {
+                _window = Tests.UpdateScenario.Open(backend == FluentRenderBackend.Auto ? null : backend);
+                return;
+            }
+            if (options.Contains("--test-scroll-xaml") || options.Contains("--compare-scroll"))
+            {
+                _window = Tests.ScrollScenario.Open(options.Contains("--test-scroll-xaml") ? null : backend);
+                return;
+            }
             if (options.Contains("--test-scroll"))
             {
                 _window = Tests.ScrollProbe.Open(backend == FluentRenderBackend.Auto ? FluentRenderBackend.Raster : backend);

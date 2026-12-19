@@ -12,6 +12,8 @@ internal sealed partial class FluentSurface
     private ScrollGesture? _scrollGesture;
 
 #if FLUENT_WINUI_TEST_HOST
+    internal RenderScene ProbeScene => _scene;
+
     internal void ScrollProbeTo(double offset)
     {
         ArrangeScene();

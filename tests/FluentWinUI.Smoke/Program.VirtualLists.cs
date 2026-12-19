@@ -8,12 +8,105 @@ internal static partial class Program
 {
     private static void CheckVirtualLists()
     {
+        CheckTemplateScroll();
         CheckCoveredScrollbar();
         CheckVirtualListWindow();
         CheckVirtualListClipping();
         CheckVirtualListSubtreeAboveViewport();
         CheckVirtualListEdges();
         Console.WriteLine("Virtual lists retain only a viewport window; hit, raster clipping, and scroll limits passed.");
+    }
+
+    private sealed class RowMeasurer(SkiaRenderer renderer) : ITextMeasurer
+    {
+        public long? MeasurementVersion => 0;
+        public int Calls;
+        public TextMeasurement MeasureText(string text, TextStyle style)
+        {
+            Calls++;
+            return renderer.MeasureText(text, style);
+        }
+    }
+
+    private static void CheckTemplateScroll()
+    {
+        using var renderer = new SkiaRenderer();
+        using var reference = new SkiaRenderer();
+        var counter = new RowMeasurer(renderer);
+        using var actual = SKSurface.Create(new SKImageInfo(720, 540));
+        using var expected = SKSurface.Create(new SKImageInfo(720, 540));
+        var fast = new RenderScene();
+        var full = new RenderScene();
+        int clicked = -1;
+        static string Label(int index) => $"Item {index:D6}";
+        static FluentElement Row(string id, int parity) => FluentElement.Button(id)
+            .Background(parity % 2 == 0 ? "#FFFFFF" : "#F2F2F2").TextColor("#202020")
+            .Font("Segoe UI", 15).TextAlign(TextAlignment.Left);
+        var even = Row("row", 0);
+        FluentElement.VirtualTextList("list", 100_000, 38, Label, even, Row("row", 1),
+            i => clicked = i, cachePixels: true).Height(212).Apply(fast);
+        even.Background("#FF0000");
+        FluentElement.VirtualList("list", 100_000, 38, i => Row($"row-{i}", i).Text(Label(i)))
+            .Height(212).Apply(full);
+        fast.Arrange(360, 270, counter);
+        full.Arrange(360, 270, reference);
+        var owner = fast.ScrollViewports[0].Node;
+        Require(fast.FocusNode(owner) && full.FocusNode(full.ScrollViewports[0].Node),
+            "Compare a focused list with its outline under the rows.");
+        int reused = 0;
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+        {
+            foreach (double offset in new[] { 0d, 38, 76, 114, 76, 38.5, 38000, 0 })
+            {
+                fast.ScrollTo(owner, offset);
+                full.ScrollTo(full.ScrollViewports[0].Node, offset);
+                counter.Calls = 0;
+                fast.Arrange(360, 270, counter);
+                full.Arrange(360, 270, reference);
+                if (offset == 38)
+                    Require(counter.Calls == 1, "Only the incoming label is measured.");
+                if (offset == 76 && scale == 1.25f)
+                    Require(fast.Focused == owner, "The viewport retains keyboard focus during scroll.");
+                Require(fast.Boxes.Length == full.Boxes.Length, "Template and factory windows match.");
+                for (int i = 1; i < fast.Boxes.Length; i++)
+                {
+                    var a = fast.Boxes[i];
+                    var b = full.Boxes[i];
+                    Require(a.Bounds == b.Bounds && a.ClipBounds == b.ClipBounds &&
+                        a.ContentBounds == b.ContentBounds && a.LastDescendantIndex == b.LastDescendantIndex &&
+                        a.Node.Text == b.Node.Text && a.Node.Id == b.Node.Id, "Retained row layout matches the factory.");
+                }
+                Draw(actual, renderer, fast, scale);
+                Draw(expected, reference, full, scale);
+                reused += renderer.ReusedRows;
+                if (offset == 114 && scale == 1.25f)
+                    Require(renderer.ReusedRows > 0, "Reuse a matching device pixel phase under the focus outline.");
+                using var p = actual.PeekPixels();
+                using var q = expected.PeekPixels();
+                Require(p.GetPixelSpan().SequenceEqual(q.GetPixelSpan()),
+                    $"Retained rows match full pixels at {scale}x and {offset} DIPs.");
+            }
+        }
+        Require(reused > 0, "Raster reuses visible row pixels.");
+        var first = fast.Boxes[1].Node;
+        Require(fast.FocusNode(first), "Template rows accept keyboard focus.");
+        fast.ScrollTo(owner, 38000);
+        fast.Arrange(360, 270, counter);
+        Require(fast.Focused is null, "Evicted row drops focus.");
+        fast.Activate(FindBox(fast, "row-1000").Node);
+        Require(clicked == 1000, "The bound action receives the correct index after a jump.");
+        counter.Calls = 0;
+        fast.Arrange(330, 270, counter);
+        Require(counter.Calls == fast.Boxes.Length - 1, "Width changes invalidate all retained row measures.");
+        Console.WriteLine($"Template scroll: 1 new measure per single step, {reused} raster row hits across DPI tests.");
+
+        static void Draw(SKSurface surface, SkiaRenderer target, RenderScene scene, float scale)
+        {
+            surface.Canvas.ResetMatrix();
+            surface.Canvas.Scale(scale);
+            surface.Canvas.Clear(SKColors.Transparent);
+            target.Draw(surface.Canvas, scene);
+        }
     }
 
     private static void CheckCoveredScrollbar()

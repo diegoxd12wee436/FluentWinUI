@@ -1,0 +1,237 @@
+using FluentWinUI.Core;
+using SkiaSharp;
+
+namespace FluentWinUI.Skia;
+
+public sealed partial class SkiaRenderer
+{
+    private SKSurface? _retained;
+    private SKImageInfo _retainedInfo;
+    private RenderScene? _retainedScene;
+    private long _retainedVersion;
+    private SKColor _retainedClear;
+    private FluentPalette? _retainedPalette;
+    private SKMatrix _retainedMatrix;
+
+    private GRContext? _retainedContext;
+    private SKCanvas? _preservedTarget;
+    private RenderNode? _retainedFocus;
+    private readonly List<PaintSample> _samples = [];
+    private readonly List<int> _rounded = [];
+    private SKRect _previousPaint;
+
+    private readonly record struct PaintSample(int Index, TimeSpan Elapsed, ElementTransform Transform, float Opacity);
+
+    /// <summary>Release the retained frame before detaching a graphics context.</summary>
+    public void ReleaseRetainedFrame()
+    {
+        _retained?.Dispose();
+        _retained = null;
+        _retainedContext = null;
+        _preservedTarget = null;
+        _retainedFocus = null;
+        _retainedScene = null;
+    }
+
+    /// <summary>Replays accumulated layout damage and moving paint. Pass default for paint-only changes.
+    /// The target need not preserve its pixels.</summary>
+    public bool TryDrawUpdated(SKCanvas target, RenderScene scene, UiRect damage, SKColor clear,
+        out int paintedBoxes) => TryDrawUpdated(target, scene, damage, clear, out paintedBoxes, null, false);
+
+    /// <summary>Use a matching context for a full RGBA swapchain. Set preserveRaster only when the
+    /// same raster canvas still contains the entire previous frame and is owned by this renderer.</summary>
+    public bool TryDrawUpdated(SKCanvas target, RenderScene scene, UiRect damage, SKColor clear,
+        out int paintedBoxes, GRContext? context, bool preserveRaster)
+    {
+        paintedBoxes = 0;
+        var matrix = target.TotalMatrix;
+        if (!scene.CanRedrawRegion || matrix.ScaleX <= 0 || matrix.ScaleY <= 0 ||
+            matrix.SkewX != 0 || matrix.SkewY != 0 || matrix.Persp0 != 0 || matrix.Persp1 != 0 ||
+            matrix.Persp2 != 1 || !target.IsClipRect)
+            return false;
+
+        SKImageInfo info;
+        if (context is null)
+        {
+            if (target.SaveCount != 1 || target.Surface is not { } surface || !surface.PeekPixels(_backdropPixels))
+                return false;
+            info = _backdropPixels.Info;
+        }
+        else
+        {
+            var bounds = target.DeviceClipBounds;
+            if (context.IsAbandoned || bounds.Left != 0 || bounds.Top != 0 || bounds.IsEmpty)
+                return false;
+            info = new(bounds.Width, bounds.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        }
+        if (info.AlphaType != SKAlphaType.Premul || info.ColorSpace is not null ||
+            info.ColorType is not (SKColorType.Bgra8888 or SKColorType.Rgba8888) ||
+            (long)info.Width * info.Height > 4096 * 2160)
+            return false;
+
+        if (preserveRaster)
+        {
+            if (context != null || target.DeviceClipBounds != new SKRectI(0, 0, info.Width, info.Height))
+                return false;
+            if (_preservedTarget != target)
+            {
+                ReleaseRetainedFrame();
+                _preservedTarget = target;
+            }
+        }
+        else if (_retained is null || _retainedInfo != info || context != _retainedContext)
+        {
+            ReleaseRetainedFrame();
+            _retainedInfo = info;
+            _retainedContext = context;
+            _retained = context is null ? SKSurface.Create(info) : SKSurface.Create(context, true, info);
+            if (_retained is null)
+                return false;
+        }
+        bool reset = _retainedScene != scene || _retainedVersion != scene.LayoutVersion || _retainedFocus != scene.Focused ||
+            _retainedClear != clear || _retainedPalette != scene.Palette || _retainedMatrix != matrix;
+        _retainedScene = null;
+        var canvas = preserveRaster ? target : _retained!.Canvas;
+        canvas.SetMatrix(matrix);
+        scene.BeginPaintMotionFrame();
+        int saved = canvas.Save();
+        try
+        {
+            var current = SamplePaint(canvas, scene);
+            if (reset)
+            {
+                _rounded.Clear();
+                var boxes = scene.Boxes;
+                for (int i = 0; i < boxes.Length; i++)
+                    if (boxes[i].Node.Style.Radius != 0 || boxes[i].Node.Style.CornerRadii is not null)
+                        _rounded.Add(i);
+                canvas.Clear(clear);
+            }
+            else
+            {
+                // Union in device pixels. The old footprint also covers the last
+                // frame of a transition, including a leaf that became transparent.
+                var area = Union(current, _previousPaint);
+                if (damage.Width > 0 && damage.Height > 0)
+                    area = Union(area, matrix.MapRect(SKRect.Create(damage.X, damage.Y, damage.Width, damage.Height)));
+                canvas.ResetMatrix();
+                if (!area.IsEmpty) area.Inflate(1, 1);
+                if (!area.IsEmpty && _rounded.Count > 0)
+                    area = IncludeRoundedEdges(scene, matrix, area);
+                canvas.ClipRect(new SKRect(MathF.Floor(area.Left), MathF.Floor(area.Top),
+                    MathF.Ceiling(area.Right), MathF.Ceiling(area.Bottom)));
+                canvas.SetMatrix(matrix);
+                canvas.DrawColor(clear, SKBlendMode.Src);
+            }
+            if (!canvas.IsClipEmpty)
+                paintedBoxes = Replay(canvas, scene, reset);
+            _previousPaint = current;
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
+            scene.EndPaintMotionFrame();
+        }
+        _retainedScene = scene;
+        _retainedFocus = scene.Focused;
+        _retainedVersion = scene.LayoutVersion;
+        _retainedClear = clear;
+        _retainedPalette = scene.Palette;
+        _retainedMatrix = matrix;
+        if (preserveRaster) return true;
+        int count = target.Save();
+        try
+        {
+            target.ResetMatrix();
+            _retained!.Draw(target, 0, 0, new SKSamplingOptions(), _replaceBackdrop);
+        }
+        finally
+        {
+            target.RestoreToCount(count);
+        }
+        return true;
+    }
+
+    private static SKRect Union(SKRect a, SKRect b) => a.IsEmpty ? b : b.IsEmpty ? a : SKRect.Union(a, b);
+
+    // Skia can rasterize a clipped round rect differently at its antialiased edges.
+    private SKRect IncludeRoundedEdges(RenderScene scene, SKMatrix matrix, SKRect area)
+    {
+        foreach (int index in _rounded)
+        {
+            var b = scene.Boxes[index].Bounds;
+            var bounds = matrix.MapRect(SKRect.Create(b.X, b.Y, b.Width, b.Height));
+            if (bounds.IntersectsWith(area))
+                area = Union(area, bounds);
+        }
+        return area;
+    }
+
+    private SKRect SamplePaint(SKCanvas canvas, RenderScene scene)
+    {
+        _samples.Clear();
+        SKRect area = default;
+        if (!scene.HasDynamicPaint)
+            return area;
+        var boxes = scene.Boxes;
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            ref readonly var box = ref boxes[i];
+            var node = box.Node;
+            if (box.IsHidden || box.EffectiveOpacity <= 0 || !scene.NeedsPaintSample(node))
+                continue;
+            var elapsed = scene.GetPaintMotionElapsed(box);
+            float opacity = box.LayerOpacity * node.ResolvePaintOpacity(elapsed);
+            var b = box.Bounds;
+            bool visible = opacity > 0 && b.Width > 0 && b.Height > 0 && box.ClipBounds is not ({ Width: <= 0 } or { Height: <= 0 });
+            var transform = visible ? node.ResolvePaintTransform(elapsed) : ElementTransform.Identity;
+            _samples.Add(new(i, elapsed, transform, opacity));
+            if (!visible) continue;
+            // Use exactly the same matrix order as DrawClippedBox and DrawBox.
+            int saved = canvas.Save();
+            ApplyClipAndTransform(canvas, box, transform);
+            var rect = SKRect.Create(b.X, b.Y, b.Width, b.Height);
+            var hover = box.IsEnabled ? scene.GetVisualState(node).Hover : 0;
+            float scale = (float)(1 + ((double)node.Style.HoverScale - 1) * hover);
+            if (node.Style.HoverScale != 1)
+                area = Union(area, canvas.TotalMatrix.MapRect(rect));
+            if (float.IsFinite(scale) && scale > 0 && scale != 1)
+                canvas.Scale(scale, scale, rect.MidX, rect.MidY);
+            var footprint = canvas.TotalMatrix.MapRect(rect);
+            canvas.RestoreToCount(saved);
+            area = Union(area, footprint);
+        }
+        return area;
+    }
+
+    private int Replay(SKCanvas canvas, RenderScene scene, bool all)
+    {
+        var clip = canvas.LocalClipBounds;
+        var boxes = scene.Boxes;
+        int painted = 0, next = 0;
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            ref readonly var box = ref boxes[i];
+            bool sampled = next < _samples.Count && _samples[next].Index == i;
+            var sample = sampled ? _samples[next++] : default;
+            var b = box.Bounds;
+            if (!all && !sampled && (b.Right <= clip.Left || b.X >= clip.Right || b.Bottom <= clip.Top || b.Y >= clip.Bottom))
+            {
+                if (box.ClipsDescendants && _samples.Count == 0)
+                    i = box.LastDescendantIndex;
+                continue;
+            }
+            float opacity = sampled ? sample.Opacity : box.LayerOpacity;
+            if (box.IsHidden || opacity <= 0) continue;
+            if (opacity < 1)
+            {
+                _opacityPaint.Color = SKColors.White.WithAlpha((byte)Math.Round(opacity * 255));
+                canvas.SaveLayer(_opacityPaint);
+            }
+            DrawClippedBox(canvas, scene, box, sample.Elapsed, i, sampled ? sample.Transform : null);
+            if (opacity < 1) canvas.Restore();
+            painted++;
+        }
+        return painted;
+    }
+}

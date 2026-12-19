@@ -45,30 +45,40 @@ public sealed partial class SkiaRenderer
             DrawBorder(canvas, rect, corners, style.Border);
     }
 
-    public void DrawPageBackdrop(SKCanvas canvas, float width, float height, BackdropMaterial material) =>
-        DrawBackdrop(canvas, SKRect.Create(0, 0, width, height), new ElementStyle { Backdrop = material });
+    public void DrawPageBackdrop(SKCanvas canvas, float width, float height, BackdropMaterial material)
+    {
+        _rootCanvas = canvas.SaveCount == 1;
+        DrawBackdrop(canvas, SKRect.Create(0, 0, width, height), new ElementStyle { Backdrop = material }, page: true);
+    }
 
-    private void DrawBackdrop(SKCanvas canvas, SKRect rect, ElementStyle style)
+    private void DrawBackdrop(SKCanvas canvas, SKRect rect, ElementStyle style, bool page = false)
     {
         var material = style.Backdrop;
         if (material.HasBlur && !canvas.QuickReject(rect))
         {
             var filter = GetOrCreate(_backdropFilters, material.BlurAmount,
                 static amount => SKImageFilter.CreateBlur(amount, amount, SKShaderTileMode.Clamp));
-            if (filter is not null)
-            {
-                canvas.Save();
-                ClipOutline(canvas, rect, style.Corners);
-
-                // Replace the sampled backdrop so translucent pixels are not blended over themselves.
-                var layer = new SKCanvasSaveLayerRec { Bounds = rect, Backdrop = filter, Paint = _replaceBackdrop };
-                canvas.SaveLayer(layer);
-                canvas.Restore();
-                canvas.Restore();
-            }
+            if (filter is not null && !TryDrawCachedBlur(canvas, rect, style.Corners, material.BlurAmount, filter, page))
+                DrawBlur(canvas, rect, style.Corners, filter);
         }
 
         DrawFill(canvas, rect, style.Corners, ToSkia(material.Tint));
+    }
+
+    private void DrawBlur(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, SKImageFilter filter)
+    {
+        int saved = canvas.Save();
+        try
+        {
+            ClipOutline(canvas, rect, corners);
+            // Replace the sampled backdrop so translucent pixels are not blended over themselves.
+            var layer = new SKCanvasSaveLayerRec { Bounds = rect, Backdrop = filter, Paint = _replaceBackdrop };
+            canvas.SaveLayer(layer);
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
+        }
     }
 
     private void DrawGradient(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, LinearGradient gradient)
@@ -147,6 +157,10 @@ public sealed partial class SkiaRenderer
     {
         _effectPaint.Dispose();
         _replaceBackdrop.Dispose();
+        _backdropPixels.Dispose();
+        _pageBackdrop.Dispose();
+        foreach (var slot in _backdrops)
+            slot.Dispose();
         _roundedClip.Dispose();
         ClearEffects(_backdropFilters);
         ClearEffects(_shadowFilters);

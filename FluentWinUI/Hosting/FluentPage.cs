@@ -51,7 +51,10 @@ public abstract partial class FluentPage : Page, IFluentParent
     public bool DismissPopup() => _surface.DismissPopup();
 
     /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
-    public void InvalidateDrawing() => _surface.RequestFrame();
+    public void InvalidateDrawing() => _surface.RequestPaintFrame();
+
+    /// <summary>Updates a mounted label or plain button with a unique ID on the UI thread.</summary>
+    public void UpdateText(string id, string text) => _surface.UpdateText(id, text);
 
     internal void EnsureInitialKeyboardFocus() => _surface.EnsureInitialKeyboardFocus();
 

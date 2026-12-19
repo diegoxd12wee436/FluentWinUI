@@ -12,7 +12,7 @@ public sealed partial class RenderScene
 
         var focus = _popups.Count == 0 ? Focused : _popups[0].PreviousFocus;
         RenderNode? nextFocus = null;
-        var nextVirtualLists = new Dictionary<RenderNode, VirtualListState>();
+        Dictionary<RenderNode, VirtualListState>? nextVirtualLists = null;
         MatchChildren(_roots, composition._roots);
 
         bool pointerInScene = _pointerInScene && _pressed is null && _customCapture is null;
@@ -24,8 +24,9 @@ public sealed partial class RenderScene
         bool hadPopups = IsPopupOpen;
         _popups.Clear();
         _virtualLists.Clear();
-        foreach (var (node, state) in nextVirtualLists)
-            _virtualLists.Add(node, state);
+        if (nextVirtualLists is not null)
+            foreach (var (node, state) in nextVirtualLists)
+                _virtualLists.Add(node, state);
         _roots.Clear();
         _roots.AddRange(composition._roots);
         _boxes.Clear();
@@ -40,10 +41,25 @@ public sealed partial class RenderScene
 
         void MatchChildren(IReadOnlyList<RenderNode> previous, IReadOnlyList<RenderNode> next)
         {
-            var byId = previous.ToDictionary(node => node.Id, StringComparer.Ordinal);
-            foreach (var node in next)
+            // Leaves and unchanged sibling order need no lookup table.
+            int first = 0;
+            while (first < previous.Count && first < next.Count && previous[first].Id == next[first].Id)
+            {
+                MatchNode(previous[first], next[first]);
+                first++;
+            }
+            if (first == previous.Count || first == next.Count)
+                return;
+
+            var byId = new Dictionary<string, RenderNode>(previous.Count - first, StringComparer.Ordinal);
+            for (int i = first; i < previous.Count; i++)
+                byId.Add(previous[i].Id, previous[i]);
+            for (int i = first; i < next.Count; i++)
+            {
+                var node = next[i];
                 if (byId.TryGetValue(node.Id, out var old))
                     MatchNode(old, node);
+            }
         }
 
         void MatchNode(RenderNode old, RenderNode node)
@@ -90,11 +106,11 @@ public sealed partial class RenderScene
                 {
                     if (index >= list.ItemCount)
                         continue;
-                    var row = list.CreateItem(index).CreateNode();
+                    var row = list.CreateRow(index);
                     state.Rows.Add(index, row);
                     MatchNode(oldRow, row);
                 }
-                nextVirtualLists.Add(node, state);
+                (nextVirtualLists ??= []).Add(node, state);
             }
             MatchChildren(old.Children, node.Children);
         }

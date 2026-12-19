@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace FluentWinUI.Core;
@@ -30,6 +31,8 @@ public readonly record struct LayoutBox(RenderNode Node, UiRect Bounds, float Co
     public float EffectiveOpacity { get; init; } = 1;
     public float LayerOpacity { get; init; } = 1;
     public int LastDescendantIndex { get; init; }
+    public bool ClipsDescendants => Node.Layout.Width is not null && Node.Layout.Height is not null &&
+        !Node.IsScrollContainer;
     internal RenderNode? PopupRoot { get; init; }
     internal bool IsPassiveTopLayer { get; init; }
 }
@@ -74,6 +77,9 @@ public sealed partial class RenderScene
         width = float.IsFinite(width) ? Math.Max(0, width) : 0;
         height = float.IsFinite(height) ? Math.Max(0, height) : 0;
         _viewport = new(0, 0, width, height);
+        _lastTextIndex = -1;
+        _regionSafe = null;
+        LayoutVersion++;
         _boxes.Clear();
         _hasEnabledRules = false;
         _hasCursorTargets = false;
@@ -110,11 +116,20 @@ public sealed partial class RenderScene
         if (visibility == ElementVisibility.Collapsed)
             return slot with { Width = 0, Height = 0 };
 
+        // Measurement callers consume only the occupied height. In particular,
+        // the extent of a nested fixed viewport cannot affect its parent's height.
+        var layout = node.Layout;
+        if (_measuring && rowHeight is null && alignmentHeight is null && layout.Height is { } fixedSize)
+        {
+            float margins = Coordinate((double)layout.Margin.Top + layout.Margin.Bottom);
+            float size = Coordinate(layout.ConstrainHeight(fixedSize));
+            return slot with { Height = Coordinate((double)size + margins) };
+        }
+
         // A parent paints before its children even though its auto height depends on them.
         int index = _boxes.Count;
         if (!_measuring)
             _boxes.Add(default);
-        var layout = node.Layout;
         var originalSlot = slot;
         var margin = layout.Margin;
         float originalX = slot.X;
@@ -294,13 +309,43 @@ public sealed partial class RenderScene
         return visibility;
     }
 
-    private RenderNode[] UncollapsedChildren(RenderNode[] nodes, float? containerWidth = null) =>
-        Array.Exists(nodes, node => ResolveVisibility(node, containerWidth) == ElementVisibility.Collapsed)
-            ? Array.FindAll(nodes, node => ResolveVisibility(node, containerWidth) != ElementVisibility.Collapsed)
-            : nodes;
+    private readonly ConditionalWeakTable<RenderNode[], RenderNode[]> _filteredChildren = new();
+
+    private RenderNode[] UncollapsedChildren(RenderNode[] nodes, float? containerWidth = null)
+    {
+        int count = 0;
+        foreach (var node in nodes)
+            if (ResolveVisibility(node, containerWidth) != ElementVisibility.Collapsed)
+                count++;
+        if (count == nodes.Length)
+            return nodes;
+        if (count == 0)
+            return [];
+        // Re-evaluate visibility each pass. Share only a matching ordered snapshot,
+        // even when a different child collapses without changing the count.
+        _filteredChildren.TryGetValue(nodes, out var previous);
+        var result = previous?.Length == count ? previous : new RenderNode[count];
+        int index = 0;
+        foreach (var node in nodes)
+        {
+            if (ResolveVisibility(node, containerWidth) == ElementVisibility.Collapsed)
+                continue;
+            if (result == previous && result[index] != node)
+            {
+                result = new RenderNode[count];
+                previous.AsSpan(0, index).CopyTo(result);
+            }
+            if (result != previous)
+                result[index] = node;
+            index++;
+        }
+        if (result != previous)
+            _filteredChildren.AddOrUpdate(nodes, result);
+        return result;
+    }
 
     private float ArrangeVertical(IReadOnlyList<RenderNode> nodes, UiRect area, float gap,
-        ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight = null)
+        ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight = null, ScrollRow[]? scrollRows = null)
     {
         bool allocateSpacers = availableHeight is not null && ContainsVerticalSpacer(nodes, area.Width);
         Span<SpaceAllocation> spacers = !allocateSpacers ? [] : nodes.Count <= 64
@@ -336,10 +381,25 @@ public sealed partial class RenderScene
             if (ResolveVisibility(node, area.Width) == ElementVisibility.Collapsed)
                 continue;
             float y = hasPrevious ? Position((double)bottom + gap) : bottom;
+            hasPrevious = true;
+            if (scrollRows is not null && scrollRows[i].Text == node.Text)
+            {
+                ref readonly var cached = ref scrollRows[i];
+                if (!_measuring)
+                    AppendScrollRow(node, cached, y, clip);
+                bottom = Math.Min(float.MaxValue, y + cached.OccupiedHeight);
+                continue;
+            }
             float? height = !spacers.IsEmpty && node.Layout.IsSpacer && node.Layout.Height is null
                 ? Coordinate(spacers[i].Size + node.Layout.Margin.Top + node.Layout.Margin.Bottom) : null;
-            bottom = ArrangeNode(node, area with { Y = y }, textMeasurer, clip, fillWidth: false, height).Bottom;
-            hasPrevious = true;
+            var occupied = ArrangeNode(node, area with { Y = y }, textMeasurer, clip, fillWidth: false, height);
+            bottom = occupied.Bottom;
+            if (scrollRows is not null && !_measuring && CanRetainScrollRow(node))
+            {
+                var box = _boxes[^1];
+                scrollRows[i] = new(node.Text, box.Bounds, box.ContentBounds, occupied.Height,
+                    node.Layout.Margin.Top, node.Layout.Padding.Top);
+            }
         }
 
         return bottom - area.Y;
@@ -625,7 +685,7 @@ public sealed partial class RenderScene
         if (layout.Width is { } width)
             return layout.ConstrainWidth(width) + margin;
 
-        double label = PreferredLabelWidth(node, MeasureLabel(node, textMeasurer), textMeasurer);
+        double label = PreferredLabelWidth(node, MeasureLabel(node, textMeasurer, intrinsic: true), textMeasurer);
         if (node.Style.Icon is { } icon)
             label += icon.Size + (node.DisplayText.Length == 0 ? 0 : icon.Gap);
         label += ControlIndicatorWidth(node);
@@ -718,8 +778,19 @@ public sealed partial class RenderScene
     private static float Coordinate(double value) => (float)Math.Clamp(value, 0, float.MaxValue);
     private static float Position(double value) => (float)Math.Clamp(value, -float.MaxValue, float.MaxValue);
 
-    private static TextMeasurement MeasureLabel(RenderNode node, ITextMeasurer? textMeasurer,
-        float maxWidth = float.PositiveInfinity, float maxHeight = float.PositiveInfinity)
+    // An Auto track can request the same natural label size for width, height and
+    // placement. Only keep unconstrained metrics for nodes that need sizing.
+    private ConditionalWeakTable<RenderNode, NaturalLabel>? _naturalLabels;
+    private sealed class NaturalLabel
+    {
+        internal string? Text;
+        internal ITextMeasurer? Measurer;
+        internal long Version;
+        internal TextMeasurement Size;
+    }
+
+    private TextMeasurement MeasureLabel(RenderNode node, ITextMeasurer? textMeasurer,
+        float maxWidth = float.PositiveInfinity, float maxHeight = float.PositiveInfinity, bool intrinsic = false)
     {
         string text = node.DisplayText;
         if (text.Length == 0)
@@ -727,8 +798,29 @@ public sealed partial class RenderScene
 
         var style = node.Style.Typography;
         if (textMeasurer is not null)
-            return float.IsFinite(maxWidth) ? textMeasurer.MeasureText(text, style, maxWidth, maxHeight)
-                : textMeasurer.MeasureText(text, style);
+        {
+            if (float.IsFinite(maxWidth))
+                return textMeasurer.MeasureText(text, style, maxWidth, maxHeight);
+            if (!node.IsVirtualTextRow && textMeasurer.MeasurementVersion is long version)
+            {
+                NaturalLabel? label = null;
+                if (_measuring || intrinsic)
+                    label = (_naturalLabels ??= new()).GetValue(node, static _ => new());
+                else
+                    _naturalLabels?.TryGetValue(node, out label);
+                if (label is not null)
+                {
+                    if (label.Text == text && label.Version == version && ReferenceEquals(label.Measurer, textMeasurer))
+                        return label.Size;
+                    label.Size = textMeasurer.MeasureText(text, style);
+                    label.Text = text;
+                    label.Version = version;
+                    label.Measurer = textMeasurer;
+                    return label.Size;
+                }
+            }
+            return textMeasurer.MeasureText(text, style);
+        }
 
         double lineCount = 0;
         int widest = 0;

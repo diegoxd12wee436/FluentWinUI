@@ -217,16 +217,17 @@ public sealed partial class HomePage : FluentPage
         FluentElement.Design("list-title").Text("Lista virtualizada · 100 000 filas").Height(26)
             .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text).Apply(list);
 
-        FluentElement.VirtualList("activity", GalleryRowCount, GalleryRowHeight, CreateActivityRow)
+        FluentElement.VirtualTextList("activity", GalleryRowCount, GalleryRowHeight, i => $"Elemento {i + 1:D6}",
+            ActivityRow(ThemeColor.SurfaceRaised), ActivityRow(ThemeColor.SurfaceInset),
+            i => ShowMessage("Lista virtualizada", $"Seleccionaste el elemento {i + 1:D6}."))
             .Height(108).Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(Radius.Control).Apply(list);
         list.Apply(parent);
     }
 
-    private FluentElement CreateActivityRow(int index) =>
-        FluentElement.Button($"row-{index}").Text($"Elemento {index + 1:D6}").TextAlign(TextAlignment.Left)
+    private static FluentElement ActivityRow(ThemeColor color) =>
+        FluentElement.Button("row").TextAlign(TextAlignment.Left)
             .FontSize(14).BorderRadius(0)
-            .Background(index % 2 == 0 ? ThemeColor.SurfaceRaised : ThemeColor.SurfaceInset).Hover(ThemeColor.ButtonHover)
-            .OnClick(() => ShowMessage("Lista virtualizada", $"Seleccionaste el elemento {index + 1:D6}."));
+            .Background(color).Hover(ThemeColor.ButtonHover);
 
     private static void AddDiagnosticButton(FluentElement parent, string id, string label, Action action) =>
         FluentElement.Button(id).Text(label).FontSize(13).Height(34)

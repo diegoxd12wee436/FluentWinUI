@@ -80,10 +80,33 @@ internal static partial class Program
             "Cached fitted runs keep warm draw and layout within their managed allocation budget.");
         for (int i = 0; i < 320; i++)
             ResizeAndDraw(195 + i * .25f);
-        Require(renderer.CachedTextRunCount == 512, "Changing the available width keeps the text cache bounded.");
+        Require(renderer.CachedTextRunCount < 512, "Nearby widths reuse fitted lines across resize steps.");
+        CheckFitIntervals();
+        for (int i = 0; i < 550; i++)
+            renderer.MeasureText($"Distinct label {i}", style);
+        Require(renderer.CachedTextRunCount == 512, "Distinct labels keep the text cache bounded.");
+        ResizeAndDraw(274.8f);
         Console.WriteLine($"Text fitting, managed bytes / 256 frames: redraw {redrawBytes}, cached resize {resizeBytes}, new widths {newWidthBytes}.");
 
         static FluentElement Build(string text, float width) => ControlLabel(FluentElement.Panel("label"), text, width);
+
+        void CheckFitIntervals()
+        {
+            var label = Build("e\u0301cho 1234 abc\r\nOtra línea con palabras", 120).WrapText().TextEllipsis();
+            var probe = new RenderScene();
+            label.Apply(probe);
+            probe.Arrange(320, 180, renderer);
+            var node = FindBox(probe, "label").Node;
+            for (int i = 0; i < 80; i++)
+            {
+                using var fresh = new SkiaRenderer();
+                float width = 8 + i * 1.75f;
+                float height = i < 40 ? 22 : 44;
+                Require(renderer.MeasureText(node.Text, node.Style.Typography, width, height) ==
+                    fresh.MeasureText(node.Text, node.Style.Typography, width, height),
+                    "Reused grapheme and ellipsis boundaries agree with fresh measurement.");
+            }
+        }
 
         static FluentElement ControlLabel(FluentElement element, string text, float width) =>
             element.Text(text).Width(width).FontSize(18).LineHeight(22).LetterSpacing(1);

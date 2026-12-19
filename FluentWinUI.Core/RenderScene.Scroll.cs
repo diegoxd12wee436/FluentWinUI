@@ -213,18 +213,28 @@ public sealed partial class RenderScene
         int start = (int)Math.Clamp(first - OverscanRows, 0, definition.ItemCount);
         int end = (int)Math.Clamp(pastLast + OverscanRows, start, definition.ItemCount);
         RemoveVirtualRows(state, start, end);
+        long? version = textMeasurer is null ? 0 : textMeasurer.MeasurementVersion;
         for (int i = start; i < end; i++)
         {
             if (!state.Rows.TryGetValue(i, out var row))
             {
-                var item = definition.CreateItem(i) ??
-                    throw new InvalidOperationException($"The virtual list '{node.Id}' returned a null row at index {i}.");
-                row = item.CreateNode();
+                row = definition.CreateRow(i);
                 state.Rows.Add(i, row);
             }
 
             float y = Position((double)area.Y + (double)i * definition.ItemHeight - position.Offset);
             var rowArea = new UiRect(area.X, y, area.Width, definition.ItemHeight);
+            var rowClip = visible.Intersect(rowArea);
+            if (state.Measures is { } measures && measures.TryGetValue(i, out var cached) &&
+                cached.Version == version && cached.Text == row.Text && cached.Width == area.Width &&
+                ReferenceEquals(cached.Measurer, textMeasurer))
+            {
+                _boxes.Add(new LayoutBox(row, rowArea, cached.Height)
+                {
+                    LastDescendantIndex = _boxes.Count, ClipBounds = rowClip
+                });
+                continue;
+            }
             // Rows retain their own paint footprint within a slot, including any explicit smaller height.
             var layout = row.Layout;
             double height = layout.Height ?? definition.ItemHeight;
@@ -234,9 +244,18 @@ public sealed partial class RenderScene
                 height = layout.ConstrainHeight(layout.Height ?? (definition.ItemHeight - margin)) + margin;
             }
             bool aligns = layout.VerticalAlignment is not null;
-            ArrangeNode(row, rowArea, textMeasurer, visible.Intersect(rowArea), fillWidth: true,
+            int before = _boxes.Count;
+            ArrangeNode(row, rowArea, textMeasurer, rowClip, fillWidth: true,
                 rowHeight: aligns ? null : (float)Math.Min(height, definition.ItemHeight),
                 alignmentHeight: aligns ? definition.ItemHeight : null, containerWidth: area.Width);
+            // A simple template occupies the whole slot and its content starts at the slot origin.
+            if (version.HasValue && row.IsVirtualTextRow && _boxes.Count == before + 1 && _boxes[before].Bounds == rowArea &&
+                row.Cursor is null && row.TooltipText is null && layout.Padding == default &&
+                layout.Margin == default && layout.Width is null && layout.HorizontalAlignment is null &&
+                !aligns && layout.MaximumWidth is null && layout.Visibility == ElementVisibility.Visible &&
+                layout.Opacity == 1 && layout.IsEnabled && layout.ResolveVisibility is null &&
+                layout.WidthVisibility is null && layout.ResolveEnabled is null && layout.ResponsiveRules is null)
+                (state.Measures ??= [])[i] = new(row.Text, area.Width, _boxes[before].ContentHeight, textMeasurer, version.Value);
         }
 
         RegisterScrollViewport(viewportIndex, new(node, visible, position.Offset, position.MaximumOffset)
@@ -260,6 +279,7 @@ public sealed partial class RenderScene
                 continue;
 
             state.Rows.Remove(index);
+            state.Measures?.Remove(index);
             ForgetVirtualSubtree(row);
         }
     }
@@ -289,6 +309,8 @@ public sealed partial class RenderScene
 
     private sealed class VirtualListState
     {
+        internal readonly record struct Measure(string Text, float Width, float Height, ITextMeasurer? Measurer, long Version);
+        internal Dictionary<int, Measure>? Measures;
         internal readonly Dictionary<int, RenderNode> Rows = [];
         internal readonly ScrollPosition Position = new();
     }

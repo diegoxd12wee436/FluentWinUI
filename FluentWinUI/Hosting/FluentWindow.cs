@@ -66,7 +66,10 @@ public partial class FluentWindow : Window, IFluentParent
     internal void SetBackground(FluentElement background) => _surface.SetPageBackground(background, default);
 
     /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
-    public void InvalidateDrawing() => _surface.RequestFrame();
+    public void InvalidateDrawing() => _surface.RequestPaintFrame();
+
+    /// <summary>Updates a mounted label or plain button with a unique ID on the UI thread.</summary>
+    public void UpdateText(string id, string text) => _surface.UpdateText(id, text);
 
     /// <summary>Requests layout and redraw from the UI thread after changing layout input.</summary>
     public void InvalidateSceneLayout() => _surface.InvalidateSceneLayout();

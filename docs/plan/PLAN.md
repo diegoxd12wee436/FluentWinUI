@@ -1,5 +1,7 @@
 # Plan de FluentWinUI
 
+**Siguiente sesión de optimización · M3.** Consulta el [mapa de rendimiento](RENDIMIENTO.md) para medir pintura dinámica en 6A.5. Ya están documentados [M1 y M2 antes y después](../../benchmarks/RESULTS.md#layout-m1-y-m2) y el [benchmark de scroll frente a XAML](../../benchmarks/RESULTS.md). Las trazas de presentación física de 6A.3 siguen pendientes. Una tarea por sesión.
+
 **Estado al 13 de diciembre de 2026.** La base de integración incluye Cantera, layout adaptable con columnas explícitas, edición de texto nativa y temas en vivo. [ESTADO.md](ESTADO.md) registra las comprobaciones y la fase en curso.
 
 ## Metas
@@ -222,3 +224,161 @@ Los límites de RAM e imágenes se fijan tras medir la ventana vacía y el prime
 - Un reloj de prueba confirmó las curvas, la continuidad al invertir el hover, el retorno al estado normal, la duración cero y el fin de la animación al llegar al destino.
 - La prueba raster comprobó el cambio de escala y la estabilidad del área de interacción. WinUI x64 compiló sin avisos y Guardar siguió abriendo su confirmación en la aplicación.
 - Las curvas Bézier calculan la salida a partir del tiempo en el eje X. Los presets usan los puntos de control de la especificación de easing. WinUI solicita cuadros mediante `CompositionTarget.Rendering` mientras hay una transición activa. [Curvas Bézier de W3C](https://www.w3.org/TR/css-easing-1/#cubic-bezier-easing-functions) · [Evento Rendering de WinUI](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.media.compositiontarget.rendering)
+
+## Ruta de implementación desde la fase 6
+
+La prioridad al retomar es **6A.1**. Esta ruta actualiza el orden de ejecución de la tabla original y del traspaso anterior de ESTADO.md. Conserva las escenas pendientes de fase 6 y el alcance original de fase 7. Las letras dividen el trabajo en secciones independientes. Ninguna casilla vacía representa una función ya entregada.
+
+**Para el siguiente agente.** Lee solo el bloque de la fase activa, desde su encabezado hasta el siguiente del mismo nivel. Busca por el código de tarea. Lista archivos antes de editar. Resuelve una casilla por sesión, conserva cambios ajenos y evita refactors laterales. El nombre de un archivo nuevo es una propuesta. Comprueba primero si existe un equivalente. Avisa antes de cambiar el framework objetivo o paquetes. Marca la tarea solo al verificar su criterio de salida. Registra en ESTADO.md el comando, resultado real, limitaciones y siguiente código. Si una prueba depende de hardware ausente, déjala pendiente explícitamente. Una medición anterior sigue asociada a su versión.
+
+### Fase 6A · Comparación reproducible con WinUI XAML
+
+**Estado de scroll.** La primera pareja, el guion y el ejecutor de cinco rondas están en [benchmarks](../../benchmarks/README.md). La invocación conjunta usa `--test-scroll-xaml` y `--compare-scroll` con el backend forzado. La sonda histórica `--test-scroll` sigue disponible y usa otro ritmo. Para repetir la línea base usa el ejecutor. Quedan pendientes la medición independiente de presentación, la sobrecarga de la instrumentación y el aislamiento del arranque en frío.
+
+- [x] **6A.1 · Primera pareja ejecutable.** Lee `tests/FluentWinUI.WinUI.Smoke/ScrollProbe.cs`, `FluentWinUI/App.xaml.cs` y el grupo condicionado por `FluentWinUITestHost` en `FluentWinUI/FluentWinUI.csproj`. Añade `tests/FluentWinUI.WinUI.Smoke/XamlScrollProbe.cs` y la opción de prueba `--test-scroll-xaml`. Usa ListView nativo virtualizado con reciclaje, plantilla de fila equivalente, selección desactivada y origen indexable sin construir 100 000 controles. Replica ventana 720 × 540 según AppWindow, viewport de 400 DIPs de alto, 100 000 filas de 38 DIPs, texto «Elemento 000001», colores alternos y acción de fila. Iguala ancho útil, márgenes, fuente, tema y DPI. Conserva las opciones actuales. **Salida**: abrir ambas versiones, comprobar fila inicial, desplazamiento de 38 DIPs y fila final al ir al límite. Verificar que los contenedores realizados se mantienen acotados al navegar. Confirmar que una compilación ordinaria excluye la sonda. Sin optimizaciones ni ratios en esta tarea.
+- [ ] **6A.2 · Guion compartido.** Guion sincronizado verificado. Queda separar rendimiento sin sincronización. Extrae datos, dimensiones, calentamiento, pasos y validación a `tests/FluentWinUI.WinUI.Smoke/ScrollScenario.cs`. Restablece posición tras calentar. Avanza 720 veces una fila sin animación. Espera a que el desplazamiento efectivo y la actualización visual correspondan al paso solicitado en ambos hosts. Detecta pasos perdidos y tiempos agotados. Comprueba posición, primer índice visible y número de pasos al finalizar. Separa el ritmo de entrada real del ensayo de rendimiento máximo.
+- [ ] **6A.3 · Instrumentación.** Contadores de proceso y fases internas de Fluent disponibles. Faltan trazas de presentación. Crea `BenchmarkReport.cs` junto a las sondas. Emite JSON por proceso con revisión, configuración, CPU, GPU efectiva, controlador, energía, resolución, DPI, escala, frecuencia, backend pedido/real y fallback. Registra tiempos crudos con reloj monotónico, CPU del proceso, bytes asignados en hilo UI, colecciones GC, RAM privada estable y pico. Distingue solicitud, layout, dibujo y presentación. Usa trazas de presentación para latencia y cuadros perdidos cuando estén disponibles. Un callback de render o Invalidate no demuestra presentación. Marca datos ausentes como N/D y calcula por separado la sobrecarga de instrumentar.
+- [ ] **6A.4 · Ejecutor y primera línea base.** Ejecutor y línea base disponibles. Queda aislar el arranque en frío. Crea `benchmarks/Run-Comparison.ps1` y `benchmarks/README.md`. Compila una vez en Release x64 con el host de pruebas. Alterna procesos nuevos XAML, Raster y GPU, al menos cinco rondas válidas por modo como protocolo inicial. Mismo monitor, tamaño, alimentación y datos. Separa arranque frío, calentamiento y régimen estable. Rechaza ejecuciones incompletas, con fallback o sin paridad de contenido. Guarda resultados crudos fuera del árbol versionado y resumen reproducible con dispersión. Documenta también regresiones.
+
+Comandos de partida para 6A.1 en una sesión de PowerShell dedicada. La opción XAML se implementa en esa tarea. Ejecuta cada variante por separado y cierra la anterior antes de la siguiente.
+
+```powershell
+$env:EnableWinAppRunSupport = 'false'
+$env:WindowsPackageType = 'None'
+$env:Platform = 'x64'
+$env:FluentWinUITestHost = 'true'
+dotnet build FluentWinUI/FluentWinUI.csproj -c Release
+dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release --no-build --no-launch-profile -- --test-scroll-xaml
+dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release --no-build --no-launch-profile -- --test-scroll --raster
+dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release --no-build --no-launch-profile -- --test-scroll --gpu
+```
+
+Para las siguientes casillas reutiliza el ejecutor. Cada escenario necesita su pareja XAML idiomática, prueba de paridad, datos deterministas y reporte. Usa virtualización y composición nativas donde correspondan. Si hay diferencias de calidad o semántica, publica dos perfiles separados.
+
+- [ ] **6A.5 · Actualización localizada.** Cambia un indicador de tamaño fijo entre 2 000 elementos. Repite con texto que modifica su tamaño. Cuenta nodos medidos, distribuidos y dibujados, CPU por cambio y latencia hasta la presentación. Primer candidato a investigar para 10×.
+- [ ] **6A.6 · Construcción.** Compara 1 000 botones con acciones y foco equivalentes. Mide por separado construir, montar, primer layout, primera presentación y memoria. Repite con un dashboard de 50 tarjetas para representar una app normal.
+- [ ] **6A.7 · Densidad gráfica.** Dibuja 10 000 primitivas visibles con la misma geometría, recorte y calidad. Distingue primitivas gráficas de controles interactivos. Compara también una implementación XAML agrupada cuando proceda.
+- [ ] **6A.8 · Movimiento.** Anima 100 elementos con duración, curvas y distancias idénticas. Incluye composición nativa en XAML. Mide intervalos P50/P95/P99, cuadros perdidos, CPU y GPU con frecuencia de pantalla registrada.
+- [ ] **6A.9 · Redimensionado.** Reproduce una secuencia de anchos que cruce breakpoints, con texto largo y Grid/Flow. Separa anchos nuevos y repetidos. Verifica que se conservan foco, recortes y número de líneas.
+- [ ] **6A.10 · Materiales.** Ensaya gradiente, blur y acrylic con fondo quieto y móvil, en tarjetas y a pantalla completa. Registra área filtrada, capas y calidad. Si los materiales nativos difieren, informa el coste por implementación sin atribuirles equivalencia.
+- [ ] **6A.11 · Reposo y energía.** Compara ventana vacía, escena estable, minimizada y reactivada. Registra cuadros, CPU, memoria y energía solo con contador fiable. Comprueba que se detiene el trabajo al ocultarse y reaparece correctamente.
+- [ ] **6A.12 · Informe y presupuestos.** Publica en `benchmarks/RESULTS.md` medianas entre procesos, rango, percentiles por proceso y fórmula por métrica. Para tiempos usa `tiempo XAML / tiempo Fluent` con igual unidad de trabajo. Separa throughput de latencia. No derives velocidad de RAM, asignaciones o FPS limitados por sincronización. Fija umbrales de regresión según ruido observado y repite tras cada cambio relevante.
+
+**Aspiraciones por validar.** Investigar 10× en actualización localizada, 5–10× en creación simple y 3–10× en layout masivo. Buscar cero asignaciones administradas en dibujo estable, cero cuadros en reposo, menor RAM en escenas densas y 120 Hz en hardware apto (8,33 ms por cuadro completo). Son objetivos, no resultados ni requisitos para cerrar la línea base. Informar siempre la escena y el hardware concretos.
+
+### Fase 6B · Estado reactivo e identidad
+
+Puntos de entrada: `FluentWinUI.Core/RenderScene.Recomposition.cs`, `FluentWinUI.Core/FluentElement.cs`, `FluentWinUI/Launcher/LauncherWindow.cs`. Prueba con `tests/FluentWinUI.Smoke/Program.Recomposition.cs`. Conserva la captura actual de Child y Apply para valores normales.
+
+- [ ] **6B.1 · Estado mínimo.** Implementa `State<T>` con lectura, escritura, igualdad y suscripción descartable. Prueba que repetir un valor no notifica, desmontar libera referencias y una modificación fuera del hilo de UI sigue un contrato explícito.
+- [ ] **6B.2 · Enlaces tipados.** Empieza por texto y visibilidad con `Text(status)` y `VisibleWhen(isReady)` sobre estados, sin lambdas obligatorias. Registra dependencias al montar y suéltalas al reemplazar. Verifica que cambiar un título deja intactos sus hermanos y que un texto con nueva medida actualiza su contenedor.
+- [ ] **6B.3 · Agrupación.** Combina escrituras de un turno en una sola solicitud de cuadro. Define orden, reentrada y detección de ciclos. Prueba cien cambios consecutivos y comprueba el último valor sin cien layouts.
+- [ ] **6B.4 · Identidad estable.** Mantén los ID actuales. Permite identidad local automática en árboles estáticos y clave explícita para listas dinámicas. Detecta duplicados entre hermanos con ruta útil. Prueba inserción, borrado y reordenación conservando selección, editor, foco y scroll del elemento correcto.
+- [ ] **6B.5 · Migración real.** Migra primero el indicador de partida de Cantera y después la selección del diario. Conserva la recomposición estructural para Hot Reload. Verifica que los cambios ordinarios no reconstruyen la página, cierran menús ni cancelan gestos. Repite 6A.5.
+
+### Fase 6C · Invalidación, layout y pintura incremental
+
+Empieza en `FluentWinUI/Hosting/FluentSurface.Rendering.cs`, `FluentWinUI.Core/RenderScene.Layout.cs` y `FluentWinUI.Skia/SkiaRenderer.cs`. Usa 6A.5 y 6A.9 como controles. Conserva una ruta de dibujo completo para comprobar equivalencia.
+
+- [ ] **6C.1 · Diagnóstico.** Añade contadores opcionales de medición, distribución, cajas visitadas, dibujo, capas y motivo de invalidación. Comprueba que desactivarlos no añade asignaciones en el camino caliente.
+- [ ] **6C.2 · Clasificación.** Introduce banderas internas de pintura, medida, distribución, transformación y estructura. Color afecta pintura, traslación visual afecta límites pintados y texto de tamaño variable puede afectar medida. Prueba cada categoría y la unión de cambios en un turno.
+- [ ] **6C.3 · Layout parcial.** Propaga cambios hasta el primer contenedor que pueda resolverlos. Conserva medidas cuando coincidan restricciones y contenido. Invalida dependencias de Auto, spans, Flow y breakpoints. Compara todas las cajas con layout completo al variar ancho, texto y visibilidad.
+- [ ] **6C.4 · Recorte por subárbol.** Omite ramas fuera del viewport cuando sus límites lo permitan. Respeta sombras, popups, badges, transformaciones, editores nativos y barras de scroll. Comprueba hit testing, foco y orden de pintura.
+- [ ] **6C.5 · Daño visual.** Une límites anteriores y nuevos, expande por filtros y repinta solapamientos en orden. Empieza en una superficie Raster persistente. En GPU comprueba conservación del buffer o usa una capa persistente. Fuerza dibujo completo al perder contenido, cambiar DPI o superar el coste de actualizar regiones. Compara píxeles tras mover y borrar elementos.
+- [ ] **6C.6 · Capas reutilizables.** Separa fondos estables de contenido animado. Evalúa comandos grabados frente a imágenes en caché por tiempo y memoria. Limita bytes, invalida por tema, DPI y recursos, libera al perder dispositivo. Acepta solo mejoras reproducibles sin residuos visuales.
+- [ ] **6C.7 · Scroll.** Reutiliza únicamente filas compatibles que salen de la ventana visible. Limpia estado y manejadores al reciclar. Comprueba saltos grandes, teclado y listas anidadas. Repite 6A.2–4 y compara CPU, asignaciones y RAM por separado.
+
+### Fase 6D · Materiales, texto y memoria
+
+Usa `FluentWinUI.Skia/SkiaRenderer.Effects.cs`, `FluentWinUI.Skia/SkiaRenderer.Text.cs` y `FluentWinUI.Skia/LruCache.cs`. Ejecuta `dotnet run --project tests/FluentWinUI.Smoke/FluentWinUI.Smoke.csproj -c Release -- --benchmark` antes y después. Complementa con 6A.9 o 6A.10 según el cambio.
+
+- [ ] **6D.1 · Fondos.** Mide área filtrada y coste de SaveLayer. Recorta a límites necesarios con margen de muestreo. Reutiliza el fondo filtrado solo si coinciden contenido inferior, clip, escala, radio y orden. Prueba ventanas superpuestas y fondo animado sin imágenes atrasadas.
+- [ ] **6D.2 · Calidad de blur.** Prototipa reducción de resolución, filtrado y ampliación en una variante opcional. Compara bordes y texto sobre fondos a varios DPI. Define niveles de calidad y presupuesto de capas según mediciones. Mantén la ruta de calidad original y respeta alto contraste.
+- [ ] **6D.3 · Medición tipográfica.** Separa métricas independientes del ancho y distribución en líneas. Reutiliza buffers temporales sin conservar memoria prestada en caché. Mide asignaciones con anchos inéditos, repetidos y texto cambiante. Verifica puntos suspensivos, límites de grafemas y alineación.
+- [ ] **6D.4 · Recursos nativos.** Audita fuentes, filtros, shaders, imágenes y superficies. Expón aciertos, expulsiones y bytes estimados por caché. Somete a rotación de imágenes, cambio de tema y cierre repetido. Comprueba estabilización de RAM y liberación de recursos del dispositivo.
+- [ ] **6D.5 · Selección de backend.** Contrasta Auto con Raster y GPU forzados en escenas ligeras, materiales y animaciones. Evita alternancia continua al aparecer y desaparecer una tarjeta. Valida inicio, suspensión, recuperación y fallback en hardware disponible.
+
+### Fase 6E · API C# sencilla para quien viene de WinForms
+
+Consulta `FluentWinUI.Core/FluentElement.cs`, `FluentWinUI.Core/FluentElement.Appearance.cs`, `FluentWinUI.Core/FluentElement.Transform.cs` y `FluentWinUI/Launcher/LauncherLayout.cs`. Los ejemplos siguientes son contratos propuestos salvo donde se indica. Conserva compatibilidad con el código existente.
+
+**Convención.** Usa una fachada calificada `UI.Button(...)`. Un método de fábrica y un tipo pueden coexistir. Importar tipos homónimos de varias bibliotecas puede volver ambiguo el nombre corto. Evita exigir importaciones estáticas o introducir una clase pública global Button. En aplicaciones mixtas permite alias para la fachada y para los controles nativos.
+
+```csharp
+// Hoy
+FluentElement.Button("save").Text("Guardar").Hover(scale: 1.02).OnClick(Guardar);
+
+// Objetivo de 6E.1 y 6E.2
+UI.Button("Guardar", id: "save")
+    .Hover(translateY: -4, scale: 1.02)
+    .OnClick(Guardar);
+```
+
+- [ ] **6E.1 · Hover directo.** Conserva las firmas actuales de Hover con color y escala. Añade una sobrecarga con `double translateY` requerido y `double? scale = null` para evitar ambigüedad con `Hover(scale: ...)`. Permite encadenar color sin borrar valores previos. Propaga el desplazamiento en DIPs desde el builder al estado de pintura. Compón con la transformación base, revierte al salir y respeta movimiento reducido. Prueba valores negativos, no finitos, foco, pulsación, deshabilitado, hitbox estable y ausencia de relayout.
+- [ ] **6E.2 · Fachada opcional.** Crea `FluentWinUI.Core/UI.cs` con fábricas Button, Text, Heading, Image, Panel, Card, HStack y VStack delegando a las existentes. En UI.Button el primer argumento es la etiqueta. En FluentElement.Button sigue siendo el ID. Documenta la diferencia y usa la identidad de 6B.4. Compila ejemplos con `using UI = FluentWinUI.Core.UI;`, controles WinUI y, en un consumidor aislado, WinForms. No añadas WinForms al motor.
+- [ ] **6E.3 · IntelliSense.** Agrupa propiedades comunes y especializadas con extensiones o builders tipados sin romper cadenas. Genera una prueba de compilación por familia. Verifica que texto, imagen y botón exponen primero sus operaciones relevantes y que los diagnósticos señalan la llamada errónea.
+- [ ] **6E.4 · Configuración tipada.** Ofrece alternativas a cadenas Grid para Auto, DIPs y proporciones. Añade condiciones de ancho declarativas para los casos comunes de When y VisibleWhen. Mantén predicados avanzados opcionales. Reescribe el encabezado de Cantera y prueba ambos lados de sus umbrales.
+- [ ] **6E.5 · Estados y eventos.** Define valores directos para hover, presión, foco y deshabilitado. Admite métodos con nombre para clic, cambio y acciones async. Evita lambdas obligatorias en estilos, bindings y eventos comunes. Comprueba precedencia tema, variante, configuración local y estado, además de cancelación y doble clic.
+- [ ] **6E.6 · Validación de experiencia.** Implementa la misma tarjeta, formulario y lista con la API tradicional y la fachada. Cuenta líneas, errores de compilación, llamadas manuales de invalidación y tiempo solo si se observó. Prueba también con un agente limitado a la guía rápida. Conserva ejemplos compilables y registra dificultades concretas.
+
+### Fase 6F · Diseño visual y componentes desde C#
+
+Referencias de código: `FluentWinUI/Launcher/LauncherArtwork.cs`, `FluentWinUI.Core/FluentTokens.cs` y `FluentWinUI.Skia/SkiaRenderer.cs`. Antes de añadir una propiedad, comprueba si existe en el motor y basta exponerla. Mantén Skia directo como extensión avanzada. Cada casilla incluye ejemplo declarativo, prueba visual y revisión de coste.
+
+- [ ] **6F.1 · Auto Layout.** Mapea tamaño fijo, ajuste al contenido, relleno disponible, límites, separación independiente por eje, alineación, proporción y wrap a primitivas existentes. Cubre huecos con opciones tipadas. Prueba tarjetas de texto largo en ventana compacta y amplia.
+- [ ] **6F.2 · Superposición.** Añade anclajes y posición absoluta local para insignias, portadas y overlays. Define participación en medida, recorte, orden visual, puntero y Tab. Verifica que una capa decorativa pueda dejar pasar clics.
+- [ ] **6F.3 · Biblioteca de componentes.** Construye Button, IconButton, Card e Input reutilizables con tamaño, variante, icono y regiones de contenido. Aplica tokens de color, espaciado, radio, tipografía y duración. Comprueba claro, oscuro, alto contraste y overrides locales.
+- [ ] **6F.4 · Iconografía.** Evalúa recursos vectoriales disponibles antes de añadir dependencias. Expón iconos SVG con tamaño, ajuste, tinte y nombre accesible. Define subconjunto admitido, errores de carga y caché. Prueba escalado e iconos decorativos.
+- [ ] **6F.5 · Rellenos y máscaras.** Expón rellenos múltiples ordenados, mezcla y máscaras por forma o alfa. Reutiliza gradientes, sombras y contornos actuales. Comprueba transparencia, esquinas, anidación y coste de capas intermedias.
+- [ ] **6F.6 · Texto enriquecido.** Añade tramos tipados con fuente, peso, color y enlaces dentro del mismo párrafo. Prueba saltos, elipsis, lectura accesible, navegación por enlaces y escalado.
+- [ ] **6F.7 · Movimiento.** Declara propiedades animables, duración y curva con parámetros directos. Añade spring opcional con integración estable según tiempo transcurrido. Verifica inversión a mitad de transición, cancelación, reposo y movimiento reducido.
+- [ ] **6F.8 · Tokens de Figma.** Define un formato de intercambio versionado para tokens exportados. Resuelve alias y modos, detecta ciclos y genera C# determinista. Prueba dos importaciones idénticas y un token inválido sin sobrescribir personalizaciones.
+- [ ] **6F.9 · Validación de fidelidad.** Construye una tarjeta de álbum con portada, degradado, tipografía, controles, sombra y Hover directo. Compara medidas, colores y estados con un diseño propio aprobado. Lista las operaciones que aún requieren dibujo manual. No exijas Skia directo al consumidor para la tarjeta estándar.
+
+### Fase 6G · Documentación para desarrolladores y agentes
+
+Usa `docs/plan/DEV-UX-SCREENS.md` como origen de casos. Comprueba las APIs en código antes de copiar un ejemplo. Separa las instrucciones del motor de las de consumo.
+
+- [ ] **6G.1 · Inicio.** Crea `docs/getting-started.md` y `docs/agents/QUICKSTART.md` con requisitos reales, primera ventana, botón, cambio de estado, Hot Reload y comandos probados. Incluye equivalencias con WinForms, diferencias entre etiqueta e ID y errores frecuentes.
+- [ ] **6G.2 · Catálogo.** Genera `docs/agents/API.md` desde firmas públicas y comentarios XML. Organiza `docs/api/` por layout, tipografía, controles, estilos, estado y animación. Indica valores predeterminados, unidades, límites, invalidación y compatibilidad. Falla la comprobación si el catálogo queda obsoleto.
+- [ ] **6G.3 · Recetas.** Crea ejemplos compilables en `docs/recipes/` para login, sidebar, dashboard y ajustes. Incluye estado, teclado y diseño adaptable. Enlázalos desde `docs/agents/PATTERNS.md` con rutas concretas y una receta por problema.
+- [ ] **6G.4 · Verificación.** Compila las recetas en CI con el consumidor real. Comprueba enlaces y evita ejemplos futuros en la referencia estable. Ensaya una tarea nueva con documentación mínima y registra métodos inventados o dudas para corregir la guía.
+
+### Fase 6H · Inspector de desarrollo
+
+Integra en Debug desde `FluentWinUI/Hosting/FluentSurface.cs` y `FluentWinUI.Core/RenderScene.cs`. Reutiliza los contadores de 6C.1. Mantén el inspector fuera de las compilaciones de distribución.
+
+- [ ] **6H.1 · Árbol.** Captura una instantánea bajo demanda con ruta, clave, tipo, rectángulo, clip, visibilidad y estado. Añade selección visual por puntero sin activar el control. Verifica coincidencia tras scroll, DPI y transformaciones.
+- [ ] **6H.2 · Propiedades.** Muestra padding, margen, restricciones, origen del estilo y tokens resueltos. Permite editar temporalmente valores seguros, deshacerlos y copiar C# válido. No modifiques fuentes automáticamente.
+- [ ] **6H.3 · Rendimiento.** Superpone regiones repintadas y muestra evolución de layout, dibujo, memoria, GC y cachés. Identifica el motivo del cuadro. Distingue tiempo CPU de GPU y marca contadores ausentes. Comprueba que el inspector inactivo no mantiene el bucle vivo.
+- [ ] **6H.4 · Exportación para agentes.** Exporta JSON local versionado con filtros por subárbol y diagnósticos de desbordamiento, recorte y solapamiento. Omite contenido sensible y valores de editores por defecto. Prueba una pantalla intencionalmente defectuosa y una superposición legítima.
+
+### Fase 6I · Calidad y cierre de escenas
+
+Usa `tests/FluentWinUI.Smoke/` para pruebas deterministas y `tests/FluentWinUI.WinUI.Smoke/` para integración. Conserva las verificaciones previas de Cantera. D2 táctil permanece pendiente hasta probar en hardware adecuado.
+
+- [ ] **6I.1 · Regresión visual.** Genera capturas deterministas con datos, fuentes y reloj fijos. Cubre claro, oscuro, alto contraste, 100/125/150/200 %, compacto/amplio y estados normal, hover, pulsado, foco y deshabilitado. Empieza por una matriz pequeña en CI y amplía en pruebas programadas. Compara Raster y GPU con tolerancias justificadas y revisión de diferencias antes de reemplazar referencias.
+- [ ] **6I.2 · Accesibilidad.** Verifica árbol UI Automation, nombres, roles, acciones, orden de Tab, Narrador, movimiento reducido y escalado de texto. Prueba retorno de foco en diálogos, controles personalizados y listas recicladas. Separa verificaciones manuales de automáticas.
+- [ ] **6I.3 · Internacionalización.** Prueba RTL, árabe mezclado con números, chino, japonés, emoji compuestos, fuentes alternativas y traducciones largas. Comprueba shaping, dirección, caret, selección, ajuste y elipsis. Corrige un caso reproducible por sesión.
+- [ ] **6I.4 · Música.** Retoma el caso pendiente de búsqueda de una pista y selección con teclado. Luego cubre reproducción, progreso y redimensionado en tareas separadas. Registra capturas, mediciones y código de composición comparable.
+- [ ] **6I.5 · Productividad.** Cubre navegación, edición y apertura de paneles con un flujo por sesión. Conserva foco y datos al cambiar ancho. Repite las comprobaciones visuales, de rendimiento y extensión del código de la fase 6.
+- [ ] **6I.6 · Cantera y cierre.** Repite navegación, diálogo, cambio de DPI y umbrales tras las migraciones. Consolida las tres escenas y documenta las diferencias pendientes antes de estabilizar la API. No marques verificaciones físicas sin ejecutarlas.
+
+### Fase 7A · Distribución y estabilidad dentro de la fase 7 original
+
+- [ ] **7A.1 · Límites.** Inventaría dependencias de `FluentWinUI/Hosting/` hacia la galería. Extrae el host a FluentWinUI.Hosting.WinUI sin arrastrar demos ni sondas. Verifica que Core se prueba sin ventana y que la galería consume el mismo host público que una aplicación externa.
+- [ ] **7A.2 · Modularidad.** Evalúa Controls, Themes, DevTools y Testing como paquetes o espacios de nombres según dependencias reales. Conserva Core y Skia independientes del código de demostración. Prueba consumo mínimo y registra el coste de cada dependencia opcional.
+- [ ] **7A.3 · Compatibilidad.** Congela el inventario público, añade comprobación de cambios incompatibles y documenta migración, obsolescencia y versionado. Mantén ejemplos anteriores como pruebas de compilación.
+- [ ] **7A.4 · NuGet local.** Empaqueta en un feed local, instala en un proyecto limpio y prueba Release x64 empaquetado y sin empaquetar. Comprueba recursos nativos, licencias, publicación, trimming y el aviso IL2104 si persiste. Registra límites del host y conserva los ensayos de la fase 7 original. La publicación externa queda fuera de esta tarea.
+
+### Futuro sin planificar · Interfaces para videojuegos 2D y 3D en tiempo real
+
+**Exploración sin fecha, sin tareas activas y sin compromiso de backend.** Mantener este apartado fuera de la secuencia de implementación. La meta sería dibujar menús, HUD, inventarios y paneles interactivos sobre una escena viva o dentro del mundo 3D.
+
+**Primer prototipo 2D.** Separaría el reloj, la entrada y el destino de dibujo de la ventana WinUI. El juego entregaría tiempo de cuadro, viewport y eventos al motor de UI. Reutilizaría RenderScene y SkiaRenderer sobre un SKCanvas del anfitrión, con guardado y restauración de estado. Probaría un HUD con barra de vida, minimapa y menú de pausa. Actualizaría datos dinámicos por separado y conservaría capas estáticas. El juego controlaría la presentación para evitar dos bucles y dos sincronizaciones verticales.
+
+**Integración 3D.** Dejaría geometría, cámaras, profundidad, iluminación y materiales al motor 3D. Usaría Skia para pintar la interfaz 2D. Para un HUD en pantalla, compondría tras la escena. Para un panel dentro del mundo, renderizaría a una textura con alfa y la aplicaría a una malla. Convertiría el impacto de un rayo en coordenadas UV y después en DIPs para reutilizar hit testing, scroll y foco.
+
+**Interoperabilidad.** Primero comprobaría compatibilidad de dispositivo, formatos, espacio de color, alfa premultiplicado, origen de textura y sincronización entre productor y consumidor. En Windows estudiaría un recurso compartido compatible con D3D11 y ANGLE si el backend lo permite. Evitaría lecturas GPU→CPU por cuadro. Usaría copia explícita como referencia experimental si compartir recursos fuera inviable. Probaría pérdida de dispositivo, resize, vida útil y propiedad de cada recurso.
+
+**Decisión futura.** Compararía el juego solo, con HUD y con panel 3D. Mediría coste adicional de CPU/GPU, latencia, VRAM, copias y percentiles de cuadro. Evaluaría mando, ratón, teclado, captura de entrada y escalado de resolución. Solo después elegiría una integración concreta y un presupuesto de rendimiento.

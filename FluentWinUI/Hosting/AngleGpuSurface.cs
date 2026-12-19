@@ -95,8 +95,8 @@ internal sealed partial class AngleGpuSurface : IDisposable
 
     internal void Present()
     {
-        _surface!.Flush();
-        _skia!.Flush();
+        // One submission for the target before ANGLE presents it. Do not wait for GPU completion.
+        _surface!.Flush(submit: true, synchronous: false);
         if (Egl.SwapBuffers(_display, _windowSurface) == 0)
             throw Failure("presentar el cuadro");
     }
@@ -141,7 +141,7 @@ internal sealed partial class AngleGpuSurface : IDisposable
         {
             _gl = GRGlInterface.CreateGles(Egl.GetProcAddress) ??
                 throw new InvalidOperationException("Skia no pudo cargar OpenGL ES de ANGLE.");
-            _skia = GRContext.CreateGl(_gl) ??
+            _skia = GRContext.CreateGl(_gl, new GRContextOptions { GlyphCacheTextureMaximumBytes = 2 * 1024 * 1024 }) ??
                 throw new InvalidOperationException("Skia no pudo crear el contexto GPU.");
         }
         else
