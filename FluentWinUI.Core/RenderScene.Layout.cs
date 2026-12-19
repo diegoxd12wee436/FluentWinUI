@@ -123,13 +123,16 @@ public sealed partial class RenderScene
         slot = new UiRect(Position((double)slot.X + margin.Left), Position((double)slot.Y + margin.Top),
             Coordinate((double)slot.Width - horizontalMargin), slot.Height);
         var padding = layout.Padding;
-        var text = MeasureLabel(node, textMeasurer);
+        var typography = node.Style.Typography;
+        bool fitText = typography.Wrap || typography.Ellipsis;
+        var text = fitText ? default : MeasureLabel(node, textMeasurer);
         var icon = node.Style.Icon;
         double iconWidth = icon is { } glyph ? (double)glyph.Size + (node.DisplayText.Length == 0 ? 0 : glyph.Gap) : 0;
         double indicatorWidth = ControlIndicatorWidth(node);
         double desiredWidth = node.IsButton && node.Children.Length == 0 && !fillWidth &&
-            layout.HorizontalAlignment != Align.Stretch
-            ? Math.Max(160, Coordinate(PreferredLabelWidth(node, text, textMeasurer) + iconWidth + indicatorWidth + 24 + padding.Left + padding.Right))
+            layout.HorizontalAlignment != Align.Stretch && layout.Width is null
+            ? Math.Max(160, Coordinate(PreferredLabelWidth(node, fitText ? MeasureLabel(node, textMeasurer) : text, textMeasurer) +
+                iconWidth + indicatorWidth + 24 + padding.Left + padding.Right))
             : slot.Width;
         if (layout.Width is null && layout.HorizontalAlignment is Align.Start or Align.Center or Align.End &&
             (node.IsButton || node.TextBox is not null || node.Text.Length > 0))
@@ -154,14 +157,28 @@ public sealed partial class RenderScene
         float innerWidth = Coordinate((double)width - padding.Left - padding.Right);
         layout = ResolveResponsiveLayout(node, innerWidth);
 
+        float? heightLimit = fixedHeight ?? layout.MaximumHeight;
+        double bottomReserve = padding.Bottom;
+        if (fitText)
+        {
+            float labelWidth = FittedLabelWidth(node, width, innerWidth, heightLimit, padding.Left, padding.Right);
+            if (node.Control?.Kind == ControlKind.Slider && width > 24)
+                bottomReserve = Math.Max(bottomReserve, 17);
+            text = MeasureLabel(node, textMeasurer,
+                Coordinate(labelWidth - iconWidth - (node.IsButton ? 24 : 0)),
+                heightLimit is float maxHeight
+                    ? Coordinate((double)maxHeight - padding.Top - bottomReserve)
+                    : float.PositiveInfinity);
+        }
+
         float minimumHeight = node.TextBox is { } editor ? editor.AcceptsReturn ? 104 : 64
             : node.IsButton ? 44 : node.Text.Length > 0 ? 32 : 0;
-        float labelHeight = Math.Max(minimumHeight, Coordinate(text.Height + (node.IsButton ? 12d : 0)));
+        double labelExtra = node.IsButton ? Math.Max(12, bottomReserve - padding.Bottom) : 0;
+        float labelHeight = Math.Max(minimumHeight, Coordinate(text.Height + labelExtra));
         if (icon is { } labelIcon)
             labelHeight = Math.Max(labelHeight, labelIcon.Size);
         if (node.TextBox is not null && fixedHeight is null)
             labelHeight = Math.Max(labelHeight, Coordinate((double)layout.MinimumHeight - padding.Top - padding.Bottom));
-        float? heightLimit = fixedHeight ?? layout.MaximumHeight;
         if (heightLimit is float limit)
         {
             float available = Coordinate((double)limit - padding.Top - padding.Bottom);
@@ -634,7 +651,8 @@ public sealed partial class RenderScene
     private static float Coordinate(double value) => (float)Math.Clamp(value, 0, float.MaxValue);
     private static float Position(double value) => (float)Math.Clamp(value, -float.MaxValue, float.MaxValue);
 
-    private static TextMeasurement MeasureLabel(RenderNode node, ITextMeasurer? textMeasurer)
+    private static TextMeasurement MeasureLabel(RenderNode node, ITextMeasurer? textMeasurer,
+        float maxWidth = float.PositiveInfinity, float maxHeight = float.PositiveInfinity)
     {
         string text = node.DisplayText;
         if (text.Length == 0)
@@ -642,21 +660,45 @@ public sealed partial class RenderScene
 
         var style = node.Style.Typography;
         if (textMeasurer is not null)
-            return textMeasurer.MeasureText(text, style);
+            return float.IsFinite(maxWidth) ? textMeasurer.MeasureText(text, style, maxWidth, maxHeight)
+                : textMeasurer.MeasureText(text, style);
 
-        float height = 0;
+        double lineCount = 0;
         int widest = 0;
+        double advance = style.Size * .55;
+        double columns = Math.Max(1, Math.Floor(maxWidth / advance));
         foreach (var line in text.AsSpan().EnumerateLines())
         {
-            height += style.LineHeight ?? style.Size * 1.2f;
+            lineCount += style.Wrap ? Math.Max(1, Math.Ceiling(line.Length / columns)) : 1;
             widest = Math.Max(widest, line.Length);
         }
 
-        return new(Coordinate(widest * (double)style.Size * .55), height);
+        return new(Math.Min(maxWidth, Coordinate(widest * advance)),
+            Math.Min(maxHeight, Coordinate(lineCount * (style.LineHeight ?? style.Size * 1.2f))));
     }
 
     private static double ControlIndicatorWidth(RenderNode node) =>
         node.Control?.Kind is ControlKind.Checkbox or ControlKind.Radio or ControlKind.Dropdown ? ChoiceIndicatorSpace : 0;
+
+    private static float FittedLabelWidth(RenderNode node, float width, float innerWidth, float? height,
+        float leftPadding, float rightPadding)
+    {
+        switch (node.Control?.Kind)
+        {
+            case ControlKind.Checkbox:
+            case ControlKind.Radio:
+                float size = Math.Min(18, Math.Min(width, height ?? 44) - 6);
+                return size <= 0 ? innerWidth :
+                    innerWidth - Math.Max(0, Math.Min(12, (width - size) / 2) + size + 4 - leftPadding);
+            case ControlKind.Dropdown when width > 28 && (height ?? 44) > 14:
+                return innerWidth - Math.Max(0, 26 - rightPadding);
+            case ControlKind.Toggle when node.Control is { } toggle:
+                float track = Math.Min(toggle.ToggleAppearance.Width ?? toggle.ToggleMetrics.Width, width - 16);
+                return track > 0 ? innerWidth - Math.Max(0, track + 15 - rightPadding) : innerWidth;
+            default:
+                return innerWidth;
+        }
+    }
 
     private static double PreferredLabelWidth(RenderNode node, TextMeasurement label, ITextMeasurer? textMeasurer)
     {

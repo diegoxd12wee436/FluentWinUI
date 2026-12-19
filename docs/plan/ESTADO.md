@@ -362,7 +362,8 @@ La fase actual es la 5 de `docs/plan/PLAN.md`. Los temas Claro, Oscuro y Sistema
 
 | Bloque | Avance verificado |
 | --- | --- |
-| A1–A6 | Transformaciones de pintura, valores dinámicos, animaciones en bucle, degradados, sombras en capas, radios por esquina y bordes. A7, texto avanzado, sigue pendiente. |
+| A1–A6 | Transformaciones de pintura, valores dinámicos, animaciones en bucle, degradados, sombras en capas, radios por esquina y bordes. |
+| A7 | Ajuste al ancho y puntos suspensivos opcionales. Verificados en layout y raster con el Smoke de Release. |
 | B1–B4 | Límites y alineación, Grid de filas y columnas con spans, desplazamiento general y reflujo por contenedor. B5, flujo con salto de línea y proporción, sigue pendiente. |
 | C1–C3 | Capa superior, casillas, radios, tooltips, desplegables, pestañas, progreso, insignias y estado deshabilitado. |
 | D1–D3 | Navegación por teclado, arrastre y swipe, y cursores. Se verificaron teclado y ratón en la app empaquetada. La prueba táctil de D2 sigue pendiente. |
@@ -370,6 +371,12 @@ La fase actual es la 5 de `docs/plan/PLAN.md`. Los temas Claro, Oscuro y Sistema
 | E1–E2 | `52ee558` migró los colores por defecto. `7ad15f1` añadió tokens de espaciado, radios, tipografía, duración y color. Pasaron el Smoke de Release y la compilación Release x64. |
 | E3 | El Smoke de Release verificó las variantes y la prioridad de tema, variante, propiedades locales y estado en paletas clara, oscura y de alto contraste. La compilación Release x64 pasó con la advertencia de recorte IL2104 de SkiaSharp. |
 | F | La galería WinUI abierta aplicó texto, color de hover y espaciado con .NET Hot Reload. Conservó el foco, el interruptor activado y el desplazamiento de la lista. El Smoke de Release comprobó la reconciliación de escena. |
+
+### Ajuste y truncamiento de texto
+
+`WrapText()` ajusta la etiqueta a su ancho disponible. Conserva los saltos explícitos y divide las palabras largas entre grafemas. `TextEllipsis()` muestra `…` si una línea desborda el ancho o quedan líneas fuera de la altura disponible. Las opciones son independientes y se activan por elemento.
+
+El Smoke de Release midió **0 bytes administrados** en 256 repintados con la caché caliente y **0 bytes** en 256 cuadros que alternaron entre dos anchos ya medidos. Medir y dibujar 256 anchos distintos asignó **325 712 bytes administrados**. Al recorrer más anchos, la caché se mantuvo en su límite de 512 entradas.
 
 ### Edición en vivo en la galería
 

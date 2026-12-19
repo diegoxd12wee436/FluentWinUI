@@ -27,6 +27,8 @@ public readonly record struct TextStyle
     public bool Italic { get; internal init; }
     public float? LineHeight { get; internal init; }
     public float LetterSpacing { get; internal init; }
+    public bool Wrap { get; internal init; }
+    public bool Ellipsis { get; internal init; }
 }
 
 public readonly record struct TextMeasurement(float Width, float Height);
@@ -34,4 +36,7 @@ public readonly record struct TextMeasurement(float Width, float Height);
 public interface ITextMeasurer
 {
     TextMeasurement MeasureText(string text, TextStyle style);
+
+    TextMeasurement MeasureText(string text, TextStyle style, float maxWidth, float maxHeight) =>
+        MeasureText(text, style);
 }

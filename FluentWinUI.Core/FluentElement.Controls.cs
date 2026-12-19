@@ -144,6 +144,19 @@ public sealed class ElementControl
     public string? GetDropdownLabel(int index) => DropdownItems?[index];
     internal Func<double?>? ProgressSource { get; init; }
     internal ToggleAppearance ToggleAppearance { get; init; }
+    internal (float Width, float Height, float Radius, float Inset, bool Outlined) ToggleMetrics => Variant switch
+    {
+        ToggleVariant.Compact => (31, 16, 8, 2, false),
+        ToggleVariant.Pill => (52, 24, 12, 3, false),
+        ToggleVariant.Square => (42, 20, 3, 3, false),
+        ToggleVariant.Outline => (43, 20, 10, 4, true),
+        ToggleVariant.Soft => (48, 22, 8, 5, false),
+        ToggleVariant.Bold => (51, 27, 13, 2, false),
+        ToggleVariant.Minimal => (34, 12, 6, 1, true),
+        ToggleVariant.Segmented => (50, 20, 5, 2, true),
+        ToggleVariant.Contrast => (48, 25, 12, 4, true),
+        _ => (44, 22, 11, 3, false)
+    };
     internal string[]? DropdownItems { get; init; }
     internal ChoiceSelection? ChoiceSelection { get; private set; }
     internal int ChoiceIndex { get; private set; }

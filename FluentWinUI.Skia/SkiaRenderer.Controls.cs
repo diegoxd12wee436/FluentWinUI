@@ -24,19 +24,7 @@ public sealed partial class SkiaRenderer
         }
         else if (node.Control is { Kind: ControlKind.Toggle } toggle)
         {
-            var (width, height, radius, inset, outlined) = toggle.Variant switch
-            {
-                ToggleVariant.Compact => (31f, 16f, 8f, 2f, false),
-                ToggleVariant.Pill => (52f, 24f, 12f, 3f, false),
-                ToggleVariant.Square => (42f, 20f, 3f, 3f, false),
-                ToggleVariant.Outline => (43f, 20f, 10f, 4f, true),
-                ToggleVariant.Soft => (48f, 22f, 8f, 5f, false),
-                ToggleVariant.Bold => (51f, 27f, 13f, 2f, false),
-                ToggleVariant.Minimal => (34f, 12f, 6f, 1f, true),
-                ToggleVariant.Segmented => (50f, 20f, 5f, 2f, true),
-                ToggleVariant.Contrast => (48f, 25f, 12f, 4f, true),
-                _ => (44f, 22f, 11f, 3f, false)
-            };
+            var (width, height, radius, inset, outlined) = toggle.ToggleMetrics;
             var appearance = toggle.ToggleAppearance;
             width = MathF.Min(appearance.Width ?? width, rect.Width - 16);
             height = MathF.Min(appearance.Height ?? height, rect.Height - 6);
