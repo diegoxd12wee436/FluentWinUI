@@ -360,23 +360,35 @@ El Smoke de Release verificó reflujo, foco y orden de tabulación, márgenes, l
 
 ## Pendientes
 
+- D2 · Validación de arrastre y swipe en WinUI bloqueada por falta de pantalla táctil. Windows devolvió `GetSystemMetrics(94) = 0x0` y `GetSystemMetrics(95) = 0`, y `pnputil /enum-devices /connected /class HIDClass /deviceids` no identificó una pantalla táctil conectada.
 - Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
 
 ## Retomar el roadmap
 
-La fase actual es la 5 de `docs/plan/PLAN.md`. Los temas Claro, Oscuro y Sistema entraron en `main` mediante el PR #2. La rama de trabajo posterior es `origin/codex/paint-transforms`.
+Este es el estado de la fase 5 de `docs/plan/PLAN.md` al preparar el traspaso a la fase 6. Los temas Claro, Oscuro y Sistema entraron en `main` mediante el PR #2. La rama de trabajo posterior es `origin/codex/paint-transforms`.
 
 | Bloque | Avance verificado |
 | --- | --- |
 | A1–A6 | Transformaciones de pintura, valores dinámicos, animaciones en bucle, degradados, sombras en capas, radios por esquina y bordes. |
-| A7 | Ajuste al ancho y puntos suspensivos opcionales. Verificados en layout y raster con el Smoke de Release. |
-| B1–B5 | Límites y alineación, Grid de filas y columnas con spans, desplazamiento general, reflujo por contenedor y flujo con salto de línea y proporción. |
+| A7 | `b3ee839` añade ajuste al ancho y puntos suspensivos opcionales. Pasaron el Smoke de Release en layout y raster y la compilación WinUI Release x64, con la advertencia IL2104 de SkiaSharp. |
+| B1–B5 | Límites y alineación, Grid de filas y columnas con spans, desplazamiento general y reflujo por contenedor. `29e8471` añade el flujo con salto de línea y proporción, verificado en el Smoke de Release y con la compilación WinUI Release x64. |
 | C1–C3 | Capa superior, casillas, radios, tooltips, desplegables, pestañas, progreso, insignias y estado deshabilitado. |
 | D1–D3 | Navegación por teclado, arrastre y swipe, y cursores. Se verificaron teclado y ratón en la app empaquetada. La prueba táctil de D2 sigue pendiente. |
 | D4 | `753b88e` guarda lo verificado de UI Automation, Narrador, alto contraste, movimiento reducido y Cantera en ventanas compactas. La prueba de Windows al 200 % quedó aplazada. |
 | E1–E2 | `52ee558` migró los colores por defecto. `7ad15f1` añadió tokens de espaciado, radios, tipografía, duración y color. Pasaron el Smoke de Release y la compilación Release x64. |
-| E3 | El Smoke de Release verificó las variantes y la prioridad de tema, variante, propiedades locales y estado en paletas clara, oscura y de alto contraste. La compilación Release x64 pasó con la advertencia de recorte IL2104 de SkiaSharp. |
-| F | La galería WinUI abierta aplicó texto, color de hover y espaciado con .NET Hot Reload. Conservó el foco, el interruptor activado y el desplazamiento de la lista. El Smoke de Release comprobó la reconciliación de escena. |
+| E3 | `093e22f` añade variantes reutilizables. El Smoke de Release verificó la prioridad de tema, variante, propiedades locales y estado en paletas clara, oscura y de alto contraste. La compilación Release x64 pasó con la advertencia de recorte IL2104 de SkiaSharp. |
+| F | `a4e0595` añade .NET Hot Reload. La galería WinUI abierta aplicó texto, color de hover y espaciado. Conservó el foco, el interruptor activado y el desplazamiento de la lista. El Smoke de Release comprobó la reconciliación de escena. |
+| Rendimiento de scroll | `5289c02` redujo un 6,2 % las asignaciones administradas durante scroll en GPU. La tabla anterior contiene los resultados de CPU, RAM privada y caché de GPU para ambos backends. |
+
+### Próximo chat en modo Goal
+
+**Fase 6 · Escenas de aceptación.** Revisar primero Cantera, el launcher existente, frente a los criterios de aceptación de la fase 6. Identificar el primer caso pendiente que pueda verificarse en este equipo y trabajar una tarea a la vez. Después quedan las escenas de música y productividad.
+
+D2 se retoma cuando haya una pantalla táctil. En la ventana WinUI quedan por probar los umbrales del arrastre y del swipe, la cancelación y la supresión del clic al soltar después de un arrastre. La prueba de Cantera con Windows al 200 % sigue aplazada.
+
+Mensaje para pegar en el próximo chat
+
+> Continúa FluentWinUI en modo Goal en `codex/paint-transforms`. Lee «Próximo chat en modo Goal» en `docs/plan/ESTADO.md` y la fase 6 de `docs/plan/PLAN.md`. Empieza por el primer caso pendiente de aceptación de Cantera que pueda verificarse en este equipo. Documenta solo las verificaciones y mediciones realizadas y crea un commit al completar la tarea. Deja D2 pendiente de una pantalla táctil y mantén aplazada la prueba de Cantera con Windows al 200 %.
 
 ### Ajuste y truncamiento de texto
 
