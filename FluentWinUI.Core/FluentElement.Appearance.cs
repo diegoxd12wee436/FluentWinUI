@@ -120,7 +120,8 @@ public partial class FluentElement
         return this;
     }
 
-    /// <summary>Selects the button's palette variant. Local color settings override the variant.</summary>
+    /// <summary>Selects the shared button surface for a button, checkbox, radio option or dropdown.</summary>
+    /// <remarks>Local style settings override the variant.</remarks>
     public FluentElement UseButtonTheme(FluentButtonVariant variant = FluentButtonVariant.Standard)
     {
         if (!Enum.IsDefined(variant))
@@ -145,7 +146,17 @@ public partial class FluentElement
         bool defaultFill = plainButton && _gradient is null && _gradientFill is null && _background is null &&
             _backgroundToken is null && _paintBackground is null;
         bool themedForeground = _isCard || _buttonVariant is not null || defaultFill || (_isButton && _backgroundToken is not null);
-        bool accent = _buttonVariant == FluentButtonVariant.Accent;
+        (ThemeColor? fill, ThemeColor text, ThemeColor hover, ThemeColor pressed) = _buttonVariant switch
+        {
+            FluentButtonVariant.Accent => (ThemeColor.AccentButton, ThemeColor.OnAccent,
+                ThemeColor.AccentButtonHover, ThemeColor.AccentButtonPressed),
+            FluentButtonVariant.Danger => (ThemeColor.DangerButton, ThemeColor.OnDanger,
+                ThemeColor.DangerButtonHover, ThemeColor.DangerButtonPressed),
+            FluentButtonVariant.Subtle or FluentButtonVariant.Outline => ((ThemeColor?)null, ThemeColor.Text,
+                ThemeColor.ButtonHover, ThemeColor.ButtonPressed),
+            _ => (ThemeColor.Button, ThemeColor.Text, ThemeColor.ButtonHover, ThemeColor.ButtonPressed)
+        };
+        bool outline = _buttonVariant == FluentButtonVariant.Outline && _border is null;
         return new ElementStyle(
             _background ?? default,
             _foreground ?? (_isButton ? new UiColor(255, 255, 255) : new UiColor(27, 30, 35)),
@@ -155,21 +166,19 @@ public partial class FluentElement
             CornerRadii = _cornerRadii,
             HoverScale = _hoverScale,
             HasCustomForeground = _foreground is not null || _foregroundToken is not null || _paintForeground is not null,
-            BackgroundToken = _backgroundToken ?? (defaultFill
-                ? accent ? ThemeColor.AccentButton : ThemeColor.Button : null),
+            BackgroundToken = _backgroundToken ?? (defaultFill ? fill : null),
             ForegroundToken = _foregroundToken ?? (themedForeground && _foreground is null && _paintForeground is null
-                ? accent ? ThemeColor.OnAccent : ThemeColor.Text : null),
-            HoverToken = _hoverToken ?? (defaultFill && _hover is null
-                ? accent ? ThemeColor.AccentButtonHover : ThemeColor.ButtonHover : null),
+                ? text : null),
+            HoverToken = _hoverToken ?? (defaultFill && _hover is null ? hover : null),
             PressedToken = _pressedToken ?? (defaultFill && _hover is null && _hoverToken is null
-                ? accent ? ThemeColor.AccentButtonPressed : ThemeColor.ButtonPressed : null),
-            BorderToken = _borderToken,
+                ? pressed : null),
+            BorderToken = outline ? ThemeColor.Border : _borderToken,
             ThemedFocus = _isButton,
             Typography = _typography,
             TextAlignment = _textAlignment,
             Gradient = _gradient,
             GradientFill = _gradientFill,
-            Border = _border,
+            Border = _border ?? (outline ? new ElementBorder(default, 1) : default),
             Shadow = _shadow,
             ShadowLayers = _shadowLayers?.ToArray(),
             Backdrop = _backdrop,

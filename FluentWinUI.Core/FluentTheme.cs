@@ -29,13 +29,20 @@ public enum ThemeColor
     Warning,
     Danger,
     Muted,
-    Scrim
+    Scrim,
+    DangerButton,
+    DangerButtonHover,
+    DangerButtonPressed,
+    OnDanger
 }
 
 public enum FluentButtonVariant
 {
     Standard,
-    Accent
+    Accent,
+    Subtle,
+    Outline,
+    Danger
 }
 
 /// <summary>The semantic colors of an effective light or dark theme.</summary>
@@ -75,8 +82,9 @@ public sealed class FluentPalette
                     ThemeColor.Text or ThemeColor.SecondaryText or ThemeColor.Border or
                         ThemeColor.AccentText or ThemeColor.Focus or ThemeColor.Muted or
                         ThemeColor.Success or ThemeColor.Warning or ThemeColor.Danger => contrast.Text,
-                    ThemeColor.AccentButton or ThemeColor.AccentButtonHover or ThemeColor.AccentButtonPressed => contrast.Highlight,
-                    ThemeColor.OnAccent => contrast.HighlightText,
+                    ThemeColor.AccentButton or ThemeColor.AccentButtonHover or ThemeColor.AccentButtonPressed or
+                        ThemeColor.DangerButton or ThemeColor.DangerButtonHover or ThemeColor.DangerButtonPressed => contrast.Highlight,
+                    ThemeColor.OnAccent or ThemeColor.OnDanger => contrast.HighlightText,
                     ThemeColor.TextDisabled => contrast.DisabledText,
                     _ => throw new ArgumentOutOfRangeException(nameof(token))
                 };
@@ -103,6 +111,10 @@ public sealed class FluentPalette
                 ThemeColor.Warning             => (0x745000, 0xF6CA74),
                 ThemeColor.Danger              => (0xA42636, 0xFFA4AC),
                 ThemeColor.Muted               => (0x526763, 0xA7BCB7),
+                ThemeColor.DangerButton         => (0xA42636, 0xFFA4AC),
+                ThemeColor.DangerButtonHover    => (0x8D2030, 0xFFC4C9),
+                ThemeColor.DangerButtonPressed  => (0x721927, 0xEF8591),
+                ThemeColor.OnDanger             => (0xFFFFFF, 0x321019),
                 _ => throw new ArgumentOutOfRangeException(nameof(token))
             };
             int rgb = IsDark ? dark : light;

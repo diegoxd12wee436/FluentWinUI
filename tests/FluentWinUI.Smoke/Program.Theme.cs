@@ -78,6 +78,7 @@ internal static partial class Program
         Require(scene.Hovered?.Id == "hover", "A hover token participates in hit testing on a plain element.");
         CheckDefaultControlColors(renderer);
         CheckDesignTokens(renderer, contrastPalette);
+        CheckSharedVariants(renderer, contrastPalette);
         Console.WriteLine("Semantic colors, theme changes and button states passed.");
 
         void Draw()
@@ -91,6 +92,67 @@ internal static partial class Program
             var (centerX, centerY) = Center(box);
             Require(bitmap.GetPixel((int)centerX, (int)centerY) == new SKColor(color.Red, color.Green, color.Blue, color.Alpha),
                 $"The fill of {box.Node.Id} matches the current style.");
+        }
+    }
+
+    private static void CheckSharedVariants(SkiaRenderer renderer, FluentPalette contrastPalette)
+    {
+        var scene = new RenderScene();
+        bool enabled = true;
+        FluentElement.Panel("variants").HStack(8).Child(
+            FluentElement.Button("standard").Size(64, 40),
+            FluentElement.Checkbox("subtle").Size(64, 40).UseButtonTheme(FluentButtonVariant.Subtle),
+            FluentElement.Dropdown("outline", ["A", "B"]).Size(64, 40).UseButtonTheme(FluentButtonVariant.Outline),
+            FluentElement.Radio("local").Size(64, 40).Border(ThemeColor.Danger, 0)
+                .UseButtonTheme(FluentButtonVariant.Outline),
+            FluentElement.Button("danger-default").Size(64, 40).UseButtonTheme(FluentButtonVariant.Danger),
+            FluentElement.Button("danger").Size(64, 40).Background("#123456")
+                .UseButtonTheme(FluentButtonVariant.Danger).Hover("#654321")
+                .PressedColor(ThemeColor.DangerButtonPressed).TextColor(ThemeColor.AccentText)
+                .BorderRadius(0).Enabled(() => enabled)).Apply(scene);
+        using var bitmap = new SKBitmap(448, 56);
+        using var canvas = new SKCanvas(bitmap);
+        scene.Arrange(bitmap.Width, bitmap.Height, renderer);
+        var danger = FindBox(scene, "danger");
+        var (x, y) = Center(danger);
+
+        foreach (var palette in new[] { FluentPalette.Light, FluentPalette.Dark, contrastPalette })
+        {
+            scene.Palette = palette;
+            Require(Style("standard").Background == palette[ThemeColor.Button] &&
+                Style("subtle").Background.Alpha == 0 && !Style("subtle").Border.IsVisible &&
+                Style("outline").Background.Alpha == 0 && Style("outline").Border.Color == palette[ThemeColor.Border] &&
+                !Style("local").Border.IsVisible, "Named surfaces override theme defaults and accept a local border.");
+            Require(Style("danger-default").Background == palette[ThemeColor.DangerButton] &&
+                Style("danger-default").Foreground == palette[ThemeColor.OnDanger] &&
+                Style("danger-default").HoverBackground == palette[ThemeColor.DangerButtonHover] &&
+                Style("danger").Foreground == palette[ThemeColor.AccentText] &&
+                Style("danger").FocusColor == palette[ThemeColor.Focus], "Local foreground and themed focus resolve together.");
+            CheckPixel((int)x, (int)y, UiColor.Parse("#123456"));
+            scene.MovePointer(x, y);
+            CheckPixel((int)x, (int)y, UiColor.Parse("#654321"));
+            scene.PressPointer(x, y);
+            CheckPixel((int)x, (int)y, palette[ThemeColor.DangerButtonPressed]);
+            Require(scene.Focused == danger.Node, "Press gives the styled button focus.");
+            CheckPixel((int)danger.Bounds.X, (int)y, palette[ThemeColor.Focus]);
+            enabled = false;
+            scene.RefreshEnabled();
+            CheckPixel((int)x, (int)y, palette[ThemeColor.Button]);
+            Require(scene.Focused is null && scene.Pressed is null && scene.Hovered is null &&
+                !scene.PressPointer(x, y), "Disabled state wins over the local and variant appearance and blocks input.");
+            enabled = true;
+            scene.RefreshEnabled();
+            scene.LeavePointer();
+        }
+
+        ElementStyle Style(string id) => FindBox(scene, id).Node.ResolvePaintStyle(scene.Palette);
+
+        void CheckPixel(int x, int y, UiColor color)
+        {
+            canvas.Clear(SKColors.Transparent);
+            renderer.Draw(canvas, scene);
+            Require(bitmap.GetPixel(x, y) == new SKColor(color.Red, color.Green, color.Blue, color.Alpha),
+                $"Expected {color} at ({x}, {y}) in the variant state.");
         }
     }
 

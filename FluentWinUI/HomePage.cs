@@ -25,7 +25,7 @@ public sealed partial class HomePage : FluentPage
         FluentElement.Button("open-motion").Text("Animación").Size(114, 34)
             .UseButtonTheme().OnClick(OpenMotion).Apply(heading);
         FluentElement.Button("open-popup").Text("Menú").Size(88, 34)
-            .UseButtonTheme().OnClick(OpenPopupExample).Apply(heading);
+            .UseButtonTheme(FluentButtonVariant.Subtle).OnClick(OpenPopupExample).Apply(heading);
         heading.Apply(page);
         AddButtonSamples(page);
 
@@ -40,7 +40,8 @@ public sealed partial class HomePage : FluentPage
             .ToggleSize(58, 22)
             .Ripple().Apply(widgets);
         FluentElement.Checkbox("checkbox", isChecked: null, isThreeState: true).Text("Seleccionar todo").Apply(widgets);
-        FluentElement.Dropdown("language", ["Español", "English", "Français", "Português"]).Text("Idioma").Width(154).Apply(widgets);
+        FluentElement.Dropdown("language", ["Español", "English", "Français", "Português"]).Text("Idioma").Width(154)
+            .UseButtonTheme(FluentButtonVariant.Outline).Apply(widgets);
         double progress = .35;
         FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad")
             .OnValueChanged(value => progress = value / 100).Apply(widgets);
@@ -133,9 +134,7 @@ public sealed partial class HomePage : FluentPage
             .Apply(buttons);
 
         FluentElement.Button("preview").Style(ButtonStyle).Text("Vista previa")
-            .Background(ThemeColor.SurfaceRaised).TextColor(ThemeColor.AccentText)
-            .Border(ThemeColor.Border, BorderLineStyle.Dashed).BorderRadius(Radius.Control)
-            .Hover(ThemeColor.ButtonHover).Animate(AnimationCurve.EaseInOut, 170)
+            .UseButtonTheme(FluentButtonVariant.Outline).Animate(AnimationCurve.EaseInOut, 170)
             .OnClick(() => ShowMessage("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible."))
             .Apply(buttons);
 
@@ -151,6 +150,7 @@ public sealed partial class HomePage : FluentPage
             .Apply(buttons);
 
         FluentElement.Checkbox("allow-save", isChecked: true).Text("Permitir guardar").Width(174)
+            .UseButtonTheme(FluentButtonVariant.Subtle)
             .OnCheckedChanged(value => canSave = value == true).Apply(buttons);
         buttons.Apply(parent);
 

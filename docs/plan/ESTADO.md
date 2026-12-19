@@ -27,7 +27,9 @@ FluentElement.Panel("panel").Background(ThemeColor.SurfaceRaised).Border(ThemeCo
     .Apply(window);
 ```
 
-`Button(...)` y `.AsButton()` usan la variante estándar por defecto. `UseButtonTheme(...)` permite seleccionar la variante de acento. Las variantes definen colores de reposo, hover, presión y foco. Cada propiedad local puede usar un token distinto o un color explícito. Un fondo local conserva su color base al hacer hover salvo que se configure `Hover`. La presión oscurece ese fondo por defecto y `PressedColor` permite elegir un token.
+`Button(...)` y `.AsButton()` usan la variante estándar por defecto. `UseButtonTheme(...)` permite compartir `Standard`, `Accent`, `Subtle`, `Outline` y `Danger` entre botones, casillas, opciones de radio y desplegables. `Subtle` tiene fondo transparente en reposo, `Outline` añade el borde del tema y `Danger` usa colores semánticos de acción destructiva.
+
+El tema suministra los colores de la variante. Las propiedades locales tienen prioridad sobre la variante y el renderizador aplica el estado al final. Un fondo local conserva su color base al hacer hover salvo que se configure `Hover`. La presión oscurece ese fondo por defecto y `PressedColor` permite elegir un token. El foco usa el borde del tema y el estado deshabilitado atenua el texto y el fondo interactivo.
 
 En Cantera Release x64 abierto con identidad de paquete, se probaron Claro, Oscuro y Sistema con el backend Raster. En Sistema se cambió Windows de Oscuro a Claro y de vuelta a Oscuro sin cerrar Cantera. El fondo, la barra de título, Ajustes y los botones temáticos se actualizaron en vivo. «Jugar» conservó sus colores explícitos. «Partida preparada» y la tarjeta seleccionada «Refugio al anochecer» se mantuvieron durante todos los cambios.
 
@@ -341,6 +343,7 @@ La fase actual es la 5 de `docs/plan/PLAN.md`. Los temas Claro, Oscuro y Sistema
 | D1–D3 | Navegación por teclado, arrastre y swipe, y cursores. Se verificaron teclado y ratón en la app empaquetada. La prueba táctil de D2 sigue pendiente. |
 | D4 | `753b88e` guarda lo verificado de UI Automation, Narrador, alto contraste, movimiento reducido y Cantera en ventanas compactas. La prueba de Windows al 200 % quedó aplazada. |
 | E1–E2 | `52ee558` migró los colores por defecto. `7ad15f1` añadió tokens de espaciado, radios, tipografía, duración y color. Pasaron el Smoke de Release y la compilación Release x64. |
+| E3 | El Smoke de Release verificó las variantes y la prioridad de tema, variante, propiedades locales y estado en paletas clara, oscura y de alto contraste. La compilación Release x64 pasó con la advertencia de recorte IL2104 de SkiaSharp. |
 
 ### Próximo chat en modo Goal
 

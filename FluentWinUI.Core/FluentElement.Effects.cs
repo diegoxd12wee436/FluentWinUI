@@ -4,7 +4,7 @@ public partial class FluentElement
 {
     private LinearGradient? _gradient;
     private ElementGradient? _gradientFill;
-    private ElementBorder _border;
+    private ElementBorder? _border;
     private ThemeColor? _borderToken;
     private ElementShadow _shadow;
     private List<ElementShadow>? _shadowLayers;
