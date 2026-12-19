@@ -5,10 +5,11 @@ namespace FluentWinUI;
 
 public sealed partial class HomePage
 {
-    private static void AddCustomDrawing(FluentElement parent)
+    private float _diamondPosition = .32f;
+
+    private void AddCustomDrawing(FluentElement parent)
     {
         const float radius = 15;
-        float position = .32f;
         float grabOffset = 0;
         bool dragging = false;
 
@@ -51,7 +52,7 @@ public sealed partial class HomePage
                     case ElementPointerEventKind.Released when dragging:
                         var (start, end) = Track(point.Width);
                         if (end > start)
-                            position = Math.Clamp((point.X - grabOffset - start) / (end - start), 0, 1);
+                            _diamondPosition = Math.Clamp((point.X - grabOffset - start) / (end - start), 0, 1);
                         dragging = input.Kind == ElementPointerEventKind.Moved;
                         break;
                     case ElementPointerEventKind.Canceled:
@@ -65,7 +66,7 @@ public sealed partial class HomePage
         float CenterX(float width)
         {
             var (start, end) = Track(width);
-            return start + (end - start) * position;
+            return start + (end - start) * _diamondPosition;
         }
 
         static (float Start, float End) Track(float width)

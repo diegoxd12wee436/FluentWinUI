@@ -16,6 +16,11 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
     private XamlRoot? _observedXamlRoot;
     private double _rasterizationScale;
     private bool _popupFocusDirty;
+#if DEBUG
+    private Action? _compose;
+    private RenderScene? _pendingComposition;
+    private int _reloadQueued;
+#endif
 
     public FluentSurface()
     {
@@ -88,6 +93,9 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceLoaded(object sender, RoutedEventArgs e)
     {
+#if DEBUG
+        FluentHotReload.Applied += QueueRecomposition;
+#endif
         ObserveSystemTheme(true);
         ApplyTheme();
         if (_renderer is null)
@@ -105,6 +113,9 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
     {
+#if DEBUG
+        FluentHotReload.Applied -= QueueRecomposition;
+#endif
         ObserveSystemTheme(false);
         ClearTextBoxes();
         ObserveXamlRoot(null);
@@ -150,10 +161,68 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     public void Add(RenderNode node)
     {
+#if DEBUG
+        if (_pendingComposition is { } pending)
+        {
+            pending.Add(node);
+            return;
+        }
+#endif
         _scene.Add(node);
         _layoutDirty = true;
         RequestFrame();
     }
+
+    internal void SetComposition(Action compose)
+    {
+#if DEBUG
+        _compose = compose;
+#endif
+        compose();
+    }
+
+#if DEBUG
+    private void QueueRecomposition()
+    {
+        if (Interlocked.Exchange(ref _reloadQueued, 1) == 0 && !DispatcherQueue.TryEnqueue(Recompose))
+            Volatile.Write(ref _reloadQueued, 0);
+    }
+
+    private void Recompose()
+    {
+        Volatile.Write(ref _reloadQueued, 0);
+        if (_renderer is null || _compose is null)
+            return;
+
+        var composition = new RenderScene();
+        _pendingComposition = composition;
+        try
+        {
+            _compose();
+            _scene.ReplaceComposition(composition);
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+            return;
+        }
+        finally
+        {
+            _pendingComposition = null;
+        }
+
+        _popupFocusDirty = XamlRoot is { } root &&
+            FocusManager.GetFocusedElement(root) is { } focused &&
+            (ReferenceEquals(focused, this) || IsEditorSource(focused));
+        if (_activePointer is not null)
+        {
+            _activePointer = null;
+            _scrollGesture = null;
+            ReleasePointerCaptures();
+        }
+        InvalidateSceneLayout();
+    }
+#endif
 
     internal void ShowPopup(FluentElement content, bool anchorToFocus) =>
         _scene.ShowPopup(content, anchorToFocus ? _scene.Focused : null);

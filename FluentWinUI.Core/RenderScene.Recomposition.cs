@@ -1,0 +1,102 @@
+namespace FluentWinUI.Core;
+
+public sealed partial class RenderScene
+{
+    /// <summary>Replaces the composition while retaining state for compatible nodes with the same sibling ID.</summary>
+    /// <remarks>Call Arrange after replacement. Open popups and active pointer gestures are dismissed.</remarks>
+    public void ReplaceComposition(RenderScene composition)
+    {
+        ArgumentNullException.ThrowIfNull(composition);
+        if (ReferenceEquals(this, composition))
+            return;
+
+        var focus = _popups.Count == 0 ? Focused : _popups[0].PreviousFocus;
+        RenderNode? nextFocus = null;
+        var nextVirtualLists = new Dictionary<RenderNode, VirtualListState>();
+        MatchChildren(_roots, composition._roots);
+
+        bool pointerInScene = _pointerInScene && _pressed is null && _customCapture is null;
+        CancelPointer();
+        _pointerInScene = pointerInScene;
+        ClearFocus();
+        DismissTooltip();
+        FinishAnimations();
+        bool hadPopups = IsPopupOpen;
+        _popups.Clear();
+        _virtualLists.Clear();
+        foreach (var (node, state) in nextVirtualLists)
+            _virtualLists.Add(node, state);
+        _roots.Clear();
+        _roots.AddRange(composition._roots);
+        _boxes.Clear();
+        _scrollViewports.Clear();
+        _scrollbarPaintOrder.Clear();
+        _disabledNodes.Clear();
+        _nextDisabledNodes.Clear();
+        Focused = nextFocus;
+
+        if (hadPopups)
+            PopupChanged?.Invoke(this, EventArgs.Empty);
+
+        void MatchChildren(IReadOnlyList<RenderNode> previous, IReadOnlyList<RenderNode> next)
+        {
+            var byId = previous.ToDictionary(node => node.Id, StringComparer.Ordinal);
+            foreach (var node in next)
+                if (byId.TryGetValue(node.Id, out var old))
+                    MatchNode(old, node);
+        }
+
+        void MatchNode(RenderNode old, RenderNode node)
+        {
+            if (old.Id != node.Id || old.Control?.Kind != node.Control?.Kind || old.IsButton != node.IsButton ||
+                old.IsCard != node.IsCard || (old.TextBox is null) != (node.TextBox is null) ||
+                old.IsRadioGroup != node.IsRadioGroup || old.IsTabGroup != node.IsTabGroup ||
+                (old.VirtualList is null) != (node.VirtualList is null) ||
+                (old.ScrollPosition is null) != (node.ScrollPosition is null))
+                return;
+
+            if (old == focus)
+                nextFocus = node;
+            if (old.ScrollPosition is { } oldScroll && node.ScrollPosition is { } scroll)
+                scroll.Offset = oldScroll.Offset;
+            if (old.TextBox is { } oldText && node.TextBox is { } text)
+                text.RestoreText(oldText.Text);
+            if (old.ChoiceSelection is { } oldGroup && node.ChoiceSelection is { } group)
+            {
+                int index = Array.FindIndex(group.Options, option => option.Id == oldGroup.Selected.Id);
+                if (index >= 0)
+                    group.Select(index);
+            }
+            if (old.Control is { ChoiceSelection: null, IsProgressIndicator: false } oldControl &&
+                node.Control is { ChoiceSelection: null } control)
+            {
+                if (control.DropdownItems is { } labels)
+                {
+                    int oldIndex = (int)oldControl.Value;
+                    int index = oldIndex < labels.Length && labels[oldIndex] == oldControl.SelectedLabel
+                        ? oldIndex : Array.IndexOf(labels, oldControl.SelectedLabel);
+                    if (index >= 0)
+                        control.SetValue(index);
+                }
+                else if (control.Kind != ControlKind.Checkbox || oldControl.IsChecked is not null || control.IsThreeState)
+                    control.SetValue(oldControl.Value);
+            }
+
+            if (node.VirtualList is { } list && _virtualLists.TryGetValue(old, out var oldState))
+            {
+                var state = new VirtualListState();
+                state.Position.Offset = oldState.Position.Offset;
+                foreach (var (index, oldRow) in oldState.Rows)
+                {
+                    if (index >= list.ItemCount)
+                        continue;
+                    var row = list.CreateItem(index).CreateNode();
+                    state.Rows.Add(index, row);
+                    MatchNode(oldRow, row);
+                }
+                nextVirtualLists.Add(node, state);
+            }
+            MatchChildren(old.Children, node.Children);
+        }
+    }
+}

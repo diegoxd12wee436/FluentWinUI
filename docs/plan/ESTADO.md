@@ -29,7 +29,7 @@ FluentElement.Panel("panel").Background(ThemeColor.SurfaceRaised).Border(ThemeCo
 
 `Button(...)` y `.AsButton()` usan la variante estándar por defecto. `UseButtonTheme(...)` permite compartir `Standard`, `Accent`, `Subtle`, `Outline` y `Danger` entre botones, casillas, opciones de radio y desplegables. `Subtle` tiene fondo transparente en reposo, `Outline` añade el borde del tema y `Danger` usa colores semánticos de acción destructiva.
 
-El tema suministra los colores de la variante. Las propiedades locales tienen prioridad sobre la variante y el renderizador aplica el estado al final. Un fondo local conserva su color base al hacer hover salvo que se configure `Hover`. La presión oscurece ese fondo por defecto y `PressedColor` permite elegir un token. El foco usa el borde del tema y el estado deshabilitado atenua el texto y el fondo interactivo.
+El tema suministra los colores de la variante. Las propiedades locales tienen prioridad sobre la variante y el renderizador aplica el estado al final. Un fondo local conserva su color base al hacer hover salvo que se configure `Hover`. La presión oscurece ese fondo por defecto y `PressedColor` permite elegir un token. El foco usa el borde del tema y el estado deshabilitado atenúa el texto y el fondo interactivo.
 
 En Cantera Release x64 abierto con identidad de paquete, se probaron Claro, Oscuro y Sistema con el backend Raster. En Sistema se cambió Windows de Oscuro a Claro y de vuelta a Oscuro sin cerrar Cantera. El fondo, la barra de título, Ajustes y los botones temáticos se actualizaron en vivo. «Jugar» conservó sus colores explícitos. «Partida preparada» y la tarjeta seleccionada «Refugio al anochecer» se mantuvieron durante todos los cambios.
 
@@ -327,13 +327,12 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Completar E3 y F, en ese orden, según los criterios de la sección «Próximo chat en modo Goal».
-2. Medir CPU, GPU y memoria durante scroll en una escena grande.
-3. Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
+1. Medir CPU, GPU y memoria durante scroll en una escena grande.
+2. Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
 
 ## Retomar el roadmap
 
-La fase actual es la 5 de `docs/plan/PLAN.md`. Los temas Claro, Oscuro y Sistema entraron en `main` mediante el PR #2. El trabajo posterior está publicado en `origin/codex/paint-transforms`, con `7ad15f1` como último commit de implementación.
+La fase actual es la 5 de `docs/plan/PLAN.md`. Los temas Claro, Oscuro y Sistema entraron en `main` mediante el PR #2. La rama de trabajo posterior es `origin/codex/paint-transforms`.
 
 | Bloque | Avance verificado |
 | --- | --- |
@@ -344,15 +343,24 @@ La fase actual es la 5 de `docs/plan/PLAN.md`. Los temas Claro, Oscuro y Sistema
 | D4 | `753b88e` guarda lo verificado de UI Automation, Narrador, alto contraste, movimiento reducido y Cantera en ventanas compactas. La prueba de Windows al 200 % quedó aplazada. |
 | E1–E2 | `52ee558` migró los colores por defecto. `7ad15f1` añadió tokens de espaciado, radios, tipografía, duración y color. Pasaron el Smoke de Release y la compilación Release x64. |
 | E3 | El Smoke de Release verificó las variantes y la prioridad de tema, variante, propiedades locales y estado en paletas clara, oscura y de alto contraste. La compilación Release x64 pasó con la advertencia de recorte IL2104 de SkiaSharp. |
+| F | La galería WinUI abierta aplicó texto, color de hover y espaciado con .NET Hot Reload. Conservó el foco, el interruptor activado y el desplazamiento de la lista. El Smoke de Release comprobó la reconciliación de escena. |
 
-### Próximo chat en modo Goal
+### Edición en vivo en la galería
 
-1. **E3 · Variantes reutilizables.** Añadir variantes con nombre a más controles. El roadmap propone `Subtle`, `Outline` y `Danger` como ejemplos. Demostrar con una prueba el orden de resolución **tema → variante → propiedades locales → estado**, incluidos hover, presión, foco y deshabilitado.
-2. **F · Edición en vivo con Hot Reload.** Reconstruir la escena al aplicar el cambio de .NET y reconciliar los elementos con ID estable para conservar el estado de la escena. Verificar con la galería abierta que cambian el texto de **Guardar**, su color de hover y el espaciado. Documentar las ediciones verificadas y cuáles requieren reiniciar.
+Para reproducir la prueba, usar una sesión de PowerShell con arranque directo en Debug x64. El lanzador WinApp abrió la galería durante la prueba, pero `dotnet watch` avisó que los cambios no se aplicarían a ese proceso.
 
-Mensaje para pegar en el próximo chat
+```powershell
+$env:EnableWinAppRunSupport = 'false'
+$env:WindowsPackageType = 'None'
+$env:Platform = 'x64'
+dotnet watch --project FluentWinUI/FluentWinUI.csproj -- run --no-launch-profile
+```
 
-> Continúa FluentWinUI en modo Goal en la rama `codex/paint-transforms`. Lee primero `docs/plan/ESTADO.md`, en especial «Próximo chat en modo Goal», y la fase 5 de `docs/plan/PLAN.md`. Completa las dos tareas consecutivas E3 y F, una a la vez, con pruebas y un commit por tarea. Publica los commits en `origin/codex/paint-transforms` y registra únicamente las comprobaciones realizadas. Mantén aplazada la prueba de escala de D4.
+Con la galería abierta, en `HomePage.AddButtonSamples` se cambió `Guardar` por `Guardar cambios`, se añadió el color de hover `#E8A640` y se cambió el espaciado de la fila de 10 a 26 DIPs. La misma ventana mostró los tres cambios. El interruptor «Activar» siguió activado y con foco, y la lista virtualizada siguió mostrando el elemento 000004 como primera fila completa.
+
+`dotnet watch` aplicó también la incorporación de un parámetro opcional a `AddButtonSamples`. Agregar `IDisposable` a `HomePage` con una implementación explícita exigió reiniciar y produjo ENC0014 y ENC0081. Se revirtieron las ediciones de prueba.
+
+Al aplicar metadatos, el host ejecuta la composición registrada en el hilo de UI. Los nodos compatibles se emparejan por ID entre hermanos. El host conserva la instancia de la página o ventana y traslada el estado compatible de los controles, el foco y el desplazamiento. Las ventanas registran su composición con `SetComposition`. La recomposición cierra los menús emergentes y cancela los gestos activos.
 
 ## Compilar y probar
 

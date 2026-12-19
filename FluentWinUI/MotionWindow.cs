@@ -16,7 +16,11 @@ internal sealed class MotionWindow : FluentWindow
         AppWindow.Resize(new Windows.Graphics.SizeInt32(390, 268));
         SetBackground(FluentElement.Panel("motion-background").Background(ThemeColor.Surface));
         Closed += (_, _) => _ring.Dispose();
+        SetComposition(Compose);
+    }
 
+    private void Compose()
+    {
         FluentElement.Panel("motion-demo").VStack(16).Child(
             FluentElement.Button("toggle-motion").Text("Mostrar u ocultar anillo").Size(215, 40)
                 .UseButtonTheme().OnClick(() => SetIndicatorVisible(!_showIndicator)),

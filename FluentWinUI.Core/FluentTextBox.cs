@@ -33,6 +33,8 @@ public sealed class FluentTextBox : FluentElement
 
     public event Action<string>? TextChanged;
 
+    internal void RestoreText(string value) => _value = value;
+
     public FluentTextBox OnTextChanged(Action<string> handler)
     {
         ArgumentNullException.ThrowIfNull(handler);

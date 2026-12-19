@@ -30,7 +30,7 @@ internal sealed class LauncherWindow : FluentWindow
         host.Loaded += SizeWindow;
         Closed += (_, _) => _artwork.Dispose();
         SetBackground(FluentElement.Panel("window-background").Background(ThemeColor.SurfaceInset));
-        Compose();
+        SetComposition(Compose);
     }
 
     private void Compose() =>

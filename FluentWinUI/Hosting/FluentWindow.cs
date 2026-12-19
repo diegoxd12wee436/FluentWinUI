@@ -56,6 +56,13 @@ public partial class FluentWindow : Window, IFluentParent
 
     public void Add(RenderNode node) => _surface.Add(node);
 
+    /// <summary>Composes the window content and registers it for .NET Hot Reload in Debug.</summary>
+    protected void SetComposition(Action compose)
+    {
+        ArgumentNullException.ThrowIfNull(compose);
+        _surface.SetComposition(compose);
+    }
+
     internal void SetBackground(FluentElement background) => _surface.SetPageBackground(background, default);
 
     /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>

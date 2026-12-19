@@ -9,6 +9,9 @@ public sealed partial class HomePage : FluentPage
     private const float GalleryRowHeight = 38;
     private bool _showingConfirmation;
     private bool _measuringIdle;
+    private bool _canSave = true;
+    private double _progress = .35;
+    private bool _loading;
     private LauncherWindow? _launcher;
     private MotionWindow? _motionWindow;
 
@@ -42,9 +45,8 @@ public sealed partial class HomePage : FluentPage
         FluentElement.Checkbox("checkbox", isChecked: null, isThreeState: true).Text("Seleccionar todo").Apply(widgets);
         FluentElement.Dropdown("language", ["Español", "English", "Français", "Português"]).Text("Idioma").Width(154)
             .UseButtonTheme(FluentButtonVariant.Outline).Apply(widgets);
-        double progress = .35;
         FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad")
-            .OnValueChanged(value => progress = value / 100).Apply(widgets);
+            .OnValueChanged(value => _progress = value / 100).Apply(widgets);
         FluentElement.Button("toast").Text("Notificación").Badge("3").Margin(0, 0, 18, 0).Ripple().OnClick(() =>
         {
             if (!FluentNotification.Show("FluentWinUI", "Pulsa para abrir la galería.", "open-gallery"))
@@ -70,12 +72,11 @@ public sealed partial class HomePage : FluentPage
             new("Vista", FluentElement.Toggle("gallery-details").Text("Mostrar detalles").Width(216)),
             new("Opciones", FluentElement.Checkbox("gallery-labels", isChecked: true).Text("Mostrar etiquetas").Width(216))])
             .Text("Pestañas de ejemplo").TextColor(ThemeColor.Text).Apply(page);
-        bool loading = false;
         FluentElement.Panel("progress-examples").HStack(Space.M).Child(
-            FluentElement.ProgressBar("progress-bar").Text("Progreso lineal").Width(210).VAlign(Align.Center).Progress(() => progress),
+            FluentElement.ProgressBar("progress-bar").Text("Progreso lineal").Width(210).VAlign(Align.Center).Progress(() => _progress),
             FluentElement.ProgressRing("progress-ring").Text("Progreso circular").VAlign(Align.Center)
-                .Progress(() => loading ? null : progress),
-            FluentElement.Toggle("progress-loading").Text("Cargando").Width(170).OnToggled(value => loading = value)).Apply(page);
+                .Progress(() => _loading ? null : _progress),
+            FluentElement.Toggle("progress-loading").Text("Cargando").Width(170).OnToggled(value => _loading = value)).Apply(page);
         page.Apply(this);
     }
 
@@ -123,10 +124,9 @@ public sealed partial class HomePage : FluentPage
     private void AddButtonSamples(FluentElement parent)
     {
         var buttons = FluentElement.Panel("button-samples").HStack(10);
-        bool canSave = true;
 
         FluentElement.Button("save").Style(ButtonStyle).Text("Guardar")
-            .Enabled(() => canSave)
+            .Enabled(() => _canSave)
             .Tooltip("Prueba la acción del botón Guardar.")
             .UseButtonTheme(FluentButtonVariant.Accent).BorderRadius(10).Shadow("#48000000", offsetY: 2, blur: 6)
             .Hover(scale: 1.025).Animate(AnimationCurve.EaseOut, 145)
@@ -151,7 +151,7 @@ public sealed partial class HomePage : FluentPage
 
         FluentElement.Checkbox("allow-save", isChecked: true).Text("Permitir guardar").Width(174)
             .UseButtonTheme(FluentButtonVariant.Subtle)
-            .OnCheckedChanged(value => canSave = value == true).Apply(buttons);
+            .OnCheckedChanged(value => _canSave = value == true).Apply(buttons);
         buttons.Apply(parent);
 
         static void ButtonStyle(FluentElement button) => button.FontSize(14).FontWeight(TextWeight.SemiBold).Ripple();

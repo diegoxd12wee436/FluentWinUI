@@ -61,6 +61,6 @@ public abstract partial class FluentPage : Page, IFluentParent
     private void ComposeOnce(object sender, RoutedEventArgs e)
     {
         Loaded -= ComposeOnce;
-        Compose();
+        _surface.SetComposition(Compose);
     }
 }
