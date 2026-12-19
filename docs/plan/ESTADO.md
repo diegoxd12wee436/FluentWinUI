@@ -325,16 +325,31 @@ Procesos nuevos y alternados con `--report-render`, en una copia aislada. Para l
 
 ## Pendientes
 
-1. Continuar con E3 del roadmap, variantes reutilizables y orden de resolución de estilos.
+1. Completar E3 y F, en ese orden, según los criterios de la sección «Próximo chat en modo Goal».
 2. Medir CPU, GPU y memoria durante scroll en una escena grande.
 3. Retomar más adelante la validación de Cantera con Windows al 200 %. El traslado entre monitores queda fuera de la validación local porque el equipo dispone de una sola pantalla.
 
 ## Retomar el roadmap
 
-- La fase de temas y tokens quedó integrada en `main` mediante el PR #2. Se verificaron los tres modos en Cantera empaquetado, el seguimiento del tema de Windows y la conservación de partida y tarjeta.
-- El trabajo posterior está en `codex/paint-transforms`. Las secciones anteriores documentan A, B, C y las pruebas de D1 y D2. D1 cubrió la navegación con teclado en Cantera empaquetado. D2 verificó los arrastres con ratón y la activación posterior con Enter. La prueba táctil queda pendiente.
-- D3 añadió `.Cursor(...)` y el ejemplo `ResizeEW`. La suite de Release y la prueba del cambio de cursor sobre el rombo de la galería empaquetada pasaron.
-- La fase actual está en la fila 5 de `docs/plan/PLAN.md`. El roadmap detallado está en el texto adjunto al chat original. E1 migró los colores por defecto y E2 añadió tokens de diseño reutilizables. La siguiente tarea es E3, **Variantes reutilizables**.
+La fase actual es la 5 de `docs/plan/PLAN.md`. Los temas Claro, Oscuro y Sistema entraron en `main` mediante el PR #2. El trabajo posterior está publicado en `origin/codex/paint-transforms`, con `7ad15f1` como último commit de implementación.
+
+| Bloque | Avance verificado |
+| --- | --- |
+| A1–A6 | Transformaciones de pintura, valores dinámicos, animaciones en bucle, degradados, sombras en capas, radios por esquina y bordes. A7, texto avanzado, sigue pendiente. |
+| B1–B4 | Límites y alineación, Grid de filas y columnas con spans, desplazamiento general y reflujo por contenedor. B5, flujo con salto de línea y proporción, sigue pendiente. |
+| C1–C3 | Capa superior, casillas, radios, tooltips, desplegables, pestañas, progreso, insignias y estado deshabilitado. |
+| D1–D3 | Navegación por teclado, arrastre y swipe, y cursores. Se verificaron teclado y ratón en la app empaquetada. La prueba táctil de D2 sigue pendiente. |
+| D4 | `753b88e` guarda lo verificado de UI Automation, Narrador, alto contraste, movimiento reducido y Cantera en ventanas compactas. La prueba de Windows al 200 % quedó aplazada. |
+| E1–E2 | `52ee558` migró los colores por defecto. `7ad15f1` añadió tokens de espaciado, radios, tipografía, duración y color. Pasaron el Smoke de Release y la compilación Release x64. |
+
+### Próximo chat en modo Goal
+
+1. **E3 · Variantes reutilizables.** Añadir variantes con nombre a más controles. El roadmap propone `Subtle`, `Outline` y `Danger` como ejemplos. Demostrar con una prueba el orden de resolución **tema → variante → propiedades locales → estado**, incluidos hover, presión, foco y deshabilitado.
+2. **F · Edición en vivo con Hot Reload.** Reconstruir la escena al aplicar el cambio de .NET y reconciliar los elementos con ID estable para conservar el estado de la escena. Verificar con la galería abierta que cambian el texto de **Guardar**, su color de hover y el espaciado. Documentar las ediciones verificadas y cuáles requieren reiniciar.
+
+Mensaje para pegar en el próximo chat
+
+> Continúa FluentWinUI en modo Goal en la rama `codex/paint-transforms`. Lee primero `docs/plan/ESTADO.md`, en especial «Próximo chat en modo Goal», y la fase 5 de `docs/plan/PLAN.md`. Completa las dos tareas consecutivas E3 y F, una a la vez, con pruebas y un commit por tarea. Publica los commits en `origin/codex/paint-transforms` y registra únicamente las comprobaciones realizadas. Mantén aplazada la prueba de escala de D4.
 
 ## Compilar y probar
 
