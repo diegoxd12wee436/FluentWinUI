@@ -2,11 +2,11 @@ namespace FluentWinUI.Core;
 
 public sealed partial class RenderScene
 {
-    private PointerGesture? _pointerGesture;
+    private PointerGesture _pointerGesture;
 
-    internal bool RoutesTouchToGesture(float x, float y) => _pointerGesture?.AcceptsMotion(x, y) == true;
+    internal bool RoutesTouchToGesture(float x, float y) => _pointerGesture.Active && _pointerGesture.AcceptsMotion(x, y);
 
-    private sealed class PointerGesture
+    private struct PointerGesture
     {
         private static readonly TimeSpan VelocityWindow = TimeSpan.FromMilliseconds(100);
         private readonly RenderNode _node;
@@ -29,6 +29,8 @@ public sealed partial class RenderScene
             _startY = _sampleY = y;
             _sampleTime = clock.GetTimestamp();
         }
+
+        public readonly bool Active => _node is not null;
 
         public bool AcceptsMotion(float x, float y)
         {

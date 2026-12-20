@@ -1,6 +1,6 @@
 # Plan de FluentWinUI
 
-**Siguiente sesión de optimización · M3.** Consulta el [mapa de rendimiento](RENDIMIENTO.md) para medir pintura dinámica en 6A.5. Ya están documentados [M1 y M2 antes y después](../../benchmarks/RESULTS.md#layout-m1-y-m2) y el [benchmark de scroll frente a XAML](../../benchmarks/RESULTS.md). Las trazas de presentación física de 6A.3 siguen pendientes. Una tarea por sesión.
+**Siguiente sesión de optimización · M9 · Ampliar la comparación.** Consulta el [mapa de rendimiento](RENDIMIENTO.md) y [M8 · arranque y ciclo de vida](../../benchmarks/LIFECYCLE.md). Empieza por una pareja funcional de construcción de escena en Release x64 frente a XAML, con datos crudos y las cesiones de [M6](../../benchmarks/INPUT.md). Se mantienen pendientes el cambio real de DPI entre monitores, IME, Narrador y las trazas físicas de 6A.3. Siguen disponibles [M7](../../benchmarks/HOST.md), [M5](../../benchmarks/TEXT.md), [M4](../../benchmarks/IMAGES.md), [M3](../../benchmarks/UPDATES.md), [M1 y M2](../../benchmarks/RESULTS.md#layout-m1-y-m2) y [scroll frente a XAML](../../benchmarks/RESULTS.md). Una tarea por sesión.
 
 **Estado al 13 de diciembre de 2026.** La base de integración incluye Cantera, layout adaptable con columnas explícitas, edición de texto nativa y temas en vivo. [ESTADO.md](ESTADO.md) registra las comprobaciones y la fase en curso.
 
@@ -255,7 +255,8 @@ dotnet run --project FluentWinUI/FluentWinUI.csproj -c Release --no-build --no-l
 
 Para las siguientes casillas reutiliza el ejecutor. Cada escenario necesita su pareja XAML idiomática, prueba de paridad, datos deterministas y reporte. Usa virtualización y composición nativas donde correspondan. Si hay diferencias de calidad o semántica, publica dos perfiles separados.
 
-- [ ] **6A.5 · Actualización localizada.** Cambia un indicador de tamaño fijo entre 2 000 elementos. Repite con texto que modifica su tamaño. Cuenta nodos medidos, distribuidos y dibujados, CPU por cambio y latencia hasta la presentación. Primer candidato a investigar para 10×.
+- [x] **6A.5 · Actualización localizada.** [M3 con indicadores fijo y variable entre 2 000 elementos](../../benchmarks/UPDATES.md). Medidos CPU, llamadas al medidor en la fila, cajas distribuidas y repintadas y tiempo hasta el callback. El mejor resultado fue 4,10× en CPU frente a XAML.
+- [ ] **6A.5 · Presentación física.** Correlacionar los cambios con las trazas de 6A.3. Ampliar la duración y alternar el caso inicial para separar el coste de arranque.
 - [ ] **6A.6 · Construcción.** Compara 1 000 botones con acciones y foco equivalentes. Mide por separado construir, montar, primer layout, primera presentación y memoria. Repite con un dashboard de 50 tarjetas para representar una app normal.
 - [ ] **6A.7 · Densidad gráfica.** Dibuja 10 000 primitivas visibles con la misma geometría, recorte y calidad. Distingue primitivas gráficas de controles interactivos. Compara también una implementación XAML agrupada cuando proceda.
 - [ ] **6A.8 · Movimiento.** Anima 100 elementos con duración, curvas y distancias idénticas. Incluye composición nativa en XAML. Mide intervalos P50/P95/P99, cuadros perdidos, CPU y GPU con frecuencia de pantalla registrada.

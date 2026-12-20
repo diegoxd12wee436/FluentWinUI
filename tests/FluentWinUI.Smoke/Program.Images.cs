@@ -59,6 +59,7 @@ internal static partial class Program
 
             CheckImageCachePressure();
             CheckInlineIcons(imagePath);
+            CheckImageUpdates();
             Console.WriteLine("PNG loading, image fit, rounded clip, invalid files and pixel cache budget passed.");
 
             void Paint(RenderScene scene)
@@ -72,6 +73,62 @@ internal static partial class Program
             File.Delete(imagePath);
             File.Delete(invalidPath);
         }
+    }
+
+    private static void CheckImageUpdates()
+    {
+        using var files = new ImageFixtures();
+        using var renderer = new SkiaRenderer();
+        using var baseline = new SkiaRenderer();
+        using var actual = SKSurface.Create(new SKImageInfo(1344, 800));
+        using var expected = SKSurface.Create(new SKImageInfo(1344, 800));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        var task = renderer.PreloadImageAsync(files.Paths[0], 140, 95, ImageFit.Stretch, cancelled.Token);
+        Require(task.IsCanceled && renderer.RasterImageCacheBytes == 0, "Cancelled preloads publish no pixels.");
+        var loads = files.Paths.Select(path => renderer.PreloadImageAsync(path, 140, 95, ImageFit.Stretch));
+        Require(Task.WhenAll(loads).GetAwaiter().GetResult().All(success => success), "Preload PNG and SVG cards.");
+        long loaded = renderer.RasterImageCacheBytes;
+        Require(!renderer.PreloadImageAsync(files.Paths[0] + ".missing", 140, 95).GetAwaiter().GetResult() &&
+            renderer.RasterImageCacheBytes == loaded, "A failed preload preserves the cache.");
+        var scene = new RenderScene();
+        double opacity = 1;
+        files.Build(scene, () => opacity);
+        scene.Arrange(672, 400, renderer);
+        Require(scene.CanRedrawRegion && !scene.CanRedrawGpuRegion, "Use raster damage and direct GPU drawing on shadowed cards.");
+        foreach (float scale in new[] { 1.25f, 1f, 1.5f, 2f, 1.25f })
+        {
+            foreach (var surface in new[] { actual, expected })
+            {
+                surface.Canvas.ResetMatrix();
+                surface.Canvas.Scale(scale);
+            }
+            foreach (double alpha in new[] { 1d, .5, 0, .25, 1 })
+            {
+                opacity = alpha;
+                Require(renderer.TryDrawUpdated(actual.Canvas, scene, default, SKColors.White, out int count, null, true),
+                    "Shadowed image cards should support local painting.");
+                if (alpha == .5) Require(count < scene.Boxes.Length, "Do not redraw the full gallery.");
+                expected.Canvas.Clear(SKColors.White);
+                baseline.Draw(expected.Canvas, scene);
+                using var a = actual.PeekPixels();
+                using var b = expected.PeekPixels();
+                if (!a.GetPixelSpan().SequenceEqual(b.GetPixelSpan()))
+                {
+                    var got = a.GetPixelSpan<SKColor>();
+                    var want = b.GetPixelSpan<SKColor>();
+                    int mismatches = 0;
+                    for (int i = 0; i < got.Length; i++)
+                        if (got[i] != want[i] && ++mismatches <= 4)
+                            Console.WriteLine($"Shadow pixel ({i % a.Width},{i / a.Width}) {got[i]} vs {want[i]}");
+                    Require(false, $"Shadow damage at {scale}x and opacity {alpha}, {mismatches} pixels.");
+                }
+            }
+            if (scale == 1.25f && renderer.EstimatedSvgCacheBytes == 0)
+                Require(renderer.RasterImageCacheBytes == loaded, "The first frame reuses all preloaded sizes.");
+        }
+        Require(renderer.EstimatedSvgCacheBytes is > 0 and <= 2 * 1024 * 1024, "Bound the SVG estimate.");
+        Console.WriteLine("Preload, cancellation, PNG/SVG sizing and shadow damage match full redraw.");
     }
 
     private static void CheckInlineIcons(string pngPath)

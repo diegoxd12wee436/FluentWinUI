@@ -1,5 +1,17 @@
 # Comparación de scroll con WinUI XAML
 
+Para medir 20 aperturas de una ventana por proceso, ejecuta `.\benchmarks\Run-Lifecycle.ps1`. Usa `-Collect` en otra serie para comprobar referencias vivas y memoria del adaptador. Con `-ObserveRendered` se cuentan los callbacks de WinUI por separado. Consulta [M8 · arranque y ciclo de vida](LIFECYCLE.md).
+
+Para comparar un formulario de 50 campos en XAML, Raster y GPU, ejecuta `.\benchmarks\Run-Updates.ps1 -HostTest -Rounds 3`. Usa `-InspectHost -Rounds 1` en otra ejecución para comprobar UI Automation desde fuera del proceso. Consulta [M7 · host y accesibilidad](HOST.md) para interpretar los tiempos de edición, foco, scroll, retirada y cierre.
+
+Para comparar la navegación y el puntero en 2 000 botones, ejecuta `.\benchmarks\Run-Updates.ps1 -InputTest -Rounds 3`. La sonda cede el hilo UI por tandas. Consulta [M6 · entrada y gestos](INPUT.md) antes de comparar con las mediciones originales sin pausas.
+
+Para medir 24 textos nuevos por lote en XAML, Raster y GPU, ejecuta `.\benchmarks\Run-Updates.ps1 -Text`. Consulta [M5 · motor de texto](TEXT.md) para el ensayo aislado, la comparación alternada y la verificación de píxeles.
+
+Para comparar las tarjetas PNG y SVG con sombra, ejecuta `.\benchmarks\Run-Updates.ps1 -Images`. Consulta [M4 · imágenes y efectos](IMAGES.md) para las pruebas de DPI, caché, precarga y acrylic.
+
+Para comparar cambios de texto entre 2 000 etiquetas, consulta [M3 · actualización localizada frente a XAML](UPDATES.md). El ensayo de scroll se ejecuta por separado.
+
 Desde la raíz del repositorio, en una sesión PowerShell dedicada con escritorio activo, ejecuta
 
 ```powershell

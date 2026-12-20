@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 using SkiaSharp;
 using Windows.Foundation.Collections;
@@ -12,6 +13,11 @@ internal sealed partial class AngleGpuSurface : IDisposable
     private const uint GlRgba8 = 0x8058;
     private static readonly int[] End = [Egl.None];
     private static readonly Dictionary<nint, int> DisplayOwners = [];
+    [ThreadStatic] private static DisplayLease? _standby;
+#if FLUENT_WINUI_TEST_HOST
+    [ThreadStatic] internal static long SwapTicks;
+    internal static int ActiveDisplays { get { lock (DisplayOwners) return DisplayOwners.Count; } }
+#endif
     private nint _display;
     private nint _context;
     private nint _windowSurface;
@@ -52,6 +58,8 @@ internal sealed partial class AngleGpuSurface : IDisposable
                 _display = display;
             }
 
+            // The new owner is registered before the short-lived lease is released.
+            _standby?.Release();
             VerifyAdapter();
         }
         catch
@@ -84,8 +92,8 @@ internal sealed partial class AngleGpuSurface : IDisposable
         int height = Math.Max(1, (int)Math.Ceiling(logicalHeight * scaleY));
         if (_windowSurface == 0 || width != _width || height != _height || _scaleX != scaleX || _scaleY != scaleY)
             RecreateSurface(panel, width, height, scaleX, scaleY);
-
-        MakeCurrent();
+        else
+            MakeCurrent();
         if (_skia!.IsAbandoned)
             throw new InvalidOperationException("El contexto Skia de ANGLE dejó de estar disponible.");
         paintScaleX = _target!.Width / logicalWidth;
@@ -97,8 +105,14 @@ internal sealed partial class AngleGpuSurface : IDisposable
     {
         // One submission for the target before ANGLE presents it. Do not wait for GPU completion.
         _surface!.Flush(submit: true, synchronous: false);
+#if FLUENT_WINUI_TEST_HOST
+        long swap = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         if (Egl.SwapBuffers(_display, _windowSurface) == 0)
             throw Failure("presentar el cuadro");
+#if FLUENT_WINUI_TEST_HOST
+        SwapTicks += System.Diagnostics.Stopwatch.GetTimestamp() - swap;
+#endif
     }
 
     internal void EndFrame() => Egl.MakeCurrent(_display, 0, 0, 0);
@@ -202,20 +216,70 @@ internal sealed partial class AngleGpuSurface : IDisposable
         if (_context != 0)
             Egl.DestroyContext(_display, _context);
 
+        ReleaseDisplay(_display);
+        _display = 0;
+    }
+
+    // Only retain the initialized display for a burst of windows. The swap chain,
+    // GL context and Skia resources still belong to one window and die with it.
+    internal void KeepDisplayForReopen(DispatcherQueue dispatcher)
+    {
+        if (_display == 0 || _skia is not { IsAbandoned: false } || _standby != null) return;
         lock (DisplayOwners)
         {
-            int remaining = DisplayOwners[_display] - 1;
+            if (DisplayOwners[_display] != 1) return;
+            _standby = new DisplayLease(_display, dispatcher);
+            DisplayOwners[_display]++;
+        }
+    }
+
+    private sealed class DisplayLease
+    {
+        private readonly nint _handle;
+        private readonly DispatcherQueue _dispatcher;
+        private readonly DispatcherQueueTimer _timer;
+
+        internal DisplayLease(nint handle, DispatcherQueue dispatcher)
+        {
+            _handle = handle;
+            _dispatcher = dispatcher;
+            _timer = dispatcher.CreateTimer();
+            _timer.Interval = TimeSpan.FromMilliseconds(750);
+            _timer.IsRepeating = false;
+            _timer.Tick += OnTimeout;
+            dispatcher.ShutdownStarting += OnShutdown;
+            _timer.Start();
+        }
+
+        private void OnTimeout(DispatcherQueueTimer sender, object args) => Release();
+        private void OnShutdown(DispatcherQueue sender, DispatcherQueueShutdownStartingEventArgs args) => Release();
+
+        internal void Release()
+        {
+            if (_standby != this) return;
+            _standby = null;
+            _timer.Stop();
+            _timer.Tick -= OnTimeout;
+            _dispatcher.ShutdownStarting -= OnShutdown;
+            ReleaseDisplay(_handle);
+        }
+    }
+
+    private static void ReleaseDisplay(nint display)
+    {
+        lock (DisplayOwners)
+        {
+            int remaining = DisplayOwners[display] - 1;
             if (remaining == 0)
             {
-                DisplayOwners.Remove(_display);
-                Egl.Terminate(_display);
+                DisplayOwners.Remove(display);
+                Egl.Terminate(display);
             }
             else
             {
-                DisplayOwners[_display] = remaining;
+                DisplayOwners[display] = remaining;
             }
         }
-        _display = 0;
     }
 
     private static InvalidOperationException Failure(string action) =>

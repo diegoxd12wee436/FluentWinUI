@@ -49,6 +49,7 @@ public sealed partial class RenderScene
 
     private void ApplyEnabledChanges(bool refreshPointer)
     {
+        InvalidateNavigation();
         if (ActiveDropdown is { } dropdown && !IsEnabled(dropdown.Owner))
             DismissPopup();
         if (Focused is { } focused && !IsEnabled(focused))

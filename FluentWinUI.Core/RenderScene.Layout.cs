@@ -79,6 +79,7 @@ public sealed partial class RenderScene
         _viewport = new(0, 0, width, height);
         _lastTextIndex = -1;
         _regionSafe = null;
+        InvalidateInputGeometry();
         LayoutVersion++;
         _boxes.Clear();
         _hasEnabledRules = false;

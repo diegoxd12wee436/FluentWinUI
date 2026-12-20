@@ -61,6 +61,8 @@ internal sealed partial class FluentSurface
         if (visible)
         {
             ReadMotionPreference();
+            if (_textBoxes.Count != 0)
+                DispatcherQueue.TryEnqueue(SyncEditorFocus);
             RequestFrame();
         }
         else

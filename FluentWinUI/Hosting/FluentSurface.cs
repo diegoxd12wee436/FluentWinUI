@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.Windows.System.Power;
 
 namespace FluentWinUI.Hosting;
 
@@ -60,13 +59,33 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         LosingFocus += (_, args) =>
         {
             if (!ReferenceEquals(args.NewFocusedElement, this) && !IsEditorSource(args.NewFocusedElement))
+            {
+                // Deactivation can report no next target and subsequently leave
+                // the same native editor focused without another routed GotFocus.
+                if (args.NewFocusedElement is null && _scene.Focused?.TextBox != null)
+                    DispatcherQueue.TryEnqueue(SyncEditorFocus);
                 _scene.ClearFocus();
+            }
             RequestFrame();
         };
         Loaded += OnSurfaceLoaded;
         Unloaded += OnSurfaceUnloaded;
         SizeChanged += (_, _) => RequestFrame();
         ActualThemeChanged += (_, _) => RequestFrame();
+    }
+
+    private void SyncEditorFocus()
+    {
+        if (!_paintVisible || _scene.Focused != null || XamlRoot is not { } root ||
+            FocusManager.GetFocusedElement(root) is not TextBox editor || editor.FocusState == FocusState.Unfocused)
+            return;
+
+        foreach (var (node, native) in _textBoxes)
+        {
+            if (!ReferenceEquals(native.Control, editor) || !native.Visible) continue;
+            if (_scene.FocusNode(node)) RequestFrame();
+            return;
+        }
     }
 
     internal FluentRenderBackend RenderBackend
@@ -101,7 +120,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         if (_renderer is null)
         {
             _renderer = new SkiaRenderer();
-            PowerManager.EnergySaverStatusChanged += OnEnergySaverChanged;
+            ObserveEnergySaver(_renderProfile == FluentRenderProfile.Auto);
             ObserveMotionPreference(true);
         }
         ApplyPowerProfile();
@@ -121,7 +140,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         ObserveXamlRoot(null);
         if (_renderer is not null)
         {
-            PowerManager.EnergySaverStatusChanged -= OnEnergySaverChanged;
+            ObserveEnergySaver(false);
             ObserveMotionPreference(false);
         }
         _activePointer = null;
@@ -131,6 +150,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         ClearPointerCursors();
         _scene.FinishAnimations();
         ListenForAnimationFrames(false);
+        if (_renderProfile == FluentRenderProfile.Performance)
+            _selectedGpu?.KeepDisplayForReopen(DispatcherQueue);
         ResetGpuSelection();
         _renderer?.Dispose();
         _renderer = null;

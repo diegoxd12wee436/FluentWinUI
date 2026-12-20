@@ -53,14 +53,7 @@ public sealed partial class SkiaRenderer
         if (shadow.Color.Alpha == 0 || shadow is { IsInset: true, OffsetX: 0, OffsetY: 0, BlurAmount: 0 })
             return;
 
-        var visibleBounds = rect;
-        if (!shadow.IsInset)
-        {
-            visibleBounds.Offset(shadow.OffsetX, shadow.OffsetY);
-            float support = (float)Math.Min(float.MaxValue, 3d * shadow.BlurAmount + 2);
-            visibleBounds.Inflate(support, support);
-        }
-        if (canvas.QuickReject(visibleBounds))
+        if (canvas.QuickReject(ShadowBounds(rect, shadow)))
             return;
 
         if (cache && (shadow.IsInset || shadow.BlurAmount > 0) &&
@@ -89,6 +82,24 @@ public sealed partial class SkiaRenderer
         {
             canvas.RestoreToCount(saved);
         }
+    }
+
+    // Match the blur support used by the baked shadow, including the sampling border.
+    private static SKRect ShadowBounds(SKRect rect, ElementShadow shadow)
+    {
+        if (shadow.IsInset || shadow.Color.Alpha == 0) return rect;
+        rect.Offset(shadow.OffsetX, shadow.OffsetY);
+        float support = (float)Math.Min(float.MaxValue, 3d * shadow.BlurAmount + 2);
+        rect.Inflate(support, support);
+        return rect;
+    }
+
+    private static SKRect PaintBounds(SKRect rect, ElementStyle style)
+    {
+        var bounds = style.Shadow == default ? rect : SKRect.Union(rect, ShadowBounds(rect, style.Shadow));
+        foreach (ref readonly var shadow in style.AdditionalShadows)
+            bounds = SKRect.Union(bounds, ShadowBounds(rect, shadow));
+        return bounds;
     }
 
     private BakedShadow? GetBakedShadow(SKRect rect, ElementCornerRadii corners, ElementShadow shadow, SKMatrix matrix)

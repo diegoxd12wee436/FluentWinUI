@@ -7,22 +7,31 @@ namespace FluentWinUI.Skia;
 
 public sealed partial class SkiaRenderer
 {
-    private readonly LruCache<FontKey, SKFont> _fonts = new(64, static font => font.Dispose());
-    private readonly LruCache<(string Label, TextStyle Style, float Width, float Height), TextRun> _labels =
-        new(512, DisposeTextRun);
+    private readonly LruCache<FontKey, FontData> _fonts = new(64, static data => data.Font.Dispose());
+    private readonly LruCache<(string Label, TextStyle Style, float Width, float Height), TextRun> _labels;
     // Keep only the lookup key, never a second reference to an evictable native blob.
-    private readonly LruCache<(string, TextStyle, float), FitRange> _fits = new(128);
+    private readonly LruCache<(string, TextStyle, float), FitRange> _fits;
     private readonly List<TextLine> _lineBuffer = [];
+
+    // Reuse only evicted storage, at most one array per common line count.
+    private readonly TextLine[]?[] _spares = new TextLine[33][];
+    private FitRange? _spareFit;
+
+    public SkiaRenderer()
+    {
+        _labels = new(512, DisposeTextRun);
+        _fits = new(128, fit => _spareFit = fit);
+    }
 
     public int CachedTextRunCount => _labels.Count;
     long? ITextMeasurer.MeasurementVersion => 0;
     public int CachedFontCount => _fonts.Count;
 
     public TextMeasurement MeasureText(string text, TextStyle style) =>
-        text.Length == 0 ? default : GetTextRun(text, style).Measurement;
+        text.Length == 0 ? default : MeasureRun(text, style).Measurement;
 
     public TextMeasurement MeasureText(string text, TextStyle style, float maxWidth, float maxHeight) =>
-        text.Length == 0 ? default : GetTextRun(text, style, maxWidth, maxHeight).Measurement;
+        text.Length == 0 ? default : MeasureRun(text, style, maxWidth, maxHeight).Measurement;
 
     private void DrawLabel(SKCanvas canvas, in LayoutBox box, SKRect rect, ElementStyle style)
     {
@@ -86,6 +95,24 @@ public sealed partial class SkiaRenderer
     private TextRun GetTextRun(string text, TextStyle style,
         float maxWidth = float.PositiveInfinity, float maxHeight = float.PositiveInfinity)
     {
+        var run = MeasureRun(text, style, maxWidth, maxHeight);
+        if (run.Lines is not { Length: > 0 } lines || lines[0].Ready)
+            return run;
+
+        // Only the cache owns blobs. A font may already have been evicted since measurement.
+        var font = GetFont(style.Size == 0 ? new TextStyle() : style).Font;
+        foreach (ref var line in lines.AsSpan())
+        {
+            if (line.Blob is null)
+                line.Blob = CreateBlob(text.AsSpan(line.Start, line.Length), line.Ellipsis, font, style.LetterSpacing);
+        }
+        lines[0].Ready = true;
+        return run;
+    }
+
+    private TextRun MeasureRun(string text, TextStyle style,
+        float maxWidth = float.PositiveInfinity, float maxHeight = float.PositiveInfinity)
+    {
         if (style.Size == 0)
             style = new TextStyle();
 
@@ -94,7 +121,6 @@ public sealed partial class SkiaRenderer
         if (!(maxWidth > 0) || !(maxHeight > 0))
             return default;
 
-        var key = (text, style, maxWidth, maxHeight);
         if (TryGetRun(text, style, maxWidth, maxHeight, out var cached))
             return cached;
 
@@ -103,11 +129,10 @@ public sealed partial class SkiaRenderer
             return cached;
 
         var font = GetFont(style);
-        var metrics = font.Metrics;
-        float inkHeight = metrics.Descent - metrics.Ascent;
+        float inkHeight = font.Metrics.Descent - font.Metrics.Ascent;
         float lineHeight = style.LineHeight ?? font.Spacing;
         float firstLineHeight = Math.Max(inkHeight, lineHeight);
-        float baseline = (firstLineHeight - inkHeight) / 2 - metrics.Ascent;
+        float baseline = (firstLineHeight - inkHeight) / 2 - font.Metrics.Ascent;
         int lineLimit = (int)Math.Clamp(1 + Math.Floor(((double)maxHeight - firstLineHeight) / lineHeight), 1, int.MaxValue);
         var lines = float.IsFinite(maxWidth) || float.IsFinite(maxHeight)
             ? CreateFittedLines(text, style, font, maxWidth, maxHeight, lineLimit)
@@ -118,20 +143,28 @@ public sealed partial class SkiaRenderer
 
         var measurement = new TextMeasurement(width, firstLineHeight + (lines.Length - 1) * lineHeight);
         var result = new TextRun(lines, measurement, baseline, lineHeight);
-        _labels.Add(key, result);
+        _labels.Add((text, style, maxWidth, maxHeight), result);
         return result;
     }
 
-    private static TextLine[] CreateLines(string text, SKFont font, float spacing)
+    private TextLine[] CreateLines(string text, FontData font, float spacing)
     {
         int count = 0;
-        foreach (var line in text.AsSpan().EnumerateLines())
+        foreach (var _ in text.AsSpan().EnumerateLines())
             count++;
 
-        var lines = new TextLine[count];
+        var lines = RentLines(count);
         int index = 0;
         foreach (var line in text.AsSpan().EnumerateLines())
-            lines[index++] = CreateLine(line, font, spacing);
+            lines[index++] = MeasureLine(text, line, font.Font, spacing);
+        return lines;
+    }
+
+    private TextLine[] RentLines(int count)
+    {
+        if (count >= _spares.Length || _spares[count] is not { } lines)
+            return new TextLine[count];
+        _spares[count] = null;
         return lines;
     }
 
@@ -158,11 +191,15 @@ public sealed partial class SkiaRenderer
         }
     }
 
-    private TextLine[] CreateFittedLines(string text, TextStyle style, SKFont font, float width, float height, int limit)
+    private TextLine[] CreateFittedLines(string text, TextStyle style, FontData font, float width, float height, int limit)
     {
         var key = (text, style, height);
         if (!_fits.TryGetValue(key, out var range))
-            _fits.Add(key, range = new());
+        {
+            range = _spareFit ?? new();
+            _spareFit = null;
+            _fits.Add(key, range);
+        }
         range.Width = width;
         range.Min = range.PrefixMin = double.NegativeInfinity;
         range.Max = range.PrefixMax = double.PositiveInfinity;
@@ -184,7 +221,8 @@ public sealed partial class SkiaRenderer
                     int wordBreak = fit;
                     while (wordBreak > 0 && !IsBreakSpace(remaining[wordBreak]))
                         wordBreak--;
-                    consumed = wordBreak > 0 ? wordBreak : Math.Max(fit, StringInfo.GetNextTextElementLength(remaining));
+                    consumed = wordBreak > 0 ? wordBreak : fit;
+                    if (consumed == 0) consumed = GraphemeLength(remaining);
                 }
 
                 var line = consumed < remaining.Length ? remaining[..consumed].TrimEnd() : remaining;
@@ -194,9 +232,9 @@ public sealed partial class SkiaRenderer
 
                 bool last = lines.Count + 1 == limit;
                 if (style.Ellipsis && (line.Length > fit || (last && (more || !remaining.IsEmpty))))
-                    lines.Add(CreateEllipsisLine(line, font, style.LetterSpacing, width, range));
+                    lines.Add(CreateEllipsisLine(text, line, font, style.LetterSpacing, width, range));
                 else
-                    lines.Add(CreateLine(line, font, style.LetterSpacing));
+                    lines.Add(MeasureLine(text, line, font.Font, style.LetterSpacing));
                 if (last)
                     return FinishLines();
             } while (!remaining.IsEmpty);
@@ -205,7 +243,8 @@ public sealed partial class SkiaRenderer
 
         TextLine[] FinishLines()
         {
-            var result = lines.ToArray();
+            var result = RentLines(lines.Count);
+            lines.CopyTo(result);
             lines.Clear();
             return result;
         }
@@ -214,10 +253,11 @@ public sealed partial class SkiaRenderer
     private static bool IsBreakSpace(char value) =>
         char.IsWhiteSpace(value) && value is not ('\u00A0' or '\u2007' or '\u202F');
 
-    private static TextLine CreateEllipsisLine(ReadOnlySpan<char> text, SKFont font, float spacing, float width, FitRange range)
+    private static TextLine CreateEllipsisLine(string source, ReadOnlySpan<char> text, FontData font,
+        float spacing, float width, FitRange range)
     {
         const string ellipsis = "…";
-        float markerWidth = range.Marker = font.MeasureText(ellipsis);
+        float markerWidth = range.Marker = font.Advance(ellipsis);
         if (markerWidth > width)
         {
             range.Max = Math.Min(range.Max, markerWidth);
@@ -227,18 +267,18 @@ public sealed partial class SkiaRenderer
         range.Min = Math.Max(range.Min, markerWidth);
         int prefix = FittingPrefix(text, font, spacing, width - markerWidth - spacing,
             ref range.PrefixMin, ref range.PrefixMax);
-        return CreateLine(string.Concat(text[..prefix].TrimEnd(), ellipsis.AsSpan()), font, spacing);
+        return MeasureLine(source, text[..prefix].TrimEnd(), font.Font, spacing, ellipsis: true);
     }
 
-    private static int FittingPrefix(ReadOnlySpan<char> text, SKFont font, float spacing, float width,
+    private static int FittingPrefix(ReadOnlySpan<char> text, FontData font, float spacing, float width,
         ref double min, ref double max)
     {
         double advance = 0;
         int fit = 0;
         while (fit < text.Length)
         {
-            int length = StringInfo.GetNextTextElementLength(text[fit..]);
-            advance += font.MeasureText(text.Slice(fit, length)) + (fit == 0 ? 0 : spacing);
+            int length = GraphemeLength(text[fit..]);
+            advance += font.Advance(text.Slice(fit, length)) + (fit == 0 ? 0 : spacing);
             if (advance > width)
             {
                 max = Math.Min(max, advance);
@@ -250,36 +290,108 @@ public sealed partial class SkiaRenderer
         return fit;
     }
 
-    private static TextLine CreateLine(ReadOnlySpan<char> line, SKFont font, float spacing)
+    // EnumerateLines already split CR/LF. An ASCII base can still take a non-ASCII combining mark.
+    private static int GraphemeLength(ReadOnlySpan<char> text) =>
+        text.Length == 1 || (char.IsAscii(text[0]) && char.IsAscii(text[1]))
+            ? 1 : StringInfo.GetNextTextElementLength(text);
+
+    private static TextLine MeasureLine(string source, ReadOnlySpan<char> line, SKFont font, float spacing,
+        bool ellipsis = false)
     {
-        if (line.IsEmpty)
+        if (line.IsEmpty && !ellipsis)
             return default;
 
-        float width = font.MeasureText(line);
-        if (spacing == 0)
-            return new(SKTextBlob.Create(line, font), width);
-
-        var positions = font.GetGlyphPositions(line);
-        float offset = 0;
-        int glyph = 0;
-        int textOffset = 0;
-        while (textOffset < line.Length)
+        source.AsSpan().Overlaps(line, out int start);
+        var result = new TextLine { Start = start, Length = line.Length, Ellipsis = ellipsis };
+        Span<char> buffer = ellipsis && line.Length < 256 ? stackalloc char[line.Length + 1] : default;
+        scoped ReadOnlySpan<char> value = ellipsis ? AppendMarker(line, buffer) : line;
+        float width = font.MeasureText(value);
+        if (spacing != 0)
         {
-            var remaining = line[textOffset..];
-            int length = StringInfo.GetNextTextElementLength(remaining);
-            int glyphEnd = Math.Min(positions.Length, glyph + font.CountGlyphs(remaining[..length]));
-            for (; glyph < glyphEnd; glyph++)
-                positions[glyph].X += offset;
-
-            textOffset += length;
-            if (textOffset < line.Length)
-                offset += spacing;
+            // Preserve the original order of float additions, including negative tracking.
+            float offset = 0;
+            while (value.Length > 1)
+            {
+                value = value[GraphemeLength(value)..];
+                if (!value.IsEmpty) offset += spacing;
+            }
+            width = Math.Max(0, width + offset);
         }
-
-        return new(SKTextBlob.CreatePositioned(line, font, positions), Math.Max(0, width + offset));
+        result.Width = width;
+        return result;
     }
 
-    private SKFont GetFont(TextStyle style)
+    private static ReadOnlySpan<char> AppendMarker(ReadOnlySpan<char> prefix, Span<char> buffer)
+    {
+        if (buffer.IsEmpty) buffer = new char[prefix.Length + 1];
+        prefix.CopyTo(buffer);
+        buffer[^1] = '…';
+        return buffer;
+    }
+
+    private static SKTextBlob? CreateBlob(scoped ReadOnlySpan<char> line, bool ellipsis, SKFont font, float spacing)
+    {
+        if (ellipsis)
+        {
+            Span<char> buffer = line.Length < 256 ? stackalloc char[line.Length + 1] : default;
+            line = AppendMarker(line, buffer);
+        }
+        if (line.IsEmpty)
+            return null;
+        if (spacing == 0)
+            return SKTextBlob.Create(line, font);
+
+        int count = font.CountGlyphs(line);
+        Span<SKPoint> positions = count <= 256 ? stackalloc SKPoint[count] : new SKPoint[count];
+        font.GetGlyphPositions(line, positions);
+        float offset = 0;
+        int glyph = 0;
+        var remaining = line;
+        while (!remaining.IsEmpty)
+        {
+            int length = GraphemeLength(remaining);
+            int size = length == 1 && !char.IsSurrogate(remaining[0]) ? 1 : font.CountGlyphs(remaining[..length]);
+            int glyphEnd = Math.Min(positions.Length, glyph + size);
+            for (; glyph < glyphEnd; glyph++)
+                positions[glyph].X += offset;
+            remaining = remaining[length..];
+            offset += spacing;
+        }
+        return SKTextBlob.CreatePositioned(line, font, positions);
+    }
+
+    private sealed class FontData(SKFont font)
+    {
+        public SKFont Font => font;
+        public readonly SKFontMetrics Metrics = font.Metrics;
+        public readonly float Spacing = font.Spacing;
+        // Direct-mapped slots compare the full code unit. Collisions only cost a fresh measurement.
+        private (char Key, float Value)[]? _advances;
+        private Dictionary<string, float>? _clusters;
+
+        public float Advance(ReadOnlySpan<char> element)
+        {
+            if (element.Length != 1)
+            {
+                if (element.Length > 16) return font.MeasureText(element);
+                _clusters ??= new(StringComparer.Ordinal);
+                if (_clusters.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(element, out float value))
+                    return value;
+                value = font.MeasureText(element);
+                if (_clusters.Count < 32) _clusters.Add(element.ToString(), value);
+                return value;
+            }
+            if (element[0] == '\0') return font.MeasureText(element);
+            _advances ??= new (char, float)[256];
+            char c = element[0];
+            ref var slot = ref _advances[c & 255];
+            if (slot.Key != c)
+                slot = (c, font.MeasureText(element));
+            return slot.Value;
+        }
+    }
+
+    private FontData GetFont(TextStyle style)
     {
         var key = new FontKey(style.Family, style.FontPath, style.FaceIndex, style.Size, style.Weight, style.Italic);
         if (_fonts.TryGetValue(key, out var cached))
@@ -302,8 +414,9 @@ public sealed partial class SkiaRenderer
                 key.Weight >= TextWeight.Bold && face.FontWeight < (int)TextWeight.Bold,
             SkewX = fileFace is not null && key.Italic && face.FontSlant == SKFontStyleSlant.Upright ? -.2f : 0
         };
-        _fonts.Add(key, font);
-        return font;
+        var data = new FontData(font);
+        _fonts.Add(key, data);
+        return data;
     }
 
     private static SKTypeface? ApplyFileFontWeight(SKTypeface face, FontKey key)
@@ -328,10 +441,15 @@ public sealed partial class SkiaRenderer
         return null;
     }
 
-    private static void DisposeTextRun(TextRun run)
+    private void DisposeTextRun(TextRun run)
     {
         foreach (var line in run.Lines)
             line.Blob?.Dispose();
+        if (run.Lines.Length < _spares.Length)
+        {
+            Array.Clear(run.Lines);
+            _spares[run.Lines.Length] = run.Lines;
+        }
     }
 
     private void DisposeTextResources()
@@ -339,11 +457,20 @@ public sealed partial class SkiaRenderer
         _labels.Clear();
         _fits.Clear();
         _fonts.Clear();
+        Array.Clear(_spares);
+        _spareFit = null;
     }
 
     private readonly record struct FontKey(string Family, string? Path, int FaceIndex, float Size, TextWeight Weight,
         bool Italic);
 
-    private readonly record struct TextLine(SKTextBlob? Blob, float Width);
+    private struct TextLine
+    {
+        public SKTextBlob? Blob;
+        public int Start, Length;
+        public float Width;
+        public bool Ellipsis, Ready;
+    }
+
     private readonly record struct TextRun(TextLine[] Lines, TextMeasurement Measurement, float Baseline, float LineHeight);
 }

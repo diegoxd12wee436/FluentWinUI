@@ -21,6 +21,7 @@ internal sealed class BenchmarkReport
         if (surface is not null)
         {
             surface.LayoutTicks = surface.DrawTicks = surface.SubmitTicks = surface.ReusedScrollRows = 0;
+            AngleGpuSurface.SwapTicks = 0;
             _cachePeak = surface.GpuCacheBytes;
         }
         _process.Refresh();
@@ -78,7 +79,10 @@ internal sealed class BenchmarkReport
             writer.WriteNumber("drawMs", 1000d * _surface.DrawTicks / Stopwatch.Frequency);
             writer.WriteNumber("reusedRows", _surface.ReusedScrollRows);
             if (_surface.SubmitTicks != 0)
+            {
                 writer.WriteNumber("submitSwapMs", 1000d * _surface.SubmitTicks / Stopwatch.Frequency);
+                writer.WriteNumber("swapMs", 1000d * AngleGpuSurface.SwapTicks / Stopwatch.Frequency);
+            }
             writer.WriteNumber("skiaGpuCachePeak", _cachePeak);
         }
         for (int i = 0; i < 3; i++)

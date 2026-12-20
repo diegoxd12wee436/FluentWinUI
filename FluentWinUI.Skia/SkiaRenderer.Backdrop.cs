@@ -23,10 +23,12 @@ public sealed partial class SkiaRenderer
         public SKBitmap? Output;
         public SKImage? Image;
         public bool Valid;
+        public int RetryAfter;
 
         public void Dispose()
         {
             Valid = false;
+            RetryAfter = 0;
             Image?.Dispose();
             Image = null;
             Input?.Dispose();
@@ -79,6 +81,13 @@ public sealed partial class SkiaRenderer
             return false;
         }
 
+        // The filter is still drawn every frame. Avoid taking new snapshots
+        // while the background is moving, then probe for stability again.
+        if (slot.RetryAfter > 0)
+        {
+            slot.RetryAfter--;
+            return false;
+        }
         var source = slot.Input ??= new SKBitmap(input.Width, input.Height, pixels.ColorType, SKAlphaType.Premul);
         var result = slot.Output ??= new SKBitmap(output.Width, output.Height, pixels.ColorType, SKAlphaType.Premul);
         if (slot.Valid && Matches(pixels, input, source))
@@ -97,9 +106,18 @@ public sealed partial class SkiaRenderer
             return true;
         }
 
-        slot.Valid = false;
-        slot.Image?.Dispose();
-        slot.Image = null;
+        if (slot.Valid)
+        {
+            bool moving = slot.Image is null;
+            slot.Valid = false;
+            slot.Image?.Dispose();
+            slot.Image = null;
+            if (moving)
+            {
+                slot.RetryAfter = 3;
+                return false;
+            }
+        }
         if (!pixels.ReadPixels(source.Info, source.GetPixels(), source.RowBytes, input.Left, input.Top))
             return false;
         DrawBlur(canvas, rect, corners, filter);
@@ -117,6 +135,8 @@ public sealed partial class SkiaRenderer
         var current = pixels.GetPixelSpan();
         var previous = source.GetPixelSpan();
         int length = area.Width * 4;
+        if (area.Left == 0 && length == pixels.RowBytes && length == source.RowBytes)
+            return current.Slice(area.Top * length, area.Height * length).SequenceEqual(previous);
         for (int y = 0; y < area.Height; y++)
         {
             int start = (area.Top + y) * pixels.RowBytes + area.Left * 4;

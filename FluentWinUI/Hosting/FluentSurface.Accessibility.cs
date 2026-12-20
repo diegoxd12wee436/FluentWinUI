@@ -55,14 +55,18 @@ internal sealed partial class FluentSurface
             return;
         }
 
-        ArrangeScene();
-        if (_scene.MoveFocus(reverse: IsShiftDown()))
-        {
-            FocusSceneTarget();
-            _scene.RequestFocusedTooltip();
+        if (NavigateTab(IsShiftDown()))
             args.Handled = true;
-            RequestFrame();
-        }
+    }
+
+    internal bool NavigateTab(bool reverse)
+    {
+        ArrangeScene();
+        if (!_scene.MoveFocus(reverse)) return false;
+        FocusSceneTarget();
+        _scene.RequestFocusedTooltip();
+        RequestPaintFrame();
+        return true;
     }
 
     private void OnFluentKeyDown(object sender, KeyRoutedEventArgs args)
@@ -123,6 +127,8 @@ internal sealed partial class FluentSurface
                 FocusSceneTarget();
                 _scene.RequestFocusedTooltip();
                 args.Handled = true;
+                RequestPaintFrame();
+                return;
             }
         }
 
@@ -183,6 +189,13 @@ internal sealed partial class FluentSurface
 
         public void QueueFocusChanged()
         {
+            // WinUI raises focus events for its own editors. Forget the last scene
+            // target so that returning to it can produce a fresh announcement.
+            if (surface._scene.Focused?.TextBox != null)
+            {
+                _announcedFocus = null;
+                return;
+            }
             if (!_focusChangeQueued)
                 _focusChangeQueued = surface.DispatcherQueue.TryEnqueue(NotifyFocusChanged);
         }
@@ -233,7 +246,8 @@ internal sealed partial class FluentSurface
 
         protected override IList<AutomationPeer> GetChildrenCore()
         {
-            foreach (var node in _peers.Keys.ToArray())
+            // IsExposed only reads the scene. Dictionary.Remove permits enumeration.
+            foreach (var node in _peers.Keys)
                 if (!IsExposed(node))
                     _peers.Remove(node);
             return GetScenePeers();
@@ -256,15 +270,15 @@ internal sealed partial class FluentSurface
 
             for (int i = first; i < end; i++)
             {
-                var box = boxes[i];
+                ref readonly var box = ref boxes[i];
                 if (box.Node.TabPanelOwner is not null)
                 {
                     i = box.LastDescendantIndex;
                     continue;
                 }
-                if (surface._textBoxes.TryGetValue(box.Node, out var editor))
+                if (box.Node.TextBox != null && surface._textBoxes.TryGetValue(box.Node, out var editor))
                 {
-                    if (editor.Control.Visibility == Visibility.Visible &&
+                    if (editor.Visible &&
                         FrameworkElementAutomationPeer.CreatePeerForElement(editor.Control) is { } nativePeer)
                         children.Add(nativePeer);
                     continue;

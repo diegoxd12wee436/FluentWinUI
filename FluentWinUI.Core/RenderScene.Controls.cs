@@ -40,10 +40,19 @@ public sealed partial class RenderScene
 
     public bool IsTextBoxVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.TextBox is not null && IsVisible(box, box.ContentBounds);
 
-    public bool IsFocusable(LayoutBox box) =>
-        box.IsEnabled && IsInPopupScope(box) && (box.Node.TextBox is not null ? IsTextBoxVisible(box) :
-        IsInteractive(box) || (box.Node.IsScrollContainer && IsVisible(box, box.Bounds) &&
-            TryGetScrollViewport(box.Node, out var viewport) && viewport.MaximumOffset > 0));
+    public bool IsFocusable(LayoutBox box) => TryGetFocusBounds(box, out _);
+
+    private bool TryGetFocusBounds(in LayoutBox box, out UiRect bounds)
+    {
+        bounds = default;
+        if (!box.IsEnabled || box.IsHidden || !IsInPopupScope(box) ||
+            (!HardwareCardsEnabled && box.GpuCard is not null)) return false;
+        var node = box.Node;
+        if (node.TextBox is null && !node.IsButton && !(node.IsScrollContainer &&
+            TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0)) return false;
+        bounds = FocusBounds(box);
+        return bounds.Width > 0 && bounds.Height > 0;
+    }
 
     private bool IsVisible(LayoutBox box, UiRect bounds)
     {

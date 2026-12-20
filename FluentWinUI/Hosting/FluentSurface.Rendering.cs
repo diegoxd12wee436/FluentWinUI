@@ -27,6 +27,7 @@ internal sealed partial class FluentSurface
     internal long LayoutTicks, DrawTicks, SubmitTicks, ReusedScrollRows;
     internal long UpdatedBoxes, PaintedBoxes, UpdateDrawTicks;
     internal bool VerifyNextUpdate;
+    internal long ImageBytes => _renderer?.RasterImageCacheBytes ?? 0;
     internal int VerifiedUpdates;
     internal string? VerificationError;
 #endif
@@ -56,6 +57,15 @@ internal sealed partial class FluentSurface
 
     private UiRect? _damage;
     private bool _fullFrame;
+
+    internal Task<bool> PreloadImageAsync(string path, double width, double height,
+        ImageFit fit, CancellationToken cancellationToken)
+    {
+        if (_renderer is null)
+            throw new InvalidOperationException("PreloadImageAsync requires a mounted surface.");
+        return _renderer.PreloadImageAsync(path, (float)(width * _rasterizationScale),
+            (float)(height * _rasterizationScale), fit, cancellationToken);
+    }
 
     internal void UpdateText(string id, string text)
     {

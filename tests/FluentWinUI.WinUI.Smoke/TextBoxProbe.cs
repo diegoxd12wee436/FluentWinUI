@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace FluentWinUI.Tests;
@@ -20,6 +21,8 @@ internal static class TextBoxProbe
             .Multiline().Placeholder("Escribe aquí…").Height(142).Padding(6)
             .Background("#1D282E").Border("#48636B").BorderRadius(12, 3, 15, 6).TextColor(() => notesColor);
         var name = FluentElement.TextBox("name", "Nombre").Placeholder("Una línea");
+        bool nameEnabled = true;
+        name.Enabled(() => nameEnabled);
         int edits = 0;
         string saved = "";
         notes.OnTextChanged(_ => edits++);
@@ -86,7 +89,26 @@ internal static class TextBoxProbe
                 Require(ReferenceEquals(FindTextBox(surface, "notes"), editor) && editor.SelectionStart == 1 && editor.SelectionLength == 3,
                     "Resize and renderer replacement must preserve editor identity and selection");
                 Require(editor.Text == "Selección", "Resize and renderer replacement must preserve text");
-                report = $"PASS. Native paint callbacks and four corner radii. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
+                var clip = editor.Clip;
+                nameEnabled = false;
+                window.InvalidateDrawing();
+                await WaitForAsync(() => !nameEditor.IsEnabled);
+                nameEnabled = true;
+                window.InvalidateSceneLayout();
+                await WaitForAsync(() => nameEditor.IsEnabled);
+                Require(ReferenceEquals(clip, editor.Clip) && editor.SelectionStart == 1 && editor.SelectionLength == 3,
+                    "A repeated layout must preserve the editor clip and selection.");
+                Require(surface.NavigateTab(false), "Tab from notes failed");
+                await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "save" &&
+                    ReferenceEquals(FocusManager.GetFocusedElement(surface.XamlRoot), surface));
+                Require(surface.NavigateTab(true), "Shift+Tab from save failed");
+                await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "notes" &&
+                    ReferenceEquals(FocusManager.GetFocusedElement(surface.XamlRoot), editor));
+                var again = FrameworkElementAutomationPeer.CreatePeerForElement(surface)!.GetChildren();
+                Require(ReferenceEquals(again.Single(p => p.GetAutomationId() == "notes"), editorPeer) &&
+                    ReferenceEquals(again.Single(p => p.GetAutomationId() == "save"), peers.Single(p => p.GetAutomationId() == "save")),
+                    "Native and scene peers must survive layout and focus changes");
+                report = $"PASS. Native paint, corners, selection, enabled state, focus and peers. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
             }
             catch (Exception error)
             {

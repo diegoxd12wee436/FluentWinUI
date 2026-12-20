@@ -17,6 +17,15 @@ public sealed partial class RenderScene
         (_regionSafe ??= CheckRegionSafety());
 
     private bool _hasPaintSources;
+    private bool _hasShadows;
+    private bool _hasLayers;
+
+    // A changed clip can shift the origin of an opacity layer or round transformed edges differently.
+    internal bool CanRedrawFocus => !_hasLayers && !_hasShadows && !HasDynamicPaint;
+
+    /// <summary>Retaining a second GPU surface for shadowed cards can cost more
+    /// than replaying their already baked textures. Raster can still reuse pixels.</summary>
+    public bool CanRedrawGpuRegion => CanRedrawRegion && !_hasShadows;
     public bool HasDynamicPaint => _hasPaintSources || _transitions.Count != 0 ||
         Hovered != null || Pressed != null;
 
@@ -26,6 +35,7 @@ public sealed partial class RenderScene
     private bool CheckRegionSafety()
     {
         _hasPaintSources = false;
+        _hasShadows = _hasLayers = false;
         var boxes = Boxes;
         for (int i = 0; i < boxes.Length; i++)
         {
@@ -34,16 +44,21 @@ public sealed partial class RenderScene
             var style = node.Style;
             bool sampled = node.Paint is not null || !node.Transform.IsIdentity;
             _hasPaintSources |= sampled;
+            _hasLayers |= box.LayerOpacity != 1;
+            bool shadows = HasShadows(style);
+            _hasShadows |= shadows;
             // Opacity on a group needs its complete SaveLayer and all descendants.
             if ((box.LastDescendantIndex != i && (box.LayerOpacity != 1 || sampled)) || node.Drawing is not null ||
                 node.TextBox is not null || node.Control is not null || node.BadgeText is not null ||
                 node.IsScrollContainer || node.IsCard || style.HoverElevation != 0 || style.Backdrop.HasBlur ||
-                style.Shadow != default || !style.AdditionalShadows.IsEmpty ||
+                (box.LastDescendantIndex != i && shadows) ||
                 style.GradientFill is { HasMotion: true } || style.Border.Gradient is { HasMotion: true })
                 return false;
         }
         return true;
     }
+
+    private static bool HasShadows(ElementStyle style) => style.Shadow != default || !style.AdditionalShadows.IsEmpty;
 
     /// <summary>Changes an arranged label or button without replacing the composition.
     /// The ID must be unique in the current layout. Use the same measurer as Arrange.</summary>
@@ -114,8 +129,15 @@ public sealed partial class RenderScene
             if (_boxes.Count - start != count || _boxes[start].Bounds != panel.Bounds)
                 return false;
             for (int i = 0; i < count; i++)
-                if (_boxes[first + i].Node != _boxes[start + i].Node)
+            {
+                var old = _boxes[first + i];
+                var next = _boxes[start + i];
+                // A moving shadow can reach outside the layout damage. Rebuild
+                // the frame when text reflow moves it or changes its clip.
+                if (old.Node != next.Node || ((old.Bounds != next.Bounds || old.ClipBounds != next.ClipBounds) &&
+                    HasShadows(old.Node.Style)))
                     return false;
+            }
             for (int i = 0; i < count; i++)
             {
                 var box = _boxes[start + i];
@@ -124,6 +146,7 @@ public sealed partial class RenderScene
                 // a row out of the damage, including when the text shrinks.
                 if (old.Bounds != box.Bounds || old.ContentBounds != box.ContentBounds || old.ClipBounds != box.ClipBounds)
                 {
+                    InvalidateInputGeometry();
                     float x = Math.Min(damage.X, Math.Min(old.Bounds.X, box.Bounds.X));
                     float y = Math.Min(damage.Y, Math.Min(old.Bounds.Y, box.Bounds.Y));
                     damage = new(x, y, Math.Max(damage.Right, Math.Max(old.Bounds.Right, box.Bounds.Right)) - x,

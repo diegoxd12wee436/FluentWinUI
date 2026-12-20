@@ -10,6 +10,21 @@ internal static partial class Program
     {
         try
         {
+            if (args.Contains("--benchmark-input", StringComparer.Ordinal))
+            {
+                BenchmarkInput();
+                return 0;
+            }
+            if (args.Contains("--benchmark-text", StringComparer.Ordinal))
+            {
+                BenchmarkText();
+                return 0;
+            }
+            if (args.Contains("--benchmark-images", StringComparer.Ordinal))
+            {
+                BenchmarkImages();
+                return 0;
+            }
             if (args.Contains("--benchmark-layout", StringComparer.Ordinal))
             {
                 BenchmarkLayout();
@@ -19,9 +34,11 @@ internal static partial class Program
             CheckThemeColors();
             CheckDpiScales();
             CheckCustomDrawing();
+            CheckInputReuse();
             CheckTransitions();
             CheckTypography();
             CheckTextFitting();
+            CheckTextTrace();
             CheckEffects();
             CheckGradientFills();
             CheckShadows();

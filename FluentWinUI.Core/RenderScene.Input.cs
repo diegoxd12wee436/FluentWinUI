@@ -23,6 +23,7 @@ public sealed partial class RenderScene
             return;
 
         HardwareCardsEnabled = enabled;
+        InvalidateNavigation();
         CancelPointer();
         if (Focused is { } node && !FocusNode(node))
             ClearFocus();
@@ -49,8 +50,8 @@ public sealed partial class RenderScene
         var target = _customCapture ?? _customHover;
         if (_pressed is null || _customCapture is not null)
             changed |= NotifyPointer(target, ElementPointerEventKind.Moved, target?.Node == hit?.Node);
-        if (_pointerGesture is { } gesture && _customCapture is { } capture)
-            changed |= gesture.Move(x, y, LocalPoint(capture.Bounds, x, y));
+        if (_pointerGesture.Active && _customCapture is { } capture)
+            changed |= _pointerGesture.Move(x, y, LocalPoint(capture.Bounds, x, y));
         return changed || sliding;
     }
 
@@ -75,7 +76,7 @@ public sealed partial class RenderScene
         var hit = HitTest(x, y);
         _customCapture = hit is { } box && (box.Node.PointerHandler is not null || box.Node.HasGestures) ? hit : null;
         _pointerGesture = hit is { Node.HasGestures: true } gestureTarget
-            ? new PointerGesture(gestureTarget.Node, x, y, _clock) : null;
+            ? new PointerGesture(gestureTarget.Node, x, y, _clock) : default;
         UpdatePointerTargets(hit, hit?.Node);
         if (hit is { } target)
         {
@@ -95,15 +96,17 @@ public sealed partial class RenderScene
         var capture = _customCapture;
         var gesture = _pointerGesture;
         _customCapture = null;
-        _pointerGesture = null;
+        _pointerGesture = default;
         UpdatePointerTargets(hit, null);
         NotifyPointer(capture, ElementPointerEventKind.Released, capture?.Node == hit?.Node);
-        if (capture is { } box && gesture?.Release(x, y, LocalPoint(box.Bounds, x, y)) == true)
+        if (capture is { } box && gesture.Active && gesture.Release(x, y, LocalPoint(box.Bounds, x, y)))
             return null;
         if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null))
             return null;
-        return pressed.Control is null && !_hasEnabledRules ? pressed.Click : () => ActivateControl(pressed);
+        return pressed.Control is null && !_hasEnabledRules ? pressed.Click : BindActivation(pressed);
     }
+
+    private Action BindActivation(RenderNode node) => () => ActivateControl(node);
 
     public bool CancelPointer()
     {
@@ -111,13 +114,13 @@ public sealed partial class RenderScene
         var capture = _customCapture;
         var gesture = _pointerGesture;
         _customCapture = null;
-        _pointerGesture = null;
+        _pointerGesture = default;
         _pointerInScene = false;
         _hoverTooltipTarget = null;
         DismissTooltip();
         UpdatePointerTargets(null, null);
         NotifyPointer(capture, ElementPointerEventKind.Canceled, false);
-        gesture?.Cancel();
+        gesture.Cancel();
         return changed;
     }
 
@@ -131,7 +134,7 @@ public sealed partial class RenderScene
     {
         var previous = _customHover;
         _customHover = hit?.Node.PointerHandler is null ? null : hit;
-        UpdatePointerState(hit?.Node, pressed);
+        UpdatePointerState(hit?.Node, pressed, hit?.GpuCard);
         UpdatePointerCursor(pressed);
         if (previous?.Node == _customHover?.Node)
             return;
@@ -172,13 +175,13 @@ public sealed partial class RenderScene
         }
 
         var pressed = canceled is null && _pressed is { } node && IsEnabled(node) && IsAvailable(node) ? node : null;
-        var canceledGesture = canceled is null ? null : _pointerGesture;
+        var canceledGesture = canceled is null ? default : _pointerGesture;
         if (canceled is not null)
-            _pointerGesture = null;
+            _pointerGesture = default;
         UpdatePointerTargets(hit, pressed);
         UpdatePointerTooltip(pointerMoved: false);
         NotifyPointer(canceled, ElementPointerEventKind.Canceled, false);
-        canceledGesture?.Cancel();
+        canceledGesture.Cancel();
     }
 
     private void UpdatePointerCursor(RenderNode? pressed)
@@ -196,37 +199,84 @@ public sealed partial class RenderScene
         PointerCursorChanged?.Invoke(cursor);
     }
 
-    private LayoutBox? HitTest(float x, float y, bool includeTooltips = false, bool forCursor = false)
-    {
-        if (!_viewport.Contains(x, y))
-            return null;
+    // Conservative bounds in paint order. Keep the exact clip, predicate and blocking rules below.
+    private const int HitBlockSize = 32;
+    private (float Left, float Top, float Right, float Bottom)[] _hitBlocks = [];
+    private int _indexedCount = -1;
 
-        for (int i = _boxes.Count - 1; i >= 0; i--)
+    private void InvalidateInputGeometry()
+    {
+        InvalidateNavigation();
+        _indexedCount = -1;
+    }
+
+    private void BuildHitBlocks(ReadOnlySpan<LayoutBox> boxes)
+    {
+        int count = (boxes.Length + HitBlockSize - 1) / HitBlockSize;
+        if (_hitBlocks.Length < count)
+            _hitBlocks = new (float, float, float, float)[count];
+        for (int i = 0; i < boxes.Length; i += HitBlockSize)
         {
-            var box = _boxes[i];
-            if (box.IsHidden || !IsInPopupScope(box))
-                continue;
+            var first = boxes[i].Bounds;
+            float left = first.X, top = first.Y, right = first.Right, bottom = first.Bottom;
+            int end = Math.Min(i + HitBlockSize, boxes.Length);
+            for (int j = i + 1; j < end; j++)
+            {
+                var b = boxes[j].Bounds;
+                left = Math.Min(left, b.X);
+                top = Math.Min(top, b.Y);
+                right = Math.Max(right, b.Right);
+                bottom = Math.Max(bottom, b.Bottom);
+            }
+            _hitBlocks[i / HitBlockSize] = (left, top, right, bottom);
+        }
+        _indexedCount = boxes.Length;
+    }
+
+    private LayoutBox? HitTest(float x, float y, bool forCursor = false)
+    {
+        int index = HitIndex(x, y, forCursor);
+        return index >= 0 ? _boxes[index] : null;
+    }
+
+    private int HitIndex(float x, float y, bool forCursor = false, bool includeTooltips = false)
+    {
+        if (!_viewport.Contains(x, y)) return -1;
+        var boxes = Boxes;
+        // A single pointer refresh during scroll should not build a spatial index.
+        bool indexed = boxes.Length >= 128 && _indexedCount != -1;
+        if (indexed && _indexedCount != boxes.Length) BuildHitBlocks(boxes);
+        if (_indexedCount == -1) _indexedCount = 0;
+        for (int i = boxes.Length - 1; i >= 0; i--)
+        {
+            if (indexed && (i == boxes.Length - 1 || (i + 1) % HitBlockSize == 0))
+            {
+                var block = _hitBlocks[i / HitBlockSize];
+                if (x < block.Left || x >= block.Right || y < block.Top || y >= block.Bottom)
+                {
+                    i -= i % HitBlockSize;
+                    continue;
+                }
+            }
+            ref readonly var box = ref boxes[i];
+            if (!box.Bounds.Contains(x, y) || box.IsHidden || !IsInPopupScope(box) ||
+                (box.ClipBounds is { } clip && !clip.Contains(x, y))) continue;
             var node = box.Node;
             if (box.GpuCard is not null && !HardwareCardsEnabled)
             {
-                if (node == box.GpuCard && box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true))
-                    return null;
+                if (node == box.GpuCard) return -1;
                 continue;
             }
             bool cursorTarget = forCursor && (node.TextBox is not null || (box.IsEnabled && node.Cursor is not null));
-            if (box.Bounds.Contains(x, y) && (box.ClipBounds?.Contains(x, y) ?? true) &&
-                (cursorTarget || node.PointerHandler is not null || node.HasGestures || node.Click is not null ||
-                 node.Style.HoverBackground is not null ||
-                 node.Style.HoverToken is not null || (node.IsScrollContainer && IsFocusable(box)) ||
-                 node.Style.HoverScale != 1 || node.Style.HoverElevation > 0 || node.IsButton ||
-                 (includeTooltips && node.TooltipText is not null)) &&
+            if ((cursorTarget || node.PointerHandler is not null || node.HasGestures || node.Click is not null ||
+                 node.Style.HoverBackground is not null || node.Style.HoverToken is not null ||
+                 (node.IsScrollContainer && IsFocusable(box)) || node.Style.HoverScale != 1 ||
+                 node.Style.HoverElevation > 0 || node.IsButton || (includeTooltips && node.TooltipText is not null)) &&
                 (node.ContainsPoint?.Invoke(LocalPoint(box.Bounds, x, y)) ?? true))
-            {
-                return box.IsEnabled ? box : null;
-            }
+                return box.IsEnabled ? i : -1;
         }
 
-        return null;
+        return -1;
     }
 
     private static ElementPointerPosition LocalPoint(UiRect bounds, float x, float y) =>

@@ -45,7 +45,8 @@ public sealed partial class SkiaRenderer
     {
         paintedBoxes = 0;
         var matrix = target.TotalMatrix;
-        if (!scene.CanRedrawRegion || matrix.ScaleX <= 0 || matrix.ScaleY <= 0 ||
+        if (!(context is null ? scene.CanRedrawRegion : scene.CanRedrawGpuRegion) ||
+            matrix.ScaleX <= 0 || matrix.ScaleY <= 0 ||
             matrix.SkewX != 0 || matrix.SkewY != 0 || matrix.Persp0 != 0 || matrix.Persp1 != 0 ||
             matrix.Persp2 != 1 || !target.IsClipRect)
             return false;
@@ -88,7 +89,8 @@ public sealed partial class SkiaRenderer
             if (_retained is null)
                 return false;
         }
-        bool reset = _retainedScene != scene || _retainedVersion != scene.LayoutVersion || _retainedFocus != scene.Focused ||
+        bool reset = _retainedScene != scene || _retainedVersion != scene.LayoutVersion ||
+            (_retainedFocus != scene.Focused && !scene.CanRedrawFocus) ||
             _retainedClear != clear || _retainedPalette != scene.Palette || _retainedMatrix != matrix;
         _retainedScene = null;
         var canvas = preserveRaster ? target : _retained!.Canvas;
@@ -112,6 +114,16 @@ public sealed partial class SkiaRenderer
                 // Union in device pixels. The old footprint also covers the last
                 // frame of a transition, including a leaf that became transparent.
                 var area = Union(current, _previousPaint);
+                // Include both static borders, even when the focus jumps or leaves the scene.
+                if (_retainedFocus != scene.Focused)
+                {
+                    foreach (ref readonly var box in scene.Boxes)
+                    {
+                        if (box.Node != _retainedFocus && box.Node != scene.Focused) continue;
+                        var b = box.Bounds;
+                        area = Union(area, matrix.MapRect(SKRect.Create(b.X, b.Y, b.Width, b.Height)));
+                    }
+                }
                 if (damage.Width > 0 && damage.Height > 0)
                     area = Union(area, matrix.MapRect(SKRect.Create(damage.X, damage.Y, damage.Width, damage.Height)));
                 canvas.ResetMatrix();
@@ -191,13 +203,14 @@ public sealed partial class SkiaRenderer
             int saved = canvas.Save();
             ApplyClipAndTransform(canvas, box, transform);
             var rect = SKRect.Create(b.X, b.Y, b.Width, b.Height);
+            var paintBounds = PaintBounds(rect, node.Style);
             var hover = box.IsEnabled ? scene.GetVisualState(node).Hover : 0;
             float scale = (float)(1 + ((double)node.Style.HoverScale - 1) * hover);
             if (node.Style.HoverScale != 1)
-                area = Union(area, canvas.TotalMatrix.MapRect(rect));
+                area = Union(area, canvas.TotalMatrix.MapRect(paintBounds));
             if (float.IsFinite(scale) && scale > 0 && scale != 1)
                 canvas.Scale(scale, scale, rect.MidX, rect.MidY);
-            var footprint = canvas.TotalMatrix.MapRect(rect);
+            var footprint = canvas.TotalMatrix.MapRect(paintBounds);
             canvas.RestoreToCount(saved);
             area = Union(area, footprint);
         }
@@ -207,8 +220,11 @@ public sealed partial class SkiaRenderer
     private int Replay(SKCanvas canvas, RenderScene scene, bool all)
     {
         var clip = canvas.LocalClipBounds;
+        var deviceClip = canvas.DeviceClipBounds;
+        var matrix = canvas.TotalMatrix;
         var boxes = scene.Boxes;
         int painted = 0, next = 0;
+        bool shadows = !scene.CanRedrawGpuRegion;
         for (int i = 0; i < boxes.Length; i++)
         {
             ref readonly var box = ref boxes[i];
@@ -217,21 +233,42 @@ public sealed partial class SkiaRenderer
             var b = box.Bounds;
             if (!all && !sampled && (b.Right <= clip.Left || b.X >= clip.Right || b.Bottom <= clip.Top || b.Y >= clip.Bottom))
             {
-                if (box.ClipsDescendants && _samples.Count == 0)
-                    i = box.LastDescendantIndex;
-                continue;
+                // A neighbouring card can cast a shadow into the cleared region.
+                if (!shadows || !PaintBounds(SKRect.Create(b.X, b.Y, b.Width, b.Height), box.Node.Style).IntersectsWith(clip))
+                {
+                    if (box.ClipsDescendants && _samples.Count == 0)
+                        i = box.LastDescendantIndex;
+                    continue;
+                }
             }
             float opacity = sampled ? sample.Opacity : box.LayerOpacity;
             if (box.IsHidden || opacity <= 0) continue;
+            bool keepOrigin = !all && opacity < 1 && box.Node.Style.Image is not null;
             if (opacity < 1)
             {
                 _opacityPaint.Color = SKColors.White.WithAlpha((byte)Math.Round(opacity * 255));
+                // Clipping before SaveLayer shifts its origin. Fractionally scaled
+                // images can then round differently from an unclipped full draw.
+                if (keepOrigin)
+                {
+                    canvas.Restore();
+                    canvas.Save();
+                }
                 canvas.SaveLayer(_opacityPaint);
+                if (keepOrigin) ApplyDamageClip();
             }
             DrawClippedBox(canvas, scene, box, sample.Elapsed, i, sampled ? sample.Transform : null);
             if (opacity < 1) canvas.Restore();
+            if (keepOrigin) ApplyDamageClip();
             painted++;
         }
         return painted;
+
+        void ApplyDamageClip()
+        {
+            canvas.ResetMatrix();
+            canvas.ClipRect(deviceClip);
+            canvas.SetMatrix(matrix);
+        }
     }
 }

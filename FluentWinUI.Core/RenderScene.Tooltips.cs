@@ -72,9 +72,9 @@ public sealed partial class RenderScene
         if (_hasTooltipTargets && _pointerSupportsTooltips && _pointerInScene && _pressed is null && _customCapture is null)
         {
             var (x, y) = _lastPointerPosition;
-            if (HitTest(x, y, includeTooltips: true) is { } hit)
+            int index = HitIndex(x, y, includeTooltips: true);
+            if (index >= 0)
             {
-                int index = _boxes.FindLastIndex(box => box.Node == hit.Node);
                 for (int i = index; i >= 0; i--)
                 {
                     var box = _boxes[i];

@@ -29,6 +29,7 @@ public sealed partial class RenderScene
                 _virtualLists.Add(node, state);
         _roots.Clear();
         _roots.AddRange(composition._roots);
+        InvalidateInputGeometry();
         _boxes.Clear();
         _scrollViewports.Clear();
         _scrollbarPaintOrder.Clear();

@@ -43,7 +43,7 @@ public sealed partial class RenderScene
         StopPaintMotion();
     }
 
-    private void UpdatePointerState(RenderNode? hovered, RenderNode? pressed)
+    private void UpdatePointerState(RenderNode? hovered, RenderNode? pressed, RenderNode? card = null)
     {
         var previousHover = _hovered;
         var previousPress = _pressed;
@@ -52,7 +52,7 @@ public sealed partial class RenderScene
 
         var previousCard = _hoveredCard;
         if (previousHover != hovered)
-            _hoveredCard = FindHoveredCard(hovered);
+            _hoveredCard = HardwareCardsEnabled ? card : null;
         _hovered = hovered;
         _pressed = pressed;
         long now = _clock.GetTimestamp();
@@ -66,15 +66,6 @@ public sealed partial class RenderScene
             if (_hoveredCard != previousHover && _hoveredCard != hovered)
                 Retarget(_hoveredCard, previousHover, previousPress, previousCard, now);
         }
-    }
-
-    private RenderNode? FindHoveredCard(RenderNode? hovered)
-    {
-        if (hovered is not null && HardwareCardsEnabled)
-            foreach (ref readonly var box in Boxes)
-                if (box.Node == hovered)
-                    return box.GpuCard;
-        return null;
     }
 
     private void Retarget(RenderNode? node, RenderNode? previousHover, RenderNode? previousPress,

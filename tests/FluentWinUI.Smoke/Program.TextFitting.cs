@@ -82,6 +82,7 @@ internal static partial class Program
             ResizeAndDraw(195 + i * .25f);
         Require(renderer.CachedTextRunCount < 512, "Nearby widths reuse fitted lines across resize steps.");
         CheckFitIntervals();
+        CheckDeferredText();
         for (int i = 0; i < 550; i++)
             renderer.MeasureText($"Distinct label {i}", style);
         Require(renderer.CachedTextRunCount == 512, "Distinct labels keep the text cache bounded.");
@@ -89,6 +90,42 @@ internal static partial class Program
         Console.WriteLine($"Text fitting, managed bytes / 256 frames: redraw {redrawBytes}, cached resize {resizeBytes}, new widths {newWidthBytes}.");
 
         static FluentElement Build(string text, float width) => ControlLabel(FluentElement.Panel("label"), text, width);
+
+        void CheckDeferredText()
+        {
+            using var cached = new SkiaRenderer();
+            using var fresh = new SkiaRenderer();
+            const string text = "👩🏽‍💻 e\u0301 שלום مرحبا 🇨🇷 abcdefghijklmnopqrstuvwxyz";
+            var scene = LayoutText(cached, text, e => e.Size(114, 44).FontSize(17).Bold().Italic()
+                .LetterSpacing(.35).WrapText().TextEllipsis());
+            var typography = FindBox(scene, "label").Node.Style.Typography;
+            cached.MeasureText(text, typography, 114, 44);
+            // Evict the font after measuring but before the first draw.
+            for (int i = 0; i < 70; i++)
+                Measure(cached, "abc", e => e.FontSize(10 + i));
+            Require(cached.CachedFontCount == 64, "Font metrics and advances share the font budget.");
+            SamePixels();
+            for (int i = 0; i < 1100; i++)
+                cached.MeasureText($"{i} {text}", typography, 114, 44);
+            Require(cached.CachedTextRunCount == 512, "Evicted measurements release their line storage.");
+            SamePixels();
+            // A long tracked line exercises the non-stack path for both ellipsis and positions.
+            scene = LayoutText(cached, new string('i', 700), e => e.Size(1500, 24).FontSize(14)
+                .TextAlign(TextAlignment.Right).LetterSpacing(.5).TextEllipsis());
+            scene.Arrange(1600, 60, cached);
+            Require(FindBox(scene, "label").Bounds.Width == 1500, "Long ellipsis uses the requested width.");
+            SamePixels();
+
+            void SamePixels()
+            {
+                canvas.Clear(SKColors.Transparent);
+                reference.Clear(SKColors.Transparent);
+                cached.Draw(canvas, scene);
+                fresh.Draw(reference, scene);
+                Require(actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),
+                    "First and repeated draws after eviction agree with a fresh renderer.");
+            }
+        }
 
         void CheckFitIntervals()
         {
