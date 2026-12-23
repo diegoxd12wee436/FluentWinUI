@@ -1,25 +1,18 @@
 # Run in a dedicated PowerShell session from the repository root.
 [CmdletBinding()]
-param([ValidateRange(1, 100)][int]$Rounds = 5)
+param([ValidateRange(1, 100)][int]$Rounds = 5, [switch]$NoBuild, [string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
-$project = 'FluentWinUI/FluentWinUI.csproj'
-$env:EnableWinAppRunSupport = 'false'
-$env:WindowsPackageType = 'None'
-$env:Platform = 'x64'
-$env:FluentWinUITestHost = 'true'
-$directory = Join-Path ([IO.Path]::GetTempPath()) ("FluentComparison-" + [guid]::NewGuid())
-New-Item -ItemType Directory -Path $directory | Out-Null
+$directory = if ($OutputDirectory) { $OutputDirectory }
+             else { Join-Path ([IO.Path]::GetTempPath()) ("FluentComparison-" + [guid]::NewGuid()) }
+$directory = (New-Item -ItemType Directory -Path $directory).FullName
 Write-Output "Reports $directory"
 
-dotnet build $project -c Release --nologo -v:q
-if ($LASTEXITCODE) { throw 'Test build failed.' }
-$target = dotnet msbuild $project -p:Configuration=Release -getProperty:TargetPath -nologo
-if ($LASTEXITCODE) { throw 'Cannot resolve test host.' }
-$exe = [IO.Path]::ChangeExtension(@($target)[-1], '.exe')
-if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing test host $exe" }
+. "$PSScriptRoot/TestHost.ps1"
+$exe = Get-BenchmarkHost -NoBuild:$NoBuild -ReportDirectory $directory
+$hasRepo = (git rev-parse --show-toplevel 2>$null) -eq ($PWD.Path -replace '\\','/')
 $metadata = [ordered]@{
-    revision = git rev-parse HEAD
-    dirty = [bool](git status --porcelain)
+    revision = if ($hasRepo) { git rev-parse HEAD }
+    dirty = if ($hasRepo) { [bool](git status --porcelain) }
     binary = (Get-FileHash -LiteralPath $exe).Hash
     date = [DateTimeOffset]::Now.ToString('o')
     configuration = 'Release x64, unpackaged'

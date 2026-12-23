@@ -1,27 +1,19 @@
 # Run from the repo root in a dedicated PowerShell process.
 [CmdletBinding()]
 param([ValidateRange(1, 100)][int]$Rounds = 3, [switch]$Images, [switch]$Text, [switch]$InputTest, [switch]$HostTest,
-      [switch]$InspectHost)
+      [switch]$InspectHost, [switch]$NoBuild)
 if ($InspectHost) {
     $HostTest = $true
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop
 }
 if (@($Images, $Text, $InputTest, $HostTest).Where({ $_ }).Count -gt 1) { throw 'Choose one scenario.' }
 $ErrorActionPreference = 'Stop'
-$project = 'FluentWinUI/FluentWinUI.csproj'
-$env:EnableWinAppRunSupport = 'false'
-$env:WindowsPackageType = 'None'
-$env:Platform = 'x64'
-$env:FluentWinUITestHost = 'true'
 $scenario = if ($HostTest) { 'Host' } elseif ($InputTest) { 'Input' } elseif ($Text) { 'Text' } elseif ($Images) { 'Images' } else { 'Updates' }
 $directory = Join-Path ([IO.Path]::GetTempPath()) ("Fluent$scenario-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $directory | Out-Null
 Write-Output "Reports $directory"
-dotnet build $project -c Release --nologo -v:q
-if ($LASTEXITCODE) { throw 'Test build failed.' }
-$target = dotnet msbuild $project -p:Configuration=Release -getProperty:TargetPath -nologo
-if ($LASTEXITCODE) { throw 'Cannot resolve test host.' }
-$exe = [IO.Path]::ChangeExtension(@($target)[-1], '.exe')
+. "$PSScriptRoot/TestHost.ps1"
+$exe = Get-BenchmarkHost -NoBuild:$NoBuild -ReportDirectory $directory
 $modes = 'Xaml', 'Raster', 'Gpu'
 $flags = @{ Xaml = ''; Raster = ' --raster'; Gpu = ' --gpu' }
 $timeout = if ($InputTest) { 120000 } else { 60000 }

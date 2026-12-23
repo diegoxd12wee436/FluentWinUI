@@ -4,26 +4,19 @@ param(
     [ValidateSet('Xaml','Raster','Gpu')][string[]]$Modes = @('Xaml','Raster','Gpu'),
     [switch]$Collect,
     [switch]$ObserveRendered,
-    [switch]$NoBuild
+    [switch]$NoBuild,
+    [string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
-$env:EnableWinAppRunSupport = 'false'
-$env:WindowsPackageType = 'None'
-$env:Platform = 'x64'
-$env:FluentWinUITestHost = 'true'
+if ($Collect -and $ObserveRendered) { throw 'Run GC and Rendered separately.' }
 $env:FLUENT_LIFE_GC = if ($Collect) { '1' } else { '0' }
 $env:FLUENT_LIFE_RENDERED = if ($ObserveRendered) { '1' } else { '0' }
-$project = 'FluentWinUI/FluentWinUI.csproj'
-$directory = Join-Path ([IO.Path]::GetTempPath()) ("FluentLife-" + [guid]::NewGuid())
-New-Item -ItemType Directory -Path $directory | Out-Null
+$directory = if ($OutputDirectory) { $OutputDirectory }
+             else { Join-Path ([IO.Path]::GetTempPath()) ("FluentLife-" + [guid]::NewGuid()) }
+$directory = (New-Item -ItemType Directory -Path $directory).FullName
 Write-Output "Reports $directory"
-if (!$NoBuild) {
-    dotnet build $project -c Release --nologo -v:q
-    if ($LASTEXITCODE) { throw 'Test build failed.' }
-}
-$target = dotnet msbuild $project -p:Configuration=Release -getProperty:TargetPath -nologo
-if ($LASTEXITCODE) { throw 'Cannot resolve test host.' }
-$exe = [IO.Path]::ChangeExtension(@($target)[-1], '.exe')
+. "$PSScriptRoot/TestHost.ps1"
+$exe = Get-BenchmarkHost -NoBuild:$NoBuild -ReportDirectory $directory
 $flags = @{ Xaml = ''; Raster = ' --raster'; Gpu = ' --gpu' }
 $scales = $null
 foreach ($mode in $Modes) {
