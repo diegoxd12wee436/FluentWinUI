@@ -34,6 +34,7 @@ internal static partial class Program
             CheckThemeColors();
             CheckDpiScales();
             CheckCustomDrawing();
+            CheckVisualLayers();
             CheckInputReuse();
             CheckTransitions();
             CheckTypography();

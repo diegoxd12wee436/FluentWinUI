@@ -528,12 +528,64 @@ internal static partial class Program
         Require(opens == 3, "Cancellation allows the button to be activated again.");
         pending.SetResult();
         Console.WriteLine("Async button double click, reactivation, and cancellation passed.");
+        CheckActionLifetime(renderer);
 
         void Click()
         {
             Require(scene.PressPointer(x, y), "The async button takes pointer input.");
             scene.ReleasePointer(x, y)?.Invoke();
         }
+    }
+
+    private static void CheckActionLifetime(SkiaRenderer renderer)
+    {
+        var field = FluentElement.TextBox("name", "Nombre").Tooltip("Ayuda").Placeholder("Nombre")
+            .Tooltip("Editar nombre").ReadOnly(false);
+        field.Text = "Edición 日 🧭";
+        var scene = new RenderScene();
+        var pending = new TaskCompletionSource();
+        int calls = 0, updates = 0;
+        CancellationToken token = default;
+        var root = FluentElement.Panel("root").Child(field,
+            FluentElement.Button("save").Text("Guardar").OnClickAsync(ct =>
+            {
+                calls++;
+                token = ct;
+                return pending.Task;
+            }, _ => updates++));
+        scene.Mount(root);
+        scene.Arrange(400, 260, renderer);
+        var button = FindBox(scene, "save");
+        var action = button.Node.AsyncAction!;
+        var first = action.InvokeAsync();
+        scene.Activate(button.Node);
+        Require(calls == 1 && action.IsRunning && !action.InvokeAsync().Result, "Only one submit can be pending.");
+        pending.SetException(new InvalidOperationException("save"));
+        Require(!first.Result && action.Error?.Message == "save" && !action.IsRunning, "Failure is observable.");
+        pending = new();
+        var retry = action.InvokeAsync();
+        action.Cancel();
+        Require(token.IsCancellationRequested, "The operation receives cancellation.");
+        pending.SetResult();
+        Require(!retry.Result && action.Status == ActivationStatus.Canceled && field.Text == "Edición 日 🧭", "Cancel retains edits.");
+        Require(action.InvokeAsync().Result && action.Error == null && calls == 3, "A manual retry succeeds.");
+        pending = new();
+        var late = action.InvokeAsync();
+        int beforeClose = updates;
+        scene.Unmount();
+        Require(token.IsCancellationRequested && !action.InvokeAsync().Result && scene.Boxes.Length == 0, "Unmount closes the action.");
+        pending.SetResult();
+        Require(!late.Result && updates == beforeClose, "A late completion cannot publish to the detached view.");
+        scene.Mount(root);
+        scene.Mount(root);
+        scene.Arrange(400, 260, renderer);
+        var next = FindBox(scene, "save");
+        Require(scene.Boxes.Length == 3 && button.Bounds == next.Bounds && next.Node.AsyncAction != action &&
+            next.Node.AsyncAction!.InvokeAsync().Result && calls == 5, "Mount replaces nodes and isolates action state.");
+        bool rejected = false;
+        try { scene.Mount(FluentElement.TextBox("bad", "Bad").AsButton()); }
+        catch (InvalidOperationException) { rejected = true; }
+        Require(rejected && scene.Boxes.Length == 3, "A native field cannot become a button.");
     }
 
     private static void CheckFractionalButton(SkiaRenderer renderer)

@@ -13,6 +13,8 @@ function Get-TreeDigest([string]$Root, [string[]]$Paths) {
 function Get-HostSources([string]$Root) {
     # Include local changes and untracked inputs, even in an exported source tree.
     $pending = [Collections.Generic.Stack[string]]::new()
+    $analyzers = Join-Path $Root 'FluentWinUI.Analyzers'
+    if (Test-Path -LiteralPath $analyzers -PathType Container) { $pending.Push($analyzers) }
     foreach ($dir in 'FluentWinUI','FluentWinUI.Core','FluentWinUI.Skia','tests/FluentWinUI.WinUI.Smoke') {
         $pending.Push((Join-Path $Root $dir))
     }

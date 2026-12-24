@@ -1,5 +1,41 @@
 # Optimización de FluentWinUI por pasos
 
+## Consolidación anterior a M9
+
+Consulta la [migración del motor](CONSOLIDACION.md) y los [comandos públicos](../../benchmarks/README.md). Los valores siguientes corresponden a una estación de trabajo en Release x64, escala 125 % y perfil equilibrado. Son resultados locales. La carga del sistema y la inicialización de los controladores afectan a la comparación.
+
+| Operación | Raster | GPU | XAML | Unidad |
+| --- | ---: | ---: | ---: | --- |
+| Desplazamiento, 720 pasos | 4078,1 | 2000,0 | 3625,0 | CPU ms |
+| Actualización fija, 120 pasos | 703,1 | 640,6 | 781,3 | CPU ms |
+| Actualización variable, 120 pasos | 531,3 | 218,8 | 875,0 | CPU ms |
+| Imágenes, 120 pasos | 968,8 | 671,9 | 515,6 | CPU ms |
+| Texto, 120 pasos | 890,6 | 953,1 | 2078,1 | CPU ms |
+| Tabulador, 512 pasos | 31,3 | 31,3 | 4734,4 | CPU ms |
+
+Medianas de cinco rondas de desplazamiento y tres de cada otra operación en la pasada completa. El coste de CPU no representa el tiempo de presentación. En esta muestra XAML gastó menos CPU con imágenes que los dos motores y menos que Raster en desplazamiento. La base anterior de desplazamiento era de una sola ronda, con 2343,8 / 1500,0 / 2843,8 ms respectivamente. No se infiere un factor general de aceleración de estas series.
+
+### Memoria y ventanas
+
+- En la carga de imágenes controlada se pasó de 24 MiB a 8 MiB al recortar y a 2 MiB tras simular la ocultación. Recuperar la carga pesada volvió a exigir 22 incorporaciones a la caché. Son bytes de imágenes, no la memoria del proceso.
+- El primer arranque GPU incluyó 1239 ms de inicialización de ANGLE en una sonda de 1611 ms. La reapertura cercana osciló entre 113 y 131 ms. Tras 900 ms osciló entre 1526 y 1550 ms. Se conserva la reserva de 750 ms.
+- En la sonda aislada de 40 formularios Raster, el máximo compartido del adaptador pasó de 418,7 MiB con el lienzo original a 144,1 MiB con un mapa persistente por ventana. Quitar la fuente de la imagen dio 146,1 MiB. Reutilizar el mapa entre ventanas dejó una raíz en una repetición y se descartó. La sonda aísla el coste del destino de dibujo. La serie de M8 también incluye restauración, cambios de tamaño y foco. El crecimiento compartido continúa bajo esta carga y no se puede atribuir por completo a objetos administrados.
+- En la regresión completa se detectó que, tras cerrar la ventana, podía sobrevivir el último grupo de cinco editores y sus pares de automatización. El host ahora los desconecta al destruir la ventana y también al descargar la superficie. Los cierres conservan el control independiente de foco y selección. No se fuerza la recolección desde el motor.
+
+### Verificación tras ajustar los editores
+
+Durante la repetición, el cliente de automatización recibió otra instancia para el mismo campo al volver del desplazamiento. Cada editor conserva ahora el par solicitado mientras está montado. Pasaron la sonda interna y el cliente externo. Al terminar la serie diagnóstica de 20 cierres por modo quedaron cero ventanas, raíces y referencias de editores o pares en Raster, GPU y XAML.
+
+| Serie normal | Raster | GPU | XAML |
+| --- | ---: | ---: | ---: |
+| Mediana de reapertura en ms, ciclos 2 a 20 | 69,43 | 96,04 | 182,26 |
+| Mediana de restauración en ms, ciclos 2 a 20 | 16,24 | 16,13 | 16,43 |
+| Memoria privada al final en MiB | 62,72 | 149,22 | 111,90 |
+
+En una repetición independiente de 720 pasos, la CPU de Raster pasó de 2500,0 a 2390,6 ms, GPU de 1609,4 a 1578,1 y XAML de 3234,4 a 3109,4. Para la actualización variable Raster pasó de 328,1 a 421,9 ms y GPU de 218,8 a 187,5. La variación entre rondas aconseja conservar los dos resultados.
+
+El contador compartido de Raster terminó en 280,4 MiB en la serie diagnóstica. En controles nativos sin el motor, con un solo mapa por ventana, se observaron hasta 24,7 MiB en 40 aperturas. Con tres cambios adicionales de tamaño y de mapa por ventana, hasta 62,4 MiB en 20. El recambio de superficies de WinUI reproduce parte del comportamiento. La persistencia del mapa ayuda en los formularios de tamaño fijo, pero queda pendiente aislar el resto del consumo al cambiar de tamaño. Estas cifras de adaptador no se suman a la memoria privada.
+
 ## Cómo retomar
 
 Lee el bloque que vayas a ejecutar y sus archivos de entrada. Elige una sola tarea por sesión. Lista archivos antes de editarlos. Compara Release x64 antes y después con la misma escena, monitor, DPI y perfil. Rechaza cambios que alteren el contenido, el foco, el puntero o la navegación. Una hipótesis pasa a resultado cuando hay una prueba reproducible. Conserva también las regresiones.

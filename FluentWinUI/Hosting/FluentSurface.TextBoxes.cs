@@ -2,6 +2,7 @@ using FluentWinUI.Core;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -270,6 +271,10 @@ internal sealed partial class FluentSurface
         }
 
         internal TextBox Control { get; }
+        // A managed projection may otherwise disappear while a row is scrolled
+        // out of view. Preserve identity only for editors queried by automation.
+        private AutomationPeer? _peer;
+        internal AutomationPeer? Peer => _peer ??= FrameworkElementAutomationPeer.CreatePeerForElement(Control);
         internal int LayoutVersion { get; set; }
 
         private void OnFieldTextChanged(string _)
@@ -296,6 +301,7 @@ internal sealed partial class FluentSurface
 
         public void Dispose()
         {
+            _peer = null;
             Control.GotFocus -= _gotFocus;
             Control.TextChanged -= OnNativeTextChanged;
             _field.TextChanged -= OnFieldTextChanged;

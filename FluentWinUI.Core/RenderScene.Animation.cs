@@ -71,7 +71,7 @@ public sealed partial class RenderScene
     private void Retarget(RenderNode? node, RenderNode? previousHover, RenderNode? previousPress,
         RenderNode? previousCard, long now)
     {
-        if (node is null || node.Transition.Duration == TimeSpan.Zero)
+        if (!_paintMotionEnabled || node is null || node.Transition.Duration == TimeSpan.Zero)
             return;
 
         var fromTarget = GetTarget(node, previousHover, previousPress, previousCard);

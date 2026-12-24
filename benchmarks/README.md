@@ -1,5 +1,7 @@
 # Comparación de scroll con WinUI XAML
 
+La [guía del motor](../docs/plan/CONSOLIDACION.md) describe el montaje, las acciones, el dibujo y los diagnósticos. Consulta el [mapa de rendimiento](../docs/plan/RENDIMIENTO.md) antes de extrapolar resultados de una operación a otra.
+
 Para medir 20 aperturas de una ventana por proceso, ejecuta `.\benchmarks\Run-Lifecycle.ps1`. Usa `-Collect` en otra serie para comprobar referencias vivas y memoria del adaptador. Con `-ObserveRendered` se cuentan los callbacks de WinUI por separado. Consulta [M8 · arranque y ciclo de vida](LIFECYCLE.md).
 
 Para comparar un formulario de 50 campos en XAML, Raster y GPU, ejecuta `.\benchmarks\Run-Updates.ps1 -HostTest -Rounds 3`. Usa `-InspectHost -Rounds 1` en otra ejecución para comprobar UI Automation desde fuera del proceso. Consulta [M7 · host y accesibilidad](HOST.md) para interpretar los tiempos de edición, foco, scroll, retirada y cierre.

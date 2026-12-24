@@ -43,12 +43,13 @@ public sealed partial class RenderScene
             var node = box.Node;
             var style = node.Style;
             bool sampled = node.Paint is not null || !node.Transform.IsIdentity;
-            _hasPaintSources |= sampled;
+            bool versioned = node.Drawing?.Target is IVersionedDrawing;
+            _hasPaintSources |= sampled || versioned;
             _hasLayers |= box.LayerOpacity != 1;
             bool shadows = HasShadows(style);
             _hasShadows |= shadows;
             // Opacity on a group needs its complete SaveLayer and all descendants.
-            if ((box.LastDescendantIndex != i && (box.LayerOpacity != 1 || sampled)) || node.Drawing is not null ||
+            if ((box.LastDescendantIndex != i && (box.LayerOpacity != 1 || sampled)) || (node.Drawing is not null && !versioned) ||
                 node.TextBox is not null || node.Control is not null || node.BadgeText is not null ||
                 node.IsScrollContainer || node.IsCard || style.HoverElevation != 0 || style.Backdrop.HasBlur ||
                 (box.LastDescendantIndex != i && shadows) ||

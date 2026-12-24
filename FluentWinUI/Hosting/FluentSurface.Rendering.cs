@@ -139,8 +139,11 @@ internal sealed partial class FluentSurface
                 return;
         }
 
-        if ((_persistentRaster is not null || _damage.HasValue) && _pageBackground is null &&
-            _scene.CanRedrawRegion && TryPaintPersistentRaster())
+        // Native editors trigger several compositor updates while a form opens.
+        // Keep a single backing store for its lifetime, even on full redraws.
+        if (_pageBackground is null &&
+            (_textBoxes.Count != 0 || ((_persistentRaster is not null || _damage.HasValue) && _scene.CanRedrawRegion)) &&
+            TryPaintPersistentRaster())
             return;
         if (_rasterTarget is null)
         {
@@ -318,6 +321,7 @@ internal sealed partial class FluentSurface
             return;
 
         ArrangeScene();
+        _lastHeavyFrame = Environment.TickCount64;
         _scene.AdvanceAnimations();
         var damage = _fullFrame ? null : _damage;
         _damage = null;
@@ -376,6 +380,7 @@ internal sealed partial class FluentSurface
 
         ActualRenderBackend = backend;
         RenderedFrameCount++;
+        ScheduleImageTrim();
         ListenForAnimationFrames(_paintVisible &&
             (_scene.HasActiveAnimations || _pageBackground?.HasActiveAnimations == true));
     }

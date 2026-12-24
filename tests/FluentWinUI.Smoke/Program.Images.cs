@@ -31,6 +31,13 @@ internal static partial class Program
             long cachedBytes = renderer.RasterImageCacheBytes;
             Paint(contain);
             Require(cachedBytes > 0 && renderer.RasterImageCacheBytes == cachedBytes, "Drawing the same image reuses cached pixels.");
+            renderer.TrimImageCache(0, TimeSpan.FromMinutes(1));
+            Require(renderer.RasterImageCacheBytes == cachedBytes, "Recent images survive pressure during the grace period.");
+            renderer.TrimImageCache(0, TimeSpan.Zero);
+            Require(renderer.RasterImageCacheBytes == 0, "An idle pixel cache can be released.");
+            Paint(contain);
+            Require(renderer.RasterImageCacheBytes == cachedBytes && bitmap.GetPixel(left + 12, midY) == SKColors.Red,
+                "An evicted request decodes again with identical pixels.");
 
             var cover = CreateImageScene(renderer, imagePath, ImageFit.Cover);
             Paint(cover);

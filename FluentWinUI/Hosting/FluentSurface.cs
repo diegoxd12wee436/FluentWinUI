@@ -2,6 +2,7 @@ using FluentWinUI.Core;
 using FluentWinUI.Skia;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -116,6 +117,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         FluentHotReload.Applied += QueueRecomposition;
 #endif
         ObserveSystemTheme(true);
+        _scene.SetActionsAttached(true);
         ApplyTheme();
         if (_renderer is null)
         {
@@ -125,6 +127,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         }
         ApplyPowerProfile();
         ObserveXamlRoot(XamlRoot);
+        ObservePeer(FrameworkElementAutomationPeer.FromElement(this) as SurfacePeer);
         _layoutDirty = true;
         RequestFrame();
         EnsureInitialKeyboardFocus();
@@ -135,6 +138,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 #if DEBUG
         FluentHotReload.Applied -= QueueRecomposition;
 #endif
+        ObservePeer(null);
+        _scene.SetActionsAttached(false);
         ObserveSystemTheme(false);
         ClearTextBoxes();
         ObserveXamlRoot(null);
@@ -153,6 +158,12 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         if (_renderProfile == FluentRenderProfile.Performance)
             _selectedGpu?.KeepDisplayForReopen(DispatcherQueue);
         ResetGpuSelection();
+        if (_imageTrim != null)
+        {
+            _imageTrim.Stop();
+            _imageTrim.Tick -= TrimIdleImages;
+            _imageTrim = null;
+        }
         _renderer?.Dispose();
         _renderer = null;
     }
@@ -192,6 +203,13 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         _scene.Add(node);
         _layoutDirty = true;
         RequestFrame();
+    }
+
+    internal void Mount(FluentElement? root)
+    {
+        if (root == null) _scene.Unmount();
+        else _scene.Mount(root);
+        InvalidateSceneLayout();
     }
 
     internal void SetComposition(Action compose)

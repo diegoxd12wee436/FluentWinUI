@@ -30,6 +30,21 @@ public sealed partial class SkiaRenderer
     public long RasterImageCacheBytes { get; private set; }
     public long EstimatedSvgCacheBytes => _vectors.Weight;
 
+    /// <summary>Releases least recently used decoded pixels up to the requested budget.
+    /// Images used during the grace period stay resident, even above the target.</summary>
+    public void TrimImageCache(long targetBytes, TimeSpan minimumIdle)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(targetBytes);
+        if (minimumIdle < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(minimumIdle));
+        lock (_imageCache)
+        {
+            long now = Environment.TickCount64;
+            while (RasterImageCacheBytes > targetBytes && _imageUseOrder.Last is { } lru &&
+                now - lru.Value.LastUse >= minimumIdle.TotalMilliseconds)
+                EvictImage(lru.Value);
+        }
+    }
+
     /// <summary>Decode a local image before drawing it. Supply destination dimensions
     /// in physical pixels. Cancellation discards the result of an in-flight native decode.</summary>
     public async Task<bool> PreloadImageAsync(string path, float pixelWidth, float pixelHeight,
@@ -162,6 +177,7 @@ public sealed partial class SkiaRenderer
             _imageUseOrder.AddFirst(node);
         }
 
+        node.Value = node.Value with { LastUse = Environment.TickCount64 };
         return node.Value;
     }
 
@@ -310,12 +326,15 @@ public sealed partial class SkiaRenderer
     {
         while (_imageUseOrder.Last is { } lru &&
             (RasterImageCacheBytes + bytes > ImageCacheBudget || _imageCache.Count >= MaximumCachedImages))
-        {
-            _imageUseOrder.RemoveLast();
-            _imageCache.Remove(lru.Value.Key);
-            RasterImageCacheBytes -= lru.Value.Bytes;
-            lru.Value.Image.Dispose();
-        }
+            EvictImage(lru.Value);
+    }
+
+    private void EvictImage(CachedImage image)
+    {
+        _imageUseOrder.RemoveLast();
+        _imageCache.Remove(image.Key);
+        RasterImageCacheBytes -= image.Bytes;
+        image.Image.Dispose();
     }
 
     private static CachedImage? MakeImage(ImageKey key, SKBitmap pixels, SKEncodedOrigin origin)
@@ -332,6 +351,7 @@ public sealed partial class SkiaRenderer
     private void Insert(CachedImage entry)
     {
         ReserveImage(entry.Bytes);
+        entry = entry with { LastUse = Environment.TickCount64 };
         _imageCache.Add(entry.Key, _imageUseOrder.AddFirst(entry));
         RasterImageCacheBytes += entry.Bytes;
     }
@@ -410,5 +430,5 @@ public sealed partial class SkiaRenderer
 
     private readonly record struct ImageRequest(string Path, ImageFit Fit, int Width, int Height);
     private readonly record struct ImageKey(string Path, int Width, int Height);
-    private readonly record struct CachedImage(ImageKey Key, SKImage Image, SKEncodedOrigin Origin, long Bytes);
+    private readonly record struct CachedImage(ImageKey Key, SKImage Image, SKEncodedOrigin Origin, long Bytes, long LastUse = 0);
 }

@@ -279,6 +279,7 @@ public sealed partial class RenderScene
                 continue;
 
             state.Rows.Remove(index);
+            row.SetActionsAttached(false);
             state.Measures?.Remove(index);
             ForgetVirtualSubtree(row);
         }

@@ -76,6 +76,12 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.8.0" />
     <PackageReference Include="SkiaSharp.Views.WinUI" Version="4.158.1" />
     <ProjectReference Include="..\FluentWinUI.Skia\FluentWinUI.Skia.csproj" />
+    <ProjectReference Include="..\FluentWinUI.Analyzers\FluentWinUI.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishTrimmed;PublishReadyToRun" />
+    <ProjectReference Include="..\FluentWinUI.CodeFixes\FluentWinUI.CodeFixes.csproj"
+                      Condition="'$(DesignTimeBuild)' == 'true'"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
   <!--

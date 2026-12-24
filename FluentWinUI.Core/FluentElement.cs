@@ -16,7 +16,7 @@ public partial class FluentElement : IFluentParent
     private bool _isButton;
     private bool _isCard;
     private Action? _click;
-    private Func<Task>? _clickAsync;
+    private Func<FluentAction>? _clickAsync;
 
     private protected FluentElement(string id)
     {
@@ -93,7 +93,14 @@ public partial class FluentElement : IFluentParent
     public FluentElement OnClickAsync(Func<Task> click)
     {
         ArgumentNullException.ThrowIfNull(click);
-        _clickAsync = click;
+        return OnClickAsync(_ => click());
+    }
+
+    /// <summary>Registers a cancelable action and an optional loading, error and recovery observer.</summary>
+    public FluentElement OnClickAsync(Func<CancellationToken, Task> click, Action<FluentAction>? changed = null)
+    {
+        ArgumentNullException.ThrowIfNull(click);
+        _clickAsync = () => new FluentAction(click, changed);
         _click = null;
         return this;
     }
@@ -131,15 +138,20 @@ public partial class FluentElement : IFluentParent
 
     internal RenderNode CreateNode()
     {
+        if (this is FluentTextBox && (_isButton || _click != null || _clickAsync != null || _children?.Count > 0))
+            throw new InvalidOperationException("A native text field cannot be a button or a container.");
         if (_radioGroup is { } group)
             return CreateRadioGroup(group.Labels, group.SelectedIndex, group.Changed);
         if (_tabs is { } tabs)
             return CreateTabs(tabs.Items, tabs.SelectedIndex, tabs.Changed);
-        return CreateNode(_children?.ToArray() ?? []);
+        var children = _children?.ToArray() ?? [];
+        for (int i = 0; i < children.Length; i++)
+            children[i] = children[i].CopyActions();
+        return CreateNode(children);
     }
 
     private RenderNode CreateNode(RenderNode[] children, ChoiceSelection? choiceSelection = null) =>
-        new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } click ? GuardAsyncClick(click) : _click, children)
+        new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } create ? create().Activate : _click, children)
         {
             AutomationName = _automationName,
             TooltipText = _tooltipText,
@@ -169,31 +181,6 @@ public partial class FluentElement : IFluentParent
             Drag = _drag,
             Swipes = _swipes
         };
-
-    private static Action GuardAsyncClick(Func<Task> click)
-    {
-        int running = 0;
-        return Invoke;
-
-        async void Invoke()
-        {
-            if (Interlocked.CompareExchange(ref running, 1, 0) != 0)
-                return;
-
-            try
-            {
-                await click();
-            }
-            catch (OperationCanceledException)
-            {
-                // Cancellation ends this activation without preventing a later one.
-            }
-            finally
-            {
-                Volatile.Write(ref running, 0);
-            }
-        }
-    }
 
     void IFluentParent.Add(RenderNode node)
     {

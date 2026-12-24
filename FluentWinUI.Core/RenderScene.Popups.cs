@@ -35,6 +35,7 @@ public sealed partial class RenderScene
 
         var dismissed = _popups[^1];
         _popups.RemoveAt(_popups.Count - 1);
+        dismissed.Content.SetActionsAttached(false);
         ClearFocus();
         if (dismissed.PreviousFocus is { } previous)
             FocusNode(previous);

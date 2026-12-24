@@ -5,6 +5,12 @@ using System.Runtime.CompilerServices;
 
 namespace FluentWinUI.Core;
 
+// Only drawings owned by the renderer can promise bounded, versioned replay.
+internal interface IVersionedDrawing
+{
+    long Revision { get; }
+}
+
 /// <summary>A point in element-local DIPs and the current size of the element.</summary>
 public readonly record struct ElementPointerPosition(float X, float Y, float Width, float Height);
 

@@ -14,6 +14,7 @@ public sealed partial class RenderScene
         RenderNode? nextFocus = null;
         Dictionary<RenderNode, VirtualListState>? nextVirtualLists = null;
         MatchChildren(_roots, composition._roots);
+        SetActionsAttached(false);
 
         bool pointerInScene = _pointerInScene && _pressed is null && _customCapture is null;
         CancelPointer();
@@ -29,6 +30,7 @@ public sealed partial class RenderScene
                 _virtualLists.Add(node, state);
         _roots.Clear();
         _roots.AddRange(composition._roots);
+        SetActionsAttached(true);
         InvalidateInputGeometry();
         _boxes.Clear();
         _scrollViewports.Clear();

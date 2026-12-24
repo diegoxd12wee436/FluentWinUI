@@ -56,6 +56,15 @@ public partial class FluentWindow : Window, IFluentParent
 
     public void Add(RenderNode node) => _surface.Add(node);
 
+    /// <summary>Mounts a single root, replacing the previous content.</summary>
+    public void Mount(FluentElement root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        _surface.Mount(root);
+    }
+
+    public void Unmount() => _surface.Mount(null);
+
     /// <summary>Composes the window content and registers it for .NET Hot Reload in Debug.</summary>
     protected void SetComposition(Action compose)
     {

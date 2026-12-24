@@ -10,6 +10,9 @@ public sealed partial class RenderNode
         _design = new(style);
         Click = click;
         Children = children;
+        _hasAsyncAction = click?.Target is FluentAction;
+        foreach (var child in children)
+            if (child._hasAsyncAction) { _hasAsyncAction = true; break; }
     }
 
     // Only initialized at construction. Uniform rows share these two large values.
@@ -48,7 +51,35 @@ public sealed partial class RenderNode
     internal Func<int>? ResolveTabIndex { get; init; }
     internal Dictionary<FluentKey, Action>? KeyHandlers { get; init; }
     internal ChoiceSelection? ChoiceSelection { get; init; }
-    internal RenderNode[] Children { get; }
+    internal RenderNode[] Children { get; private set; }
+    public FluentAction? AsyncAction => Click?.Target as FluentAction;
+    private readonly bool _hasAsyncAction;
+
+    // Child() captures configuration. Only the paths with stateful actions need
+    // new command instances when a configured tree is mounted a second time.
+    internal RenderNode CopyActions()
+    {
+        if (!_hasAsyncAction) return this;
+        RenderNode[]? copy = null;
+        for (int i = 0; i < Children.Length; i++)
+        {
+            var child = Children[i].CopyActions();
+            if (child != Children[i]) (copy ??= (RenderNode[])Children.Clone())[i] = child;
+        }
+        var action = AsyncAction;
+        if (copy is null && action is null) return this;
+        var result = (RenderNode)MemberwiseClone();
+        if (copy != null) result.Children = copy;
+        if (action != null) result.Click = action.Copy().Activate;
+        return result;
+    }
+
+    internal void SetActionsAttached(bool attached)
+    {
+        if (!_hasAsyncAction) return;
+        AsyncAction?.SetAttached(attached);
+        foreach (var child in Children) child.SetActionsAttached(attached);
+    }
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
     internal ElementLayout Layout { get => _design.Layout; init => _design.Layout = value; }
     internal VirtualListDefinition? VirtualList { get; init; }

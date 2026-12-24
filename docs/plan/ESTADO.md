@@ -1,5 +1,9 @@
 # Estado de FluentWinUI
 
+## Consolidación del motor antes de M9
+
+Consulta la [guía de migración](CONSOLIDACION.md) y el [mapa de rendimiento](RENDIMIENTO.md) para la API de montaje, acciones cancelables, capas visuales, caché adaptable y diagnósticos. La validación de ventanas mantiene separados el uso normal, la recolección diagnóstica y la observación del compositor. M9 sigue pendiente.
+
 ## Base de integración · 13 de diciembre de 2026
 
 - `FluentWinUI.Core` define la API fluida, el árbol, layout adaptable, puntero, animación y tipografía.

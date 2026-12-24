@@ -44,6 +44,15 @@ public abstract partial class FluentPage : Page, IFluentParent
 
     public void Add(RenderNode node) => _surface.Add(node);
 
+    /// <summary>Mounts a single root, replacing the previous content.</summary>
+    public void Mount(FluentElement root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        _surface.Mount(root);
+    }
+
+    public void Unmount() => _surface.Mount(null);
+
     /// <summary>Shows a modal popup anchored to the focused scene element, or centered if there is no anchor.</summary>
     public void ShowPopup(FluentElement content, bool anchorToFocus = true) => _surface.ShowPopup(content, anchorToFocus);
 

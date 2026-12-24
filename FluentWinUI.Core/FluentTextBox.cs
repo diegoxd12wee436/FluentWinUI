@@ -62,6 +62,14 @@ public sealed class FluentTextBox : FluentElement
     }
 
     public new FluentTextBox AutomationName(string? name) { base.AutomationName(name); return this; }
+    public new FluentTextBox Tooltip(string? text) { base.Tooltip(text); return this; }
+    public new FluentTextBox Enabled(bool enabled) { base.Enabled(enabled); return this; }
+    public new FluentTextBox Enabled(Func<bool> enabled) { base.Enabled(enabled); return this; }
+    public new FluentTextBox Badge(string? text) { base.Badge(text); return this; }
+    public new FluentTextBox TabIndex(int index) { base.TabIndex(index); return this; }
+    public new FluentTextBox TabIndex(Func<int> index) { base.TabIndex(index); return this; }
+    public new FluentTextBox Style(Action<FluentElement> configure) { base.Style(configure); return this; }
+    public new FluentTextBox OnKey(FluentKey key, Action action) { base.OnKey(key, action); return this; }
     public new FluentTextBox Size(double width, double height) { base.Size(width, height); return this; }
     public new FluentTextBox Width(double width) { base.Width(width); return this; }
     public new FluentTextBox Height(double height) { base.Height(height); return this; }

@@ -16,7 +16,7 @@ public sealed partial class RenderScene
         {
             _paintMotionEnabled = value;
             if (!value)
-                StopPaintMotion();
+                FinishAnimations();
         }
     }
 

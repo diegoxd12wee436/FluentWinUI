@@ -15,15 +15,33 @@ namespace FluentWinUI.Hosting;
 
 internal sealed partial class FluentSurface
 {
+    private SurfacePeer? _observedPeer;
+
     protected override AutomationPeer OnCreateAutomationPeer()
     {
         var peer = new SurfacePeer(this);
+        if (IsLoaded) ObservePeer(peer);
+        return peer;
+    }
+
+    private void ObservePeer(SurfacePeer? peer)
+    {
+        if (ReferenceEquals(peer, _observedPeer)) return;
+        if (_observedPeer is { } old)
+        {
+            _scene.FocusChanged -= old.QueueFocusChanged;
+            _scene.ControlValueChanged -= old.OnControlValueChanged;
+            _scene.EnabledStateChanged -= old.OnEnabledStateChanged;
+            _scene.PopupChanged -= old.OnPopupChanged;
+            old.Reset();
+        }
+        _observedPeer = peer;
+        if (peer == null) return;
         _scene.FocusChanged += peer.QueueFocusChanged;
         _scene.ControlValueChanged += peer.OnControlValueChanged;
-        _scene.EnabledStateChanged += (_, _) => peer.OnEnabledStateChanged();
-        _scene.PopupChanged += (_, _) => peer.OnPopupChanged();
+        _scene.EnabledStateChanged += peer.OnEnabledStateChanged;
+        _scene.PopupChanged += peer.OnPopupChanged;
         peer.QueueFocusChanged();
-        return peer;
     }
 
     private void OnFocusNavigationKeyDown(object sender, KeyRoutedEventArgs args)
@@ -203,6 +221,7 @@ internal sealed partial class FluentSurface
         private void NotifyFocusChanged()
         {
             _focusChangeQueued = false;
+            if (surface._observedPeer != this) return;
             var focused = FocusedScenePeer;
             if (focused == _announcedFocus)
                 return;
@@ -211,13 +230,19 @@ internal sealed partial class FluentSurface
                 focused?.RaiseAutomationEvent(AutomationEvents.AutomationFocusChanged);
         }
 
-        public void OnPopupChanged()
+        public void Reset()
+        {
+            _peers.Clear();
+            _announcedFocus = null;
+        }
+
+        public void OnPopupChanged(object? sender, EventArgs args)
         {
             foreach (var peer in _peers.Values.ToArray())
                 peer.NotifyDropdownState();
         }
 
-        public void OnEnabledStateChanged()
+        public void OnEnabledStateChanged(object? sender, EventArgs args)
         {
             foreach (var peer in _peers.Values.ToArray())
                 peer.NotifyEnabledState();
@@ -278,8 +303,7 @@ internal sealed partial class FluentSurface
                 }
                 if (box.Node.TextBox != null && surface._textBoxes.TryGetValue(box.Node, out var editor))
                 {
-                    if (editor.Visible &&
-                        FrameworkElementAutomationPeer.CreatePeerForElement(editor.Control) is { } nativePeer)
+                    if (editor.Visible && editor.Peer is { } nativePeer)
                         children.Add(nativePeer);
                     continue;
                 }

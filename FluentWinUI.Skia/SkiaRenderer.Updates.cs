@@ -17,6 +17,7 @@ public sealed partial class SkiaRenderer
     private SKCanvas? _preservedTarget;
     private RenderNode? _retainedFocus;
     private readonly List<PaintSample> _samples = [];
+    private Dictionary<int, long>? _layerVersions;
     private readonly List<int> _rounded = [];
     private SKRect _previousPaint;
 
@@ -99,6 +100,7 @@ public sealed partial class SkiaRenderer
         int saved = canvas.Save();
         try
         {
+            if (reset) _layerVersions?.Clear();
             var current = SamplePaint(canvas, scene);
             if (reset)
             {
@@ -190,7 +192,16 @@ public sealed partial class SkiaRenderer
         {
             ref readonly var box = ref boxes[i];
             var node = box.Node;
-            if (box.IsHidden || box.EffectiveOpacity <= 0 || !scene.NeedsPaintSample(node))
+            if (box.IsHidden || box.EffectiveOpacity <= 0)
+                continue;
+            bool changed = false;
+            if (node.Drawing?.Target is IVersionedDrawing drawing)
+            {
+                _layerVersions ??= [];
+                changed = !_layerVersions.TryGetValue(i, out long version) || version != drawing.Revision;
+                if (changed) _layerVersions[i] = drawing.Revision;
+            }
+            if (!changed && !scene.NeedsPaintSample(node))
                 continue;
             var elapsed = scene.GetPaintMotionElapsed(box);
             float opacity = box.LayerOpacity * node.ResolvePaintOpacity(elapsed);

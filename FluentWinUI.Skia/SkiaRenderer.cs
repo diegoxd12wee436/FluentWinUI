@@ -7,6 +7,11 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 {
     private readonly SKPaint _paint = new() { IsAntialias = true };
     private readonly SKPaint _opacityPaint = new();
+    private SKPaint? _shapePaint;
+    internal SKPaint ShapePaint => _shapePaint ??= new SKPaint
+    {
+        IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round
+    };
     private readonly Stack<(int Start, int End, float InheritedOpacity, bool Saved)> _opacityLayers = new();
 
     public void Draw(SKCanvas canvas, RenderScene scene) => Draw(canvas, scene, null);
@@ -218,6 +223,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             draw(new SkiaDrawingContext(canvas, rect.Width, rect.Height,
                 scene.Hovered == node, scene.Pressed == node, scene.Focused == node)
             {
+                Interaction = scene.GetVisualState(node),
+                Owner = this,
                 Palette = scene.Palette,
                 Foreground = style.Foreground
             });
@@ -260,5 +267,6 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DisposeEffects();
         _paint.Dispose();
         _opacityPaint.Dispose();
+        _shapePaint?.Dispose();
     }
 }
