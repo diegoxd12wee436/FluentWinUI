@@ -14,8 +14,8 @@ internal static class LauncherControls
 
     internal static FluentElement ActionButton(string id, string text, bool primary = false) =>
         FluentElement.Button(id).Text(text).FontSize(14).FontWeight(TextWeight.SemiBold)
-            .UseButtonTheme(primary ? FluentButtonVariant.Accent : FluentButtonVariant.Standard).BorderRadius(8)
-            .Animate(AnimationCurve.EaseOut, 120);
+            .UseButtonTheme(primary ? FluentButtonVariant.Accent : FluentButtonVariant.Standard).BorderRadius(Radius.Control)
+            .Animate(AnimationCurve.EaseOut, Motion.Fast);
 
     internal static FluentElement RailButton(string label, LauncherIcon icon, Action activate, bool primary = false)
     {
@@ -32,20 +32,22 @@ internal static class LauncherControls
 
     internal static FluentElement NewsCard(string title, Action<SkiaDrawingContext> illustration, Func<Task> activate) =>
         FluentElement.Button(title).Text(title).Height(142).Padding(5, 102, 37, 7)
-            .TextAlign(TextAlignment.Left).FontSize(15).FontWeight(TextWeight.SemiBold).UseButtonTheme()
+            .TextAlign(TextAlignment.Left).Style(Typography.Body).FontWeight(TextWeight.SemiBold).UseButtonTheme()
             .Background(ThemeColor.SurfaceRaised).Hover(ThemeColor.ButtonHover).PressedColor(ThemeColor.ButtonPressed)
             .Border(ThemeColor.Border).BorderRadius(9)
-            .Animate(AnimationCurve.EaseOut, 120).Draw(illustration).OnClickAsync(activate);
+            .Animate(AnimationCurve.EaseOut, Motion.Fast).Draw(illustration).OnClickAsync(activate);
 
     internal static FluentElement Status(string id, Func<bool> isPrepared) =>
         FluentElement.Design(id).Height(40).Background(ThemeColor.SurfaceRaised).Border(ThemeColor.Border).BorderRadius(9)
             .Draw(context =>
             {
-                using var paint = new SKPaint { IsAntialias = true, Color = ToSkia(context.Palette[ThemeColor.AccentText]) };
+                bool prepared = isPrepared();
+                var indicator = context.Palette[prepared ? ThemeColor.Success : ThemeColor.Muted];
+                using var paint = new SKPaint { IsAntialias = true, Color = ToSkia(indicator) };
                 using var font = new SKFont(SKTypeface.Default, 13);
                 context.Canvas.DrawCircle(17, context.Height / 2, 3.5f, paint);
                 paint.Color = ToSkia(context.Palette[ThemeColor.Text]);
-                string text = isPrepared() ? "Partida preparada" : "Listo para explorar";
+                string text = prepared ? "Partida preparada" : "Listo para explorar";
                 context.Canvas.DrawText(text, 30, context.Height / 2 + 4.5f, SKTextAlign.Left, font, paint);
             });
 

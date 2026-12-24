@@ -23,6 +23,14 @@ internal sealed partial class FluentSurface
     private float _layoutWidth;
     private float _layoutHeight;
     private bool _layoutDirty = true;
+#if FLUENT_WINUI_TEST_HOST
+    internal long LayoutTicks, DrawTicks, SubmitTicks, ReusedScrollRows;
+    internal long UpdatedBoxes, PaintedBoxes, UpdateDrawTicks;
+    internal bool VerifyNextUpdate;
+    internal long ImageBytes => _renderer?.RasterImageCacheBytes ?? 0;
+    internal int VerifiedUpdates;
+    internal string? VerificationError;
+#endif
     private bool _frameQueued;
     private bool _listeningForFrames;
     private bool _hasVisibleBlur;
@@ -33,7 +41,7 @@ internal sealed partial class FluentSurface
 
     internal void SetPageBackground(FluentElement background, BackdropMaterial material)
     {
-        var scene = new RenderScene { Palette = Palette };
+        var scene = new RenderScene { Palette = Palette, PaintMotionEnabled = _scene.PaintMotionEnabled };
         background.Apply(scene);
         _pageBackground = scene;
         _pageMaterial = material;
@@ -47,9 +55,60 @@ internal sealed partial class FluentSurface
         RequestFrame();
     }
 
+    private UiRect? _damage;
+    private bool _fullFrame;
+
+    internal Task<bool> PreloadImageAsync(string path, double width, double height,
+        ImageFit fit, CancellationToken cancellationToken)
+    {
+        if (_renderer is null)
+            throw new InvalidOperationException("PreloadImageAsync requires a mounted surface.");
+        return _renderer.PreloadImageAsync(path, (float)(width * _rasterizationScale),
+            (float)(height * _rasterizationScale), fit, cancellationToken);
+    }
+
+    internal void UpdateText(string id, string text)
+    {
+        if (_renderer is null)
+            throw new InvalidOperationException("UpdateText requires a mounted surface.");
+
+        if (_scene.Boxes.IsEmpty)
+            ArrangeScene();
+        var update = _scene.UpdateText(id, text, _renderer);
+#if FLUENT_WINUI_TEST_HOST
+        UpdatedBoxes += update.ArrangedBoxes;
+#endif
+        if (!update.Changed)
+            return;
+        if (update.Damage is not { } rect)
+        {
+            InvalidateSceneLayout();
+            return;
+        }
+        if (_damage is { Width: > 0, Height: > 0 } previous)
+        {
+            float x = Math.Min(previous.X, rect.X), y = Math.Min(previous.Y, rect.Y);
+            rect = new(x, y, Math.Max(previous.Right, rect.Right) - x, Math.Max(previous.Bottom, rect.Bottom) - y);
+        }
+        _damage = rect;
+        QueueFrame();
+    }
+
     internal void RequestFrame()
     {
-        if (_renderer is null || _frameQueued)
+        _fullFrame = true;
+        QueueFrame();
+    }
+
+    internal void RequestPaintFrame()
+    {
+        _damage ??= default(UiRect);
+        QueueFrame();
+    }
+
+    private void QueueFrame()
+    {
+        if (_renderer is null || _frameQueued || !_paintVisible)
             return;
 
         _frameQueued = DispatcherQueue.TryEnqueue(_drawQueuedFrame);
@@ -58,7 +117,7 @@ internal sealed partial class FluentSurface
     private void DrawQueuedFrame()
     {
         _frameQueued = false;
-        if (_renderer is null)
+        if (_renderer is null || !_paintVisible)
             return;
 
         ArrangeScene();
@@ -80,6 +139,12 @@ internal sealed partial class FluentSurface
                 return;
         }
 
+        // Native editors trigger several compositor updates while a form opens.
+        // Keep a single backing store for its lifetime, even on full redraws.
+        if (_pageBackground is null &&
+            (_textBoxes.Count != 0 || ((_persistentRaster is not null || _damage.HasValue) && _scene.CanRedrawRegion)) &&
+            TryPaintPersistentRaster())
+            return;
         if (_rasterTarget is null)
         {
             DetachTarget();
@@ -136,6 +201,8 @@ internal sealed partial class FluentSurface
 
     private void DetachTarget()
     {
+        _renderer?.ReleaseRetainedFrame();
+        DetachPersistentRaster();
         DetachSelectedGpuTarget();
         if (_rasterTarget is { } raster)
         {
@@ -214,7 +281,7 @@ internal sealed partial class FluentSurface
         if (_selectedGpu is not null)
             _scene.SetHardwareCardsEnabled(true);
         SKColor background = Palette.IsDark ? new SKColor(32, 32, 32) : new SKColor(248, 248, 248);
-        PaintScene(canvas, FluentRenderBackend.Gpu, background, scaleX, scaleY);
+        PaintScene(canvas, FluentRenderBackend.Gpu, background, scaleX, scaleY, context);
         context.GetResourceCacheUsage(out _, out long cacheBytes);
         GpuCacheBytes = cacheBytes;
     }
@@ -242,33 +309,80 @@ internal sealed partial class FluentSurface
     [DllImport("libGLESv2.dll", EntryPoint = "glGetString", ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
     private static extern nint GetGlString(uint name);
 
-    private void PaintScene(SKCanvas canvas, FluentRenderBackend backend, SKColor clearColor, float scaleX, float scaleY)
+    private void PaintScene(SKCanvas canvas, FluentRenderBackend backend, SKColor clearColor, float scaleX, float scaleY,
+        GRContext? context = null)
     {
-        if (_renderer is null)
+        if (Palette.IsHighContrast)
+        {
+            var background = Palette[ThemeColor.Surface];
+            clearColor = new SKColor(background.Red, background.Green, background.Blue, background.Alpha);
+        }
+        if (_renderer is null || !_paintVisible)
             return;
 
         ArrangeScene();
+        _lastHeavyFrame = Environment.TickCount64;
         _scene.AdvanceAnimations();
-        ListenForAnimationFrames(_scene.HasActiveAnimations);
-        canvas.Clear(clearColor);
-        int saveCount = canvas.Save();
+        var damage = _fullFrame ? null : _damage;
+        _damage = null;
+        _fullFrame = false;
+        // Keep the raster root identifiable for backdrop sampling. A saved layer
+        // can have different pixels from the surface returned by canvas.Surface.
+        var originalMatrix = canvas.TotalMatrix;
+        int saveCount = backend == FluentRenderBackend.Raster ? canvas.SaveCount : canvas.Save();
         try
         {
             canvas.Scale(scaleX, scaleY);
-            if (_pageBackground is not null)
+#if FLUENT_WINUI_TEST_HOST
+            long updateStart = Stopwatch.GetTimestamp();
+#endif
+            if (damage is not { } rect || _pageBackground is not null ||
+                !_renderer.TryDrawUpdated(canvas, _scene, rect, clearColor, out int painted, context, _persistentRaster != null))
             {
-                _renderer.Draw(canvas, _pageBackground);
-                _renderer.DrawPageBackdrop(canvas, _layoutWidth, _layoutHeight, _pageMaterial);
+                canvas.Clear(clearColor);
+                if (_pageBackground is not null)
+                {
+                    _renderer.Draw(canvas, _pageBackground);
+                    _renderer.DrawPageBackdrop(canvas, _layoutWidth, _layoutHeight, _pageMaterial);
+                }
+#if FLUENT_WINUI_TEST_HOST
+                long drawStart = Stopwatch.GetTimestamp();
+#endif
+                _renderer.Draw(canvas, _scene, _textBoxes.Count == 0 ? null : _paintTextBox);
+#if FLUENT_WINUI_TEST_HOST
+                DrawTicks += Stopwatch.GetTimestamp() - drawStart;
+                ReusedScrollRows += _renderer.ReusedRows;
+                PaintedBoxes += _scene.Boxes.Length;
+#endif
             }
-            _renderer.Draw(canvas, _scene);
+#if FLUENT_WINUI_TEST_HOST
+            else
+                PaintedBoxes += painted;
+            UpdateDrawTicks += Stopwatch.GetTimestamp() - updateStart;
+            if (VerifyNextUpdate)
+            {
+                VerifyNextUpdate = false;
+                try
+                {
+                    Tests.UpdateScenario.CheckPixels(canvas, _scene, clearColor);
+                    VerifiedUpdates++;
+                }
+                catch (Exception e) { VerificationError = e.ToString(); }
+            }
+#endif
         }
         finally
         {
             canvas.RestoreToCount(saveCount);
+            if (backend == FluentRenderBackend.Raster)
+                canvas.SetMatrix(originalMatrix);
         }
 
         ActualRenderBackend = backend;
         RenderedFrameCount++;
+        ScheduleImageTrim();
+        ListenForAnimationFrames(_paintVisible &&
+            (_scene.HasActiveAnimations || _pageBackground?.HasActiveAnimations == true));
     }
 
     private void ListenForAnimationFrames(bool listen)
@@ -297,7 +411,7 @@ internal sealed partial class FluentSurface
             _lastAnimationFrame = now;
         }
 
-        RequestFrame();
+        RequestPaintFrame();
     }
 
     private void ArrangeScene()
@@ -306,14 +420,32 @@ internal sealed partial class FluentSurface
         float height = (float)ActualHeight;
         if (_layoutDirty || _layoutWidth != width || _layoutHeight != height)
         {
+            _layoutDirty = false;
+#if FLUENT_WINUI_TEST_HOST
+            long layoutStart = Stopwatch.GetTimestamp();
+#endif
             _scene.Arrange(width, height, _renderer);
+#if FLUENT_WINUI_TEST_HOST
+            LayoutTicks += Stopwatch.GetTimestamp() - layoutStart;
+            UpdatedBoxes += _scene.Boxes.Length;
+#endif
             _pageBackground?.ArrangeBackground(width, height, _renderer);
             _hasVisibleBlur = _pageMaterial.HasBlur || HasVisibleBackdrop(width, height);
             _hasVisibleCards = _scene.HasVisibleGpuCard();
             _layoutWidth = width;
             _layoutHeight = height;
-            _layoutDirty = false;
             ArrangeTextBoxes(width, height);
+            if (_popupFocusDirty)
+            {
+                _popupFocusDirty = false;
+                FocusSceneTarget();
+            }
+        }
+        else
+        {
+            if (_scene.RefreshEnabled())
+                RefreshTextBoxEnabledStates();
+            _pageBackground?.RefreshEnabled();
         }
     }
 

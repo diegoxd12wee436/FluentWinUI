@@ -22,6 +22,18 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(FluentWinUITestHost)' == 'true'">
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\TextBoxProbe.cs" Link="Tests\TextBoxProbe.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\MotionProbe.cs" Link="Tests\MotionProbe.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\ScrollProbe.cs" Link="Tests\ScrollProbe.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\ScrollScenario.cs" Link="Tests\ScrollScenario.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\UpdateScenario.cs" Link="Tests\UpdateScenario.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\InputScenario.cs" Link="Tests\InputScenario.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\HostScenario.cs" Link="Tests\HostScenario.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\LifecycleScenario.cs" Link="Tests\LifecycleScenario.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\TextScenario.cs" Link="Tests\TextScenario.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\ImageScenario.cs" Link="Tests\ImageScenario.cs" />
+    <Compile Include="..\tests\FluentWinUI.Smoke\Program.ImageBenchmarks.cs" Link="Tests\ImageFixtures.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\XamlScrollProbe.cs" Link="Tests\XamlScrollProbe.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\BenchmarkReport.cs" Link="Tests\BenchmarkReport.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -64,6 +76,12 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.8.0" />
     <PackageReference Include="SkiaSharp.Views.WinUI" Version="4.158.1" />
     <ProjectReference Include="..\FluentWinUI.Skia\FluentWinUI.Skia.csproj" />
+    <ProjectReference Include="..\FluentWinUI.Analyzers\FluentWinUI.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishTrimmed;PublishReadyToRun" />
+    <ProjectReference Include="..\FluentWinUI.CodeFixes\FluentWinUI.CodeFixes.csproj"
+                      Condition="'$(DesignTimeBuild)' == 'true'"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
   <!--

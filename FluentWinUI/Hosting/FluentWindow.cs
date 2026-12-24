@@ -7,7 +7,19 @@ public partial class FluentWindow : Window, IFluentParent
 {
     private readonly FluentSurface _surface = new();
 
-    public FluentWindow() => Content = _surface;
+    public FluentWindow()
+    {
+        Content = _surface;
+        Activated += OnInitialActivation;
+    }
+
+    private void OnInitialActivation(object sender, WindowActivatedEventArgs e)
+    {
+        if (e.WindowActivationState == WindowActivationState.Deactivated)
+            return;
+        Activated -= OnInitialActivation;
+        _surface.EnsureInitialKeyboardFocus();
+    }
 
     /// <summary>Selects the window theme on its UI thread. System follows the Windows app color mode.</summary>
     public FluentTheme Theme
@@ -44,11 +56,43 @@ public partial class FluentWindow : Window, IFluentParent
 
     public void Add(RenderNode node) => _surface.Add(node);
 
+    /// <summary>Mounts a single root, replacing the previous content.</summary>
+    public void Mount(FluentElement root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        _surface.Mount(root);
+    }
+
+    public void Unmount() => _surface.Mount(null);
+
+    /// <summary>Composes the window content and registers it for .NET Hot Reload in Debug.</summary>
+    protected void SetComposition(Action compose)
+    {
+        ArgumentNullException.ThrowIfNull(compose);
+        _surface.SetComposition(compose);
+    }
+
     internal void SetBackground(FluentElement background) => _surface.SetPageBackground(background, default);
 
     /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
-    public void InvalidateDrawing() => _surface.RequestFrame();
+    public void InvalidateDrawing() => _surface.RequestPaintFrame();
+
+    /// <summary>Prepare a local image on a mounted window. Pass its display size in DIPs on the UI thread.</summary>
+    public Task<bool> PreloadImageAsync(string path, double width, double height,
+        ImageFit fit = ImageFit.Cover, CancellationToken cancellationToken = default) =>
+        _surface.PreloadImageAsync(path, width, height, fit, cancellationToken);
+
+    /// <summary>Updates a mounted label or plain button with a unique ID on the UI thread.</summary>
+    public void UpdateText(string id, string text) => _surface.UpdateText(id, text);
 
     /// <summary>Requests layout and redraw from the UI thread after changing layout input.</summary>
     public void InvalidateSceneLayout() => _surface.InvalidateSceneLayout();
+
+    protected RenderNode? FocusedElement => _surface.FocusedElement;
+
+    /// <summary>Moves focus to the first visible, focusable element with this ID.</summary>
+    protected bool FocusElement(string id) => _surface.FocusElement(id);
+
+    /// <summary>Restores focus to an element that is still available.</summary>
+    protected bool FocusElement(RenderNode node) => _surface.FocusElement(node);
 }

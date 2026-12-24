@@ -44,8 +44,33 @@ public abstract partial class FluentPage : Page, IFluentParent
 
     public void Add(RenderNode node) => _surface.Add(node);
 
+    /// <summary>Mounts a single root, replacing the previous content.</summary>
+    public void Mount(FluentElement root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        _surface.Mount(root);
+    }
+
+    public void Unmount() => _surface.Mount(null);
+
+    /// <summary>Shows a modal popup anchored to the focused scene element, or centered if there is no anchor.</summary>
+    public void ShowPopup(FluentElement content, bool anchorToFocus = true) => _surface.ShowPopup(content, anchorToFocus);
+
+    /// <summary>Closes the topmost popup on this page.</summary>
+    public bool DismissPopup() => _surface.DismissPopup();
+
     /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
-    public void InvalidateDrawing() => _surface.RequestFrame();
+    public void InvalidateDrawing() => _surface.RequestPaintFrame();
+
+    /// <summary>Prepare a local image on a mounted page. Pass its display size in DIPs on the UI thread.</summary>
+    public Task<bool> PreloadImageAsync(string path, double width, double height,
+        ImageFit fit = ImageFit.Cover, CancellationToken cancellationToken = default) =>
+        _surface.PreloadImageAsync(path, width, height, fit, cancellationToken);
+
+    /// <summary>Updates a mounted label or plain button with a unique ID on the UI thread.</summary>
+    public void UpdateText(string id, string text) => _surface.UpdateText(id, text);
+
+    internal void EnsureInitialKeyboardFocus() => _surface.EnsureInitialKeyboardFocus();
 
     internal void SetBackground(FluentElement background, BackdropMaterial material) =>
         _surface.SetPageBackground(background, material);
@@ -53,6 +78,6 @@ public abstract partial class FluentPage : Page, IFluentParent
     private void ComposeOnce(object sender, RoutedEventArgs e)
     {
         Loaded -= ComposeOnce;
-        Compose();
+        _surface.SetComposition(Compose);
     }
 }

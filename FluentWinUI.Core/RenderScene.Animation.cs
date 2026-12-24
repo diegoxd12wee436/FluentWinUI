@@ -8,11 +8,13 @@ public sealed partial class RenderScene
     private RenderNode? _hoveredCard;
     private long _frameTime;
 
-    public bool HasActiveAnimations => _transitions.Count > 0 || _ripple is not null || _toggleAnimations.Count > 0;
+    public bool HasActiveAnimations => HasInteractionAnimations || _hasPaintMotion;
+
+    private bool HasInteractionAnimations => _transitions.Count > 0 || _ripple is not null || _toggleAnimations.Count > 0;
 
     public void AdvanceAnimations()
     {
-        if (!HasActiveAnimations)
+        if (!HasInteractionAnimations)
             return;
 
         _frameTime = _clock.GetTimestamp();
@@ -38,9 +40,10 @@ public sealed partial class RenderScene
         _transitions.Clear();
         _toggleAnimations.Clear();
         _ripple = null;
+        StopPaintMotion();
     }
 
-    private void UpdatePointerState(RenderNode? hovered, RenderNode? pressed)
+    private void UpdatePointerState(RenderNode? hovered, RenderNode? pressed, RenderNode? card = null)
     {
         var previousHover = _hovered;
         var previousPress = _pressed;
@@ -49,7 +52,7 @@ public sealed partial class RenderScene
 
         var previousCard = _hoveredCard;
         if (previousHover != hovered)
-            _hoveredCard = FindHoveredCard(hovered);
+            _hoveredCard = HardwareCardsEnabled ? card : null;
         _hovered = hovered;
         _pressed = pressed;
         long now = _clock.GetTimestamp();
@@ -65,19 +68,10 @@ public sealed partial class RenderScene
         }
     }
 
-    private RenderNode? FindHoveredCard(RenderNode? hovered)
-    {
-        if (hovered is not null && HardwareCardsEnabled)
-            foreach (ref readonly var box in Boxes)
-                if (box.Node == hovered)
-                    return box.GpuCard;
-        return null;
-    }
-
     private void Retarget(RenderNode? node, RenderNode? previousHover, RenderNode? previousPress,
         RenderNode? previousCard, long now)
     {
-        if (node is null || node.Transition.Duration == TimeSpan.Zero)
+        if (!_paintMotionEnabled || node is null || node.Transition.Duration == TimeSpan.Zero)
             return;
 
         var fromTarget = GetTarget(node, previousHover, previousPress, previousCard);

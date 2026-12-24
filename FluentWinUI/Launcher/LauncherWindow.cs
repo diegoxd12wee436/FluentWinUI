@@ -14,6 +14,7 @@ namespace FluentWinUI;
 internal sealed class LauncherWindow : FluentWindow
 {
     private const float FeatureHeight = 250;
+    private static readonly LauncherScene[] JournalScenes = Enum.GetValues<LauncherScene>();
     private readonly LauncherArtwork _artwork = new();
     private LauncherScene _journalSelection = LauncherScene.Signal;
     private double _journalDragOffset;
@@ -29,28 +30,20 @@ internal sealed class LauncherWindow : FluentWindow
         host.Loaded += SizeWindow;
         Closed += (_, _) => _artwork.Dispose();
         SetBackground(FluentElement.Panel("window-background").Background(ThemeColor.SurfaceInset));
-        Compose();
+        SetComposition(Compose);
     }
 
     private void Compose() =>
-        FluentElement.Panel("launcher").Grid("70, *", gap: 14).Padding(12)
-            .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(20)
-            .Child(
+        LauncherLayout.Create(
                 Navigation(),
-                FluentElement.Panel("main").VStack(13).Child(
-                    FluentElement.Panel("header").Grid("*, Auto", gap: 0).Child(
-                        LauncherControls.Label("brand", "CANTERA", 24, 40, bold: true).LetterSpacing(3),
-                        LauncherControls.Status("expedition-status", () => _expeditionPrepared).Width(187)
-                            .Margin(12, 0, 0, 0).Visibility(() => AtWidth(570))),
-                    FluentElement.Panel("featured").Grid("*, Auto", gap: 0).Child(
-                        Feature(), Profile().Margin(13, 0, 0, 0).Visibility(() => AtWidth(850))),
-                    Journal(),
-                    LauncherControls.Label("session-note", "Mundo local  ·  Prototipo interactivo", 12, 23, ThemeColor.SecondaryText)
-                        .Margin(0, 2, 0, 0).Opacity(.88)))
+                LauncherControls.Label("brand", "CANTERA", 24, 40, bold: true).LetterSpacing(3),
+                LauncherControls.Status("expedition-status", () => _expeditionPrepared),
+                Feature(),
+                Profile(),
+                Journal(),
+                FluentElement.Design("session-note").Text("Mundo local  ·  Prototipo interactivo")
+                    .Style(Typography.Caption).Height(23).TextColor(ThemeColor.Muted).Margin(0, 2, 0, 0).Opacity(.88))
             .Apply(this);
-
-    private ElementVisibility AtWidth(double minimum) => ((FrameworkElement)Content).ActualWidth >= minimum
-        ? ElementVisibility.Visible : ElementVisibility.Collapsed;
 
     private FluentElement Navigation() =>
         FluentElement.Panel("navigation").VStack(10).Size(70, 527).Padding(9)
@@ -66,7 +59,8 @@ internal sealed class LauncherWindow : FluentWindow
     private FluentElement Feature() =>
         FluentElement.Panel("copper-pass").Overlay().Height(FeatureHeight).BorderRadius(14).Border(ThemeColor.Border)
             .Child(
-                FluentElement.Design("cover").Height(FeatureHeight).Draw(_artwork.DrawHero),
+                FluentElement.Design("cover").AutomationName("Un arco de cobre entre islas flotantes")
+                    .Height(FeatureHeight).Draw(_artwork.DrawHero),
                 FluentElement.Panel("feature-copy").Width(348).Height(FeatureHeight).VStack(6).Padding(23, 21, 10, 15)
                     .Child(
                         LauncherControls.Label("edition", "EXPEDICIÓN PRINCIPAL", 11, 22, bold: true)
@@ -94,81 +88,60 @@ internal sealed class LauncherWindow : FluentWindow
             FluentElement.Panel("entries").CenteredStrip(() => (int)_journalSelection, () => _journalDragOffset,
                 itemWidthRatio: .52, gap: 12, minimumItemWidth: 210)
                 .Height(164).Padding(11).Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(13).Child(
-                Entry("La puerta de cobre", LauncherScene.Copper,
+                Entry(LauncherScene.Copper,
                     "Los exploradores encontraron un arco intacto al borde del barranco. Sigue las balizas ámbar para localizarlo."),
-                Entry("Señales del abismo", LauncherScene.Signal,
+                Entry(LauncherScene.Signal,
                     "La nueva baliza vuelve a transmitir. Escucha sus pulsos para encontrar el camino entre las islas."),
-                Entry("Refugio al anochecer", LauncherScene.Outpost,
+                Entry(LauncherScene.Outpost,
                     "El puesto del oeste ya tiene luz y suministros. Es el último refugio antes de cruzar la cantera.")));
 
-    private FluentElement Entry(string title, LauncherScene scene, string description)
+    private FluentElement Entry(LauncherScene scene, string description)
     {
-        float startX = 0;
-        float startY = 0;
-        bool pressed = false;
-        bool dragging = false;
-        bool suppressClick = false;
-
-        return LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene), ActivateAsync)
-            .OnPointer(TrackPointer);
-
-        Task ActivateAsync()
-        {
-            if (!suppressClick)
-                return ActivateEntryAsync(title, scene, description);
-
-            suppressClick = false;
-            return Task.CompletedTask;
-        }
-
-        void TrackPointer(ElementPointerEvent input)
-        {
-            if (input.Kind == ElementPointerEventKind.Pressed)
+        string title = EntryTitle(scene);
+        return LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene),
+                () => ActivateEntryAsync(title, scene, description))
+            .TabIndex(() => _journalSelection == scene ? 0 : -1)
+            .OnKey(FluentKey.Left, () => SelectJournal(AdjacentJournal(-1)))
+            .OnKey(FluentKey.Right, () => SelectJournal(AdjacentJournal(1)))
+            .OnKey(FluentKey.Home, () => SelectJournal(JournalScenes[0]))
+            .OnKey(FluentKey.End, () => SelectJournal(JournalScenes[^1]))
+            .OnDrag(drag =>
             {
-                startX = input.SceneX;
-                startY = input.SceneY;
-                pressed = true;
-                suppressClick = false;
-                return;
-            }
-
-            if (!pressed)
-                return;
-
-            float distance = input.SceneX - startX;
-            if (input.Kind == ElementPointerEventKind.Moved)
+                float limit = drag.Position.Width * .45f;
+                _journalDragOffset = Math.Clamp(drag.DeltaX, -limit, limit);
+                InvalidateSceneLayout();
+            }, onEnd: drag =>
             {
-                dragging |= Math.Abs(distance) > Math.Max(8, Math.Abs(input.SceneY - startY));
-                if (dragging)
-                {
-                    float limit = input.Position.Width * .45f;
-                    _journalDragOffset = Math.Clamp(distance, -limit, limit);
-                    InvalidateSceneLayout();
-                }
-                return;
-            }
+                if (Math.Abs(drag.DeltaX) >= Math.Clamp(drag.Position.Width * .2f, 16, 56))
+                    SelectJournal(AdjacentJournal(drag.DeltaX < 0 ? 1 : -1));
+                else
+                    ResetDragOffset();
+            }, onCancel: ResetDragOffset, axis: DragAxis.Horizontal);
 
-            if (input.Kind is not (ElementPointerEventKind.Released or ElementPointerEventKind.Canceled))
-                return;
-
-            pressed = false;
-            if (!dragging)
-                return;
-
-            dragging = false;
+        void ResetDragOffset()
+        {
             _journalDragOffset = 0;
-            if (input.Kind == ElementPointerEventKind.Released)
-            {
-                suppressClick = input.IsOver;
-                if (Math.Abs(distance) >= Math.Clamp(input.Position.Width * .2f, 16, 56))
-                {
-                    int count = Enum.GetValues<LauncherScene>().Length;
-                    int direction = distance < 0 ? 1 : -1;
-                    _journalSelection = (LauncherScene)(((int)_journalSelection + direction + count) % count);
-                }
-            }
             InvalidateSceneLayout();
         }
+    }
+
+    private static string EntryTitle(LauncherScene scene) => scene switch
+    {
+        LauncherScene.Copper => "La puerta de cobre",
+        LauncherScene.Signal => "Señales del abismo",
+        LauncherScene.Outpost => "Refugio al anochecer",
+        _ => throw new ArgumentOutOfRangeException(nameof(scene))
+    };
+
+    private LauncherScene AdjacentJournal(int direction) =>
+        JournalScenes[((int)_journalSelection + direction + JournalScenes.Length) % JournalScenes.Length];
+
+    private void SelectJournal(LauncherScene scene)
+    {
+        _journalSelection = scene;
+        _journalDragOffset = 0;
+        InvalidateSceneLayout();
+        FocusElement(EntryTitle(scene));
     }
 
     private Task ActivateEntryAsync(string title, LauncherScene scene, string description)
@@ -232,6 +205,7 @@ internal sealed class LauncherWindow : FluentWindow
         if (_dialogOpen)
             return false;
 
+        var previousFocus = FocusedElement;
         _dialogOpen = true;
         try
         {
@@ -240,6 +214,8 @@ internal sealed class LauncherWindow : FluentWindow
         finally
         {
             _dialogOpen = false;
+            if (previousFocus is not null)
+                FocusElement(previousFocus);
         }
     }
 

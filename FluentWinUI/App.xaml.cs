@@ -47,6 +47,51 @@ namespace FluentWinUI
             var backend = options.Contains("--raster") ? FluentRenderBackend.Raster :
                 options.Contains("--gpu") ? FluentRenderBackend.Gpu : FluentRenderBackend.Auto;
 #if FLUENT_WINUI_TEST_HOST
+            if (options.Contains("--compare-lifecycle"))
+            {
+                _window = HostScenario.OpenLifecycle(backend == FluentRenderBackend.Auto ? null : backend);
+                return;
+            }
+            if (options.Contains("--compare-host"))
+            {
+                _window = HostScenario.Open(backend == FluentRenderBackend.Auto ? null : backend);
+                return;
+            }
+            if (options.Contains("--compare-input"))
+            {
+                _window = InputScenario.Open(backend == FluentRenderBackend.Auto ? null : backend);
+                return;
+            }
+            if (options.Contains("--compare-text"))
+            {
+                _window = Tests.TextScenario.Open(backend == FluentRenderBackend.Auto ? null : backend);
+                return;
+            }
+            if (options.Contains("--compare-images"))
+            {
+                _window = Tests.ImageScenario.Open(backend == FluentRenderBackend.Auto ? null : backend);
+                return;
+            }
+            if (options.Contains("--compare-updates"))
+            {
+                _window = Tests.UpdateScenario.Open(backend == FluentRenderBackend.Auto ? null : backend);
+                return;
+            }
+            if (options.Contains("--test-scroll-xaml") || options.Contains("--compare-scroll"))
+            {
+                _window = Tests.ScrollScenario.Open(options.Contains("--test-scroll-xaml") ? null : backend);
+                return;
+            }
+            if (options.Contains("--test-scroll"))
+            {
+                _window = Tests.ScrollProbe.Open(backend == FluentRenderBackend.Auto ? FluentRenderBackend.Raster : backend);
+                return;
+            }
+            if (options.Contains("--test-motion"))
+            {
+                _window = Tests.MotionProbe.Open(backend);
+                return;
+            }
             if (options.Contains("--test-text-box"))
             {
                 _window = Tests.TextBoxProbe.Open(backend, options.Contains("--inspect-text-box"));

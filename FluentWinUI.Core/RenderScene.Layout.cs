@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace FluentWinUI.Core;
@@ -25,15 +27,21 @@ public readonly record struct LayoutBox(RenderNode Node, UiRect Bounds, float Co
     public UiRect? ClipBounds { get; init; }
     public RenderNode? GpuCard { get; init; }
     public bool IsHidden { get; init; }
+    public bool IsEnabled { get; init; } = true;
     public float EffectiveOpacity { get; init; } = 1;
     public float LayerOpacity { get; init; } = 1;
     public int LastDescendantIndex { get; init; }
+    public bool ClipsDescendants => Node.Layout.Width is not null && Node.Layout.Height is not null &&
+        !Node.IsScrollContainer;
+    internal RenderNode? PopupRoot { get; init; }
+    internal bool IsPassiveTopLayer { get; init; }
 }
 
 public sealed partial class RenderScene
 {
     private const float Padding = 24;
     private const float Gap = 8;
+    private const float ChoiceIndicatorSpace = 28;
     private readonly List<LayoutBox> _boxes = [];
     private UiRect _viewport;
     private readonly Dictionary<RenderNode, ElementVisibility> _visibility = [];
@@ -69,8 +77,17 @@ public sealed partial class RenderScene
         width = float.IsFinite(width) ? Math.Max(0, width) : 0;
         height = float.IsFinite(height) ? Math.Max(0, height) : 0;
         _viewport = new(0, 0, width, height);
+        _lastTextIndex = -1;
+        _regionSafe = null;
+        InvalidateInputGeometry();
+        LayoutVersion++;
         _boxes.Clear();
+        _hasEnabledRules = false;
+        _hasCursorTargets = false;
+        _hasTooltipTargets = false;
         _visibility.Clear();
+        _widthVisibility.Clear();
+        _responsiveLayouts.Clear();
         _scrollViewports.Clear();
         _scrollbarPaintOrder.Clear();
         if (fillBackground && _roots.Count == 1)
@@ -78,24 +95,43 @@ public sealed partial class RenderScene
         else
             ArrangeVertical(_roots, new(Padding, Padding, Math.Max(0, width - 2 * Padding), 0), Gap,
                 textMeasurer, null);
+        ArrangePopups(textMeasurer);
+        if (UpdateEnabledStates())
+            ApplyEnabledChanges(refreshPointer: false);
+        ApplyDropdownFocus();
         if (_pointerInScene || _customCapture is not null)
             RefreshPointerAfterLayout();
         if (Focused is { } focused && !FocusNode(focused))
             ClearFocus();
+        if (IsPopupOpen && Focused is null)
+            MoveFocus(reverse: false);
+        ArrangeTooltip(textMeasurer);
     }
 
     private UiRect ArrangeNode(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,
-        UiRect? clip, bool fillWidth, float? rowHeight = null)
+        UiRect? clip, bool fillWidth, float? rowHeight = null, float? alignmentHeight = null, float? containerWidth = null,
+        Align? defaultVerticalAlignment = null)
     {
-        var visibility = ResolveVisibility(node);
+        float parentWidth = containerWidth ?? slot.Width;
+        var visibility = ResolveVisibility(node, parentWidth);
         if (visibility == ElementVisibility.Collapsed)
             return slot with { Width = 0, Height = 0 };
+
+        // Measurement callers consume only the occupied height. In particular,
+        // the extent of a nested fixed viewport cannot affect its parent's height.
+        var layout = node.Layout;
+        if (_measuring && rowHeight is null && alignmentHeight is null && layout.Height is { } fixedSize)
+        {
+            float margins = Coordinate((double)layout.Margin.Top + layout.Margin.Bottom);
+            float size = Coordinate(layout.ConstrainHeight(fixedSize));
+            return slot with { Height = Coordinate((double)size + margins) };
+        }
 
         // A parent paints before its children even though its auto height depends on them.
         int index = _boxes.Count;
         if (!_measuring)
             _boxes.Add(default);
-        var layout = node.Layout;
+        var originalSlot = slot;
         var margin = layout.Margin;
         float originalX = slot.X;
         float originalY = slot.Y;
@@ -104,65 +140,110 @@ public sealed partial class RenderScene
         slot = new UiRect(Position((double)slot.X + margin.Left), Position((double)slot.Y + margin.Top),
             Coordinate((double)slot.Width - horizontalMargin), slot.Height);
         var padding = layout.Padding;
-        var text = MeasureLabel(node, textMeasurer);
+        var typography = node.Style.Typography;
+        bool fitText = typography.Wrap || typography.Ellipsis;
+        var text = fitText ? default : MeasureLabel(node, textMeasurer);
         var icon = node.Style.Icon;
-        double iconWidth = icon is { } glyph ? (double)glyph.Size + (node.Text.Length == 0 ? 0 : glyph.Gap) : 0;
-        float desiredWidth = node.IsButton && node.Children.Length == 0 && !fillWidth
-            ? Math.Max(160, Coordinate((double)text.Width + iconWidth + 24 + padding.Left + padding.Right))
+        double iconWidth = icon is { } glyph ? (double)glyph.Size + (node.DisplayText.Length == 0 ? 0 : glyph.Gap) : 0;
+        double indicatorWidth = ControlIndicatorWidth(node);
+        double desiredWidth = node.IsButton && node.Children.Length == 0 && !fillWidth &&
+            layout.HorizontalAlignment != Align.Stretch && layout.Width is null
+            ? Math.Max(160, Coordinate(PreferredLabelWidth(node, fitText ? MeasureLabel(node, textMeasurer) : text, textMeasurer) +
+                iconWidth + indicatorWidth + 24 + padding.Left + padding.Right))
             : slot.Width;
-        float width = Math.Min(layout.Width ?? desiredWidth, slot.Width);
+        if (layout.Width is null && layout.HorizontalAlignment is Align.Start or Align.Center or Align.End &&
+            (node.IsButton || node.TextBox is not null || node.Text.Length > 0))
+            desiredWidth = Math.Max(0, PreferredWidth(node, textMeasurer) - horizontalMargin);
+        float width = Math.Min(Coordinate(layout.ConstrainWidth(layout.Width ?? desiredWidth)), slot.Width);
+        slot = slot with { X = Position((double)slot.X + AlignmentOffset(slot.Width - width, layout.HorizontalAlignment)) };
+
+        float? fixedHeight = rowHeight is { } outerHeight
+            ? Coordinate(Math.Min((double)outerHeight - verticalMargin, layout.ConstrainHeight((double)outerHeight - verticalMargin)))
+            : layout.Height is { } explicitHeight ? Coordinate(layout.ConstrainHeight(explicitHeight)) : null;
+        if (alignmentHeight is { } cellHeight && (layout.VerticalAlignment ?? defaultVerticalAlignment) is { } vertical)
+        {
+            float available = Coordinate((double)cellHeight - verticalMargin);
+            double desired = fixedHeight ?? (vertical == Align.Stretch
+                ? available : Math.Max(0, MeasureSlotHeight(node, originalSlot, textMeasurer, clip, fillWidth, parentWidth) - verticalMargin));
+            fixedHeight = Math.Min(available, Coordinate(layout.ConstrainHeight(desired)));
+            slot = slot with { Y = Position((double)slot.Y + AlignmentOffset(available - fixedHeight.Value, vertical)) };
+        }
+
         float innerX = Position((double)slot.X + padding.Left);
         float innerY = Position((double)slot.Y + padding.Top);
         float innerWidth = Coordinate((double)width - padding.Left - padding.Right);
+        layout = ResolveResponsiveLayout(node, innerWidth);
+
+        float? heightLimit = fixedHeight ?? layout.MaximumHeight;
+        double bottomReserve = padding.Bottom;
+        if (fitText)
+        {
+            float labelWidth = FittedLabelWidth(node, width, innerWidth, heightLimit, padding.Left, padding.Right);
+            if (node.Control?.Kind == ControlKind.Slider && width > 24)
+                bottomReserve = Math.Max(bottomReserve, 17);
+            text = MeasureLabel(node, textMeasurer,
+                Coordinate(labelWidth - iconWidth - (node.IsButton ? 24 : 0)),
+                heightLimit is float maxHeight
+                    ? Coordinate((double)maxHeight - padding.Top - bottomReserve)
+                    : float.PositiveInfinity);
+        }
 
         float minimumHeight = node.TextBox is { } editor ? editor.AcceptsReturn ? 104 : 64
             : node.IsButton ? 44 : node.Text.Length > 0 ? 32 : 0;
-        float labelHeight = Math.Max(minimumHeight, Coordinate(text.Height + (node.IsButton ? 12d : 0)));
+        double labelExtra = node.IsButton ? Math.Max(12, bottomReserve - padding.Bottom) : 0;
+        float labelHeight = Math.Max(minimumHeight, Coordinate(text.Height + labelExtra));
         if (icon is { } labelIcon)
             labelHeight = Math.Max(labelHeight, labelIcon.Size);
-        float? fixedHeight = rowHeight is { } outerHeight ? Coordinate((double)outerHeight - verticalMargin) : layout.Height;
-        if (fixedHeight is float heightLimit)
+        if (node.TextBox is not null && fixedHeight is null)
+            labelHeight = Math.Max(labelHeight, Coordinate((double)layout.MinimumHeight - padding.Top - padding.Bottom));
+        if (heightLimit is float limit)
         {
-            float available = Coordinate((double)heightLimit - padding.Top - padding.Bottom);
-            labelHeight = node.TextBox is null ? Math.Min(labelHeight, available) : available;
+            float available = Coordinate((double)limit - padding.Top - padding.Bottom);
+            labelHeight = node.TextBox is not null && fixedHeight is not null ? available : Math.Min(labelHeight, available);
         }
 
         float childY = Position((double)innerY + labelHeight);
         float childHeight = 0;
         if (node.VirtualList is { } virtualList)
         {
-            double available = fixedHeight is float listHeight
+            double available = heightLimit is float listHeight
                 ? (double)listHeight - padding.Top - padding.Bottom - labelHeight
-                : Math.Min(virtualList.Extent, (double)(clip ?? _viewport).Bottom - childY - padding.Bottom);
+                : AvailableScrollHeight(childY, padding.Bottom, clip);
+            if (fixedHeight is null)
+                available = Math.Min(available, virtualList.Extent);
             childHeight = Coordinate(available);
             if (!_measuring)
                 ArrangeVirtualRows(node, virtualList, new(innerX, childY, innerWidth, childHeight), textMeasurer, clip);
         }
-        else if (node.Children.Length > 0)
+        else if (node.ScrollPosition is { } scrollPosition)
+        {
+            double viewportLimit = heightLimit is { } scrollHeight
+                ? (double)scrollHeight - padding.Top - padding.Bottom - labelHeight
+                : AvailableScrollHeight(childY, padding.Bottom, clip);
+            float viewportMinimum = fixedHeight is not null ? Coordinate(viewportLimit)
+                : Coordinate((double)layout.MinimumHeight - padding.Top - padding.Bottom - labelHeight);
+            childHeight = ArrangeScrollContent(node, layout, scrollPosition, new(innerX, childY, innerWidth, 0),
+                Coordinate(viewportLimit), viewportMinimum, textMeasurer, clip, index);
+        }
+        else if (node.Children.Length > 0 || layout.Mode == LayoutMode.Grid && layout.Rows is not null)
         {
             var childArea = new UiRect(innerX, childY, innerWidth, 0);
+            float? childHeightLimit = fixedHeight is { } fixedLimit
+                ? Coordinate((double)fixedLimit - padding.Top - padding.Bottom - labelHeight) : null;
             var childClip = clip;
-            if (layout.Width is not null || fixedHeight is not null || layout.Mode == LayoutMode.CenteredStrip)
+            if (layout.Width is not null || width < slot.Width || heightLimit is not null || layout.Mode == LayoutMode.CenteredStrip)
             {
-                float contentBottom = fixedHeight is float explicitHeight
-                    ? Position((double)slot.Y + explicitHeight - padding.Bottom)
+                float contentBottom = heightLimit is float maxHeight
+                    ? Position((double)slot.Y + maxHeight - padding.Bottom)
                     : _viewport.Bottom;
                 childClip = (clip ?? _viewport).Intersect(childArea with { Height = Math.Max(0, contentBottom - childY) });
             }
 
-            var children = UncollapsedChildren(node.Children);
-            childHeight = children.Length == 0 ? 0 : layout.Mode switch
-            {
-                LayoutMode.Horizontal => ArrangeHorizontal(children, childArea, layout.Gap, textMeasurer, childClip),
-                LayoutMode.CenteredStrip => ArrangeCenteredStrip(children, childArea, layout, textMeasurer, childClip),
-                LayoutMode.Grid => ArrangeGrid(children, childArea, layout, textMeasurer, childClip),
-                LayoutMode.Overlay => ArrangeOverlay(children, childArea, textMeasurer, childClip),
-                _ => ArrangeVertical(children, childArea, layout.Gap, textMeasurer, childClip,
-                    fixedHeight is { } limit ? Coordinate((double)limit - padding.Top - padding.Bottom - labelHeight) : null)
-            };
+            var children = layout.Mode == LayoutMode.Flow ? node.Children : UncollapsedChildren(node.Children, innerWidth);
+            childHeight = ArrangeChildren(children, childArea, layout, textMeasurer, childClip, childHeightLimit);
         }
 
-        float height = fixedHeight ?? Coordinate((double)padding.Top + labelHeight + childHeight + padding.Bottom);
+        float height = fixedHeight ?? Coordinate(layout.ConstrainHeight((double)padding.Top + labelHeight + childHeight + padding.Bottom));
         var bounds = new UiRect(slot.X, slot.Y, width, height);
         var occupied = new UiRect(originalX, originalY, Coordinate((double)width + horizontalMargin),
             Coordinate((double)height + verticalMargin));
@@ -174,8 +255,13 @@ public sealed partial class RenderScene
             ContentBounds = new UiRect(innerX, innerY, innerWidth, labelHeight),
             ClipBounds = clip,
             LayerOpacity = layout.Opacity,
+            PopupRoot = _arrangingPopup,
+            IsPassiveTopLayer = _arrangingPopup is not null && _arrangingPopup == _tooltipContent,
             LastDescendantIndex = _boxes.Count - 1
         };
+        _hasTooltipTargets |= node.TooltipText is not null;
+        _hasEnabledRules |= !layout.IsEnabled || layout.ResolveEnabled is not null;
+        _hasCursorTargets |= node.Cursor is not null;
         bool hidden = visibility == ElementVisibility.Hidden;
         if (node.IsCard || hidden || layout.Opacity != 1)
         {
@@ -193,7 +279,26 @@ public sealed partial class RenderScene
         return occupied;
     }
 
-    private ElementVisibility ResolveVisibility(RenderNode node)
+    private float ArrangeChildren(RenderNode[] children, UiRect area, ElementLayout layout, ITextMeasurer? textMeasurer,
+        UiRect? clip, float? childHeightLimit = null) =>
+        children.Length == 0 && (layout.Mode != LayoutMode.Grid || layout.Rows is null) ? 0 : layout.Mode switch
+        {
+            LayoutMode.Horizontal => ArrangeHorizontal(children, area, layout.Gap, textMeasurer, clip, childHeightLimit),
+            LayoutMode.Flow => ArrangeFlow(children, area, layout.Gap, textMeasurer, clip),
+            LayoutMode.CenteredStrip => ArrangeCenteredStrip(children, area, layout, textMeasurer, clip, childHeightLimit),
+            LayoutMode.Grid => ArrangeGrid(children, area, layout, textMeasurer, clip, childHeightLimit),
+            LayoutMode.Overlay => ArrangeOverlay(children, area, textMeasurer, clip, childHeightLimit),
+            _ => ArrangeVertical(children, area, layout.Gap, textMeasurer, clip, childHeightLimit)
+        };
+
+    private ElementVisibility ResolveVisibility(RenderNode node, float? containerWidth = null)
+    {
+        var visibility = ResolveBaseVisibility(node);
+        return visibility != ElementVisibility.Collapsed && !IsVisibleAtWidth(node, containerWidth)
+            ? ElementVisibility.Collapsed : visibility;
+    }
+
+    private ElementVisibility ResolveBaseVisibility(RenderNode node)
     {
         if (node.Layout.ResolveVisibility is not { } resolve)
             return node.Layout.Visibility;
@@ -205,34 +310,67 @@ public sealed partial class RenderScene
         return visibility;
     }
 
-    private RenderNode[] UncollapsedChildren(RenderNode[] nodes) =>
-        Array.Exists(nodes, node => ResolveVisibility(node) == ElementVisibility.Collapsed)
-            ? Array.FindAll(nodes, node => ResolveVisibility(node) != ElementVisibility.Collapsed)
-            : nodes;
+    private readonly ConditionalWeakTable<RenderNode[], RenderNode[]> _filteredChildren = new();
+
+    private RenderNode[] UncollapsedChildren(RenderNode[] nodes, float? containerWidth = null)
+    {
+        int count = 0;
+        foreach (var node in nodes)
+            if (ResolveVisibility(node, containerWidth) != ElementVisibility.Collapsed)
+                count++;
+        if (count == nodes.Length)
+            return nodes;
+        if (count == 0)
+            return [];
+        // Re-evaluate visibility each pass. Share only a matching ordered snapshot,
+        // even when a different child collapses without changing the count.
+        _filteredChildren.TryGetValue(nodes, out var previous);
+        var result = previous?.Length == count ? previous : new RenderNode[count];
+        int index = 0;
+        foreach (var node in nodes)
+        {
+            if (ResolveVisibility(node, containerWidth) == ElementVisibility.Collapsed)
+                continue;
+            if (result == previous && result[index] != node)
+            {
+                result = new RenderNode[count];
+                previous.AsSpan(0, index).CopyTo(result);
+            }
+            if (result != previous)
+                result[index] = node;
+            index++;
+        }
+        if (result != previous)
+            _filteredChildren.AddOrUpdate(nodes, result);
+        return result;
+    }
 
     private float ArrangeVertical(IReadOnlyList<RenderNode> nodes, UiRect area, float gap,
-        ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight = null)
+        ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight = null, ScrollRow[]? scrollRows = null)
     {
-        float spacerHeight = 0;
-        if (availableHeight is { } limit)
+        bool allocateSpacers = availableHeight is not null && ContainsVerticalSpacer(nodes, area.Width);
+        Span<SpaceAllocation> spacers = !allocateSpacers ? [] : nodes.Count <= 64
+            ? stackalloc SpaceAllocation[nodes.Count] : new SpaceAllocation[nodes.Count];
+        if (availableHeight is { } limit && !spacers.IsEmpty)
         {
-            int spacers = 0;
+            spacers.Clear();
             for (int i = 0; i < nodes.Count; i++)
-                if (nodes[i].Layout.IsSpacer && nodes[i].Layout.Height is null && ResolveVisibility(nodes[i]) != ElementVisibility.Collapsed)
-                    spacers++;
-            if (spacers > 0)
             {
-                bool wasMeasuring = _measuring;
-                _measuring = true;
-                try
-                {
-                    float usedHeight = ArrangeVertical(nodes, area, gap, textMeasurer, clip);
-                    spacerHeight = Math.Max(0, limit - usedHeight) / spacers;
-                }
-                finally
-                {
-                    _measuring = wasMeasuring;
-                }
+                var layout = nodes[i].Layout;
+                if (layout.IsSpacer && layout.Height is null &&
+                    ResolveVisibility(nodes[i], area.Width) != ElementVisibility.Collapsed)
+                    spacers[i] = new(layout.MinimumHeight, layout.MaximumHeight ?? float.MaxValue);
+            }
+            bool wasMeasuring = _measuring;
+            _measuring = true;
+            try
+            {
+                float usedHeight = ArrangeVertical(nodes, area, gap, textMeasurer, clip);
+                DistributeAvailableSpace(spacers, limit - usedHeight);
+            }
+            finally
+            {
+                _measuring = wasMeasuring;
             }
         }
 
@@ -241,59 +379,168 @@ public sealed partial class RenderScene
         for (int i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i];
-            if (ResolveVisibility(node) == ElementVisibility.Collapsed)
+            if (ResolveVisibility(node, area.Width) == ElementVisibility.Collapsed)
                 continue;
             float y = hasPrevious ? Position((double)bottom + gap) : bottom;
-            float? height = node.Layout.IsSpacer && node.Layout.Height is null
-                ? Coordinate((double)spacerHeight + node.Layout.Margin.Top + node.Layout.Margin.Bottom) : null;
-            bottom = ArrangeNode(node, area with { Y = y }, textMeasurer, clip, fillWidth: false, height).Bottom;
             hasPrevious = true;
+            if (scrollRows is not null && scrollRows[i].Text == node.Text)
+            {
+                ref readonly var cached = ref scrollRows[i];
+                if (!_measuring)
+                    AppendScrollRow(node, cached, y, clip);
+                bottom = Math.Min(float.MaxValue, y + cached.OccupiedHeight);
+                continue;
+            }
+            float? height = !spacers.IsEmpty && node.Layout.IsSpacer && node.Layout.Height is null
+                ? Coordinate(spacers[i].Size + node.Layout.Margin.Top + node.Layout.Margin.Bottom) : null;
+            var occupied = ArrangeNode(node, area with { Y = y }, textMeasurer, clip, fillWidth: false, height);
+            bottom = occupied.Bottom;
+            if (scrollRows is not null && !_measuring && CanRetainScrollRow(node))
+            {
+                var box = _boxes[^1];
+                scrollRows[i] = new(node.Text, box.Bounds, box.ContentBounds, occupied.Height,
+                    node.Layout.Margin.Top, node.Layout.Padding.Top);
+            }
         }
 
         return bottom - area.Y;
     }
 
+    private bool ContainsVerticalSpacer(IReadOnlyList<RenderNode> nodes, float containerWidth)
+    {
+        for (int i = 0; i < nodes.Count; i++)
+            if (nodes[i].Layout.IsSpacer && nodes[i].Layout.Height is null &&
+                ResolveVisibility(nodes[i], containerWidth) != ElementVisibility.Collapsed)
+                return true;
+        return false;
+    }
+
     private float ArrangeHorizontal(RenderNode[] nodes, UiRect area, float gap,
-        ITextMeasurer? textMeasurer, UiRect? clip)
+        ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight)
     {
         double remaining = Math.Max(0, area.Width - (double)gap * (nodes.Length - 1));
         bool hasSpacer = Array.Exists(nodes, static node => node.Layout.IsSpacer && node.Layout.Width is null);
-        double fixedWidth = 0;
-        int automaticCount = 0;
-        foreach (var node in nodes)
+        Span<SpaceAllocation> widths = nodes.Length <= 64 ? stackalloc SpaceAllocation[nodes.Length] :
+            new SpaceAllocation[nodes.Length];
+        double reserved = 0;
+        for (int i = 0; i < nodes.Length; i++)
         {
-            if (node.Layout.Width is float width)
-                fixedWidth += width + HorizontalMargin(node);
-            else if (hasSpacer && !node.Layout.IsSpacer)
-                fixedWidth += PreferredWidth(node, textMeasurer);
+            var node = nodes[i];
+            var layout = node.Layout;
+            double margin = HorizontalMargin(node);
+            if (layout.Width is not null || (hasSpacer && !layout.IsSpacer))
+            {
+                double size = layout.Width is { } explicitWidth ? layout.ConstrainWidth(explicitWidth) + margin
+                    : PreferredWidth(node, textMeasurer);
+                widths[i] = new(size, size);
+            }
+            else
+                widths[i] = new(layout.MinimumWidth + margin, (layout.MaximumWidth ?? float.MaxValue) + margin);
+            reserved += widths[i].Size;
+        }
+        DistributeAvailableSpace(widths, remaining - reserved);
+        foreach (ref var cell in widths)
+        {
+            cell.Size = Math.Min(remaining, cell.Size);
+            remaining -= cell.Size;
+        }
+
+        return ArrangeHorizontalRow(nodes, widths, area, gap, textMeasurer, clip, availableHeight);
+    }
+
+    private float ArrangeFlow(RenderNode[] nodes, UiRect area, float gap, ITextMeasurer? textMeasurer, UiRect? clip)
+    {
+        SpaceAllocation[]? rented = null;
+        Span<SpaceAllocation> widths = nodes.Length <= 64 ? stackalloc SpaceAllocation[nodes.Length]
+            : (rented = ArrayPool<SpaceAllocation>.Shared.Rent(nodes.Length)).AsSpan(0, nodes.Length);
+        try
+        {
+            int rowStart = 0;
+            bool hasChild = false;
+            double usedWidth = 0;
+            double height = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                var node = nodes[i];
+                if (ResolveVisibility(node, area.Width) == ElementVisibility.Collapsed)
+                {
+                    widths[i] = default;
+                    continue;
+                }
+
+                var layout = node.Layout;
+                double preferred = Math.Min(area.Width, PreferredWidth(node, textMeasurer));
+                if (hasChild && usedWidth + gap + preferred > area.Width)
+                {
+                    height += ArrangeFlowRow(nodes.AsSpan(rowStart, i - rowStart), widths[rowStart..i], area,
+                        gap, usedWidth, height, textMeasurer, clip) + (double)gap;
+                    rowStart = i;
+                    usedWidth = 0;
+                    hasChild = false;
+                }
+
+                float weight = layout.Width is null ? layout.FlowWeight : 0;
+                double maximum = weight > 0 ? (layout.MaximumWidth ?? float.MaxValue) + HorizontalMargin(node) : preferred;
+                widths[i] = new(preferred, maximum, weight > 0 ? weight : 1);
+                usedWidth += (hasChild ? gap : 0) + preferred;
+                hasChild = true;
+            }
+
+            if (hasChild)
+                height += ArrangeFlowRow(nodes.AsSpan(rowStart), widths[rowStart..], area, gap, usedWidth, height, textMeasurer, clip);
+            return Coordinate(height);
+        }
+        finally
+        {
+            if (rented is not null)
+                ArrayPool<SpaceAllocation>.Shared.Return(rented);
+        }
+    }
+
+    private float ArrangeFlowRow(ReadOnlySpan<RenderNode> nodes, Span<SpaceAllocation> widths, UiRect area, float gap,
+        double usedWidth, double height, ITextMeasurer? textMeasurer, UiRect? clip)
+    {
+        DistributeAvailableSpace(widths, area.Width - usedWidth);
+        return ArrangeHorizontalRow(nodes, widths, area with { Y = Position(area.Y + height) }, gap, textMeasurer, clip, null);
+    }
+
+    private float ArrangeHorizontalRow(ReadOnlySpan<RenderNode> nodes, ReadOnlySpan<SpaceAllocation> widths, UiRect area,
+        float gap, ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight)
+    {
+        float? rowHeight = null;
+        if (NeedsVerticalAlignment(nodes))
+        {
+            if (availableHeight is { } limit)
+                rowHeight = limit;
             else
             {
-                fixedWidth += HorizontalMargin(node);
-                automaticCount++;
+                float measuredHeight = 0;
+                for (int i = 0; i < nodes.Length; i++)
+                    if (widths[i].Weight > 0)
+                        measuredHeight = Math.Max(measuredHeight, MeasureSlotHeight(nodes[i],
+                            area with { Width = (float)widths[i].Size }, textMeasurer, clip, fillWidth: true, area.Width));
+                rowHeight = measuredHeight;
             }
         }
 
-        double automaticWidth = automaticCount == 0 ? 0 : Math.Max(0, remaining - fixedWidth) / automaticCount;
         double x = area.X;
         float height = 0;
-        foreach (var node in nodes)
+        for (int i = 0; i < nodes.Length; i++)
         {
-            double requestedWidth = node.Layout.Width is { } width ? width + HorizontalMargin(node)
-                : hasSpacer && !node.Layout.IsSpacer ? PreferredWidth(node, textMeasurer)
-                : automaticWidth + HorizontalMargin(node);
-            double slotWidth = Math.Min(remaining, requestedWidth);
-            var bounds = ArrangeNode(node, new(Position(x), area.Y, (float)slotWidth, 0),
-                textMeasurer, clip, fillWidth: true);
+            if (widths[i].Weight == 0)
+                continue;
+            double slotWidth = widths[i].Size;
+            var bounds = ArrangeNode(nodes[i], new(Position(x), area.Y, (float)slotWidth, 0),
+                textMeasurer, clip, fillWidth: true, alignmentHeight: rowHeight, containerWidth: area.Width);
             height = Math.Max(height, bounds.Height);
             x += slotWidth + gap;
-            remaining -= slotWidth;
         }
 
         return height;
     }
 
     private float ArrangeCenteredStrip(RenderNode[] nodes, UiRect area, ElementLayout layout,
-        ITextMeasurer? textMeasurer, UiRect? clip)
+        ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight)
     {
         int middle = nodes.Length / 2;
         int selected = Math.Clamp(layout.Strip.Selection(), 0, nodes.Length - 1);
@@ -304,13 +551,28 @@ public sealed partial class RenderScene
         if (double.IsFinite(offset))
             centerX += Math.Clamp(offset, -area.Width, area.Width);
         double stride = (double)width + layout.Gap;
-        float height = 0;
+        float? rowHeight = null;
+        if (NeedsVerticalAlignment(nodes))
+        {
+            if (availableHeight is { } limit)
+                rowHeight = limit;
+            else
+            {
+                float measured = 0;
+                for (int i = 0; i < nodes.Length; i++)
+                    measured = Math.Max(measured, MeasureSlotHeight(nodes[(first + i) % nodes.Length],
+                        new(Position(centerX + (i - middle) * stride), area.Y, width, 0),
+                        textMeasurer, clip, fillWidth: true, area.Width));
+                rowHeight = measured;
+            }
+        }
 
+        float height = 0;
         for (int i = 0; i < nodes.Length; i++)
         {
             float x = Position(centerX + (i - middle) * stride);
             var bounds = ArrangeNode(nodes[(first + i) % nodes.Length], new(x, area.Y, width, 0),
-                textMeasurer, clip, fillWidth: true);
+                textMeasurer, clip, fillWidth: true, alignmentHeight: rowHeight, containerWidth: area.Width);
             height = Math.Max(height, bounds.Height);
         }
 
@@ -318,35 +580,60 @@ public sealed partial class RenderScene
     }
 
     private float ArrangeGrid(RenderNode[] nodes, UiRect area, ElementLayout layout,
-        ITextMeasurer? textMeasurer, UiRect? clip)
+        ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight)
     {
         float gap = layout.Gap;
         double fit = Math.Floor((area.Width + (double)gap) / (layout.MinColumnWidth + (double)gap));
         int columns = layout.Columns is { } tracks ? tracks.Length
             : (int)Math.Clamp(fit, 1, nodes.Length);
+        if (UsesGridCells(layout, nodes))
+            return ArrangeGridCells(nodes, area, layout, columns, textMeasurer, clip, availableHeight);
         if (layout.Columns is not null && columns > 1)
             gap = Math.Min(gap, area.Width / (columns - 1));
         float columnWidth = Coordinate((area.Width - (columns - 1d) * gap) / columns);
         Span<double> widths = layout.Columns is null ? [] : columns <= 32 ? stackalloc double[columns] : new double[columns];
         if (layout.Columns is { } template)
             MeasureTracks(nodes, template, widths, area.Width, gap, textMeasurer);
-        float rowHeight = 0;
         float y = area.Y;
-        double x = area.X;
-        for (int i = 0; i < nodes.Length; i++)
+        float rowHeight = 0;
+        for (int start = 0; start < nodes.Length;)
         {
-            int column = i % columns;
-            if (i > 0 && column == 0)
-            {
+            int count = Math.Min(columns, nodes.Length - start);
+            if (start != 0)
                 y = Position((double)y + rowHeight + gap);
-                rowHeight = 0;
-                x = area.X;
+
+            var row = nodes.AsSpan(start, count);
+            float? cellHeight = null;
+            if (NeedsVerticalAlignment(row))
+            {
+                if (count == nodes.Length && availableHeight is { } limit)
+                    cellHeight = limit;
+                else
+                {
+                    float measured = 0;
+                    double measureX = area.X;
+                    for (int column = 0; column < count; column++)
+                    {
+                        float width = widths.IsEmpty ? columnWidth : Coordinate(widths[column]);
+                        measured = Math.Max(measured, MeasureSlotHeight(row[column], new(Position(measureX), y, width, 0),
+                            textMeasurer, clip, fillWidth: true, area.Width));
+                        measureX += (double)width + gap;
+                    }
+                    cellHeight = measured;
+                }
             }
 
-            float width = widths.IsEmpty ? columnWidth : Coordinate(widths[column]);
-            var bounds = ArrangeNode(nodes[i], new(Position(x), y, width, 0), textMeasurer, clip, fillWidth: true);
-            rowHeight = Math.Max(rowHeight, bounds.Height);
-            x += (double)width + gap;
+            rowHeight = 0;
+            double x = area.X;
+            for (int column = 0; column < count; column++)
+            {
+                float width = widths.IsEmpty ? columnWidth : Coordinate(widths[column]);
+                var bounds = ArrangeNode(row[column], new(Position(x), y, width, 0), textMeasurer, clip,
+                    fillWidth: true, alignmentHeight: cellHeight, containerWidth: area.Width);
+                rowHeight = Math.Max(rowHeight, bounds.Height);
+                x += (double)width + gap;
+            }
+            start += count;
         }
 
         return Coordinate((double)y - area.Y + rowHeight);
@@ -393,14 +680,16 @@ public sealed partial class RenderScene
 
     private double PreferredWidth(RenderNode node, ITextMeasurer? textMeasurer)
     {
+        // Nested container rules depend on their final allocation, which intrinsic measurement is determining.
         var layout = node.Layout;
         double margin = HorizontalMargin(node);
         if (layout.Width is { } width)
-            return width + margin;
+            return layout.ConstrainWidth(width) + margin;
 
-        double label = MeasureLabel(node, textMeasurer).Width;
+        double label = PreferredLabelWidth(node, MeasureLabel(node, textMeasurer, intrinsic: true), textMeasurer);
         if (node.Style.Icon is { } icon)
-            label += icon.Size + (node.Text.Length == 0 ? 0 : icon.Gap);
+            label += icon.Size + (node.DisplayText.Length == 0 ? 0 : icon.Gap);
+        label += ControlIndicatorWidth(node);
         double padding = (double)layout.Padding.Left + layout.Padding.Right;
         if (node.IsButton)
             label = Math.Max(160, label + 24 + padding) - padding;
@@ -408,7 +697,13 @@ public sealed partial class RenderScene
             label = Math.Max(160, MeasureTextWidth(editor.Label, node.Style.Typography, textMeasurer));
 
         if (layout.Mode == LayoutMode.Grid && layout.Columns is { } tracks)
-            return margin + padding + Math.Max(label, PreferredGridWidth(UncollapsedChildren(node.Children), tracks, layout.Gap, textMeasurer));
+        {
+            var gridChildren = UncollapsedChildren(node.Children);
+            double contentWidth = UsesGridCells(layout, gridChildren)
+                ? PreferredGridCellWidth(gridChildren, tracks, layout.Gap, textMeasurer)
+                : PreferredGridWidth(gridChildren, tracks, layout.Gap, textMeasurer);
+            return margin + layout.ConstrainWidth(padding + Math.Max(label, contentWidth));
+        }
 
         double children = 0;
         int count = 0;
@@ -423,7 +718,7 @@ public sealed partial class RenderScene
             count++;
         }
 
-        return margin + padding + Math.Max(label, children);
+        return margin + layout.ConstrainWidth(padding + Math.Max(label, children));
     }
 
     private double PreferredGridWidth(RenderNode[] nodes, GridTrack[] tracks, float gap, ITextMeasurer? textMeasurer)
@@ -457,11 +752,26 @@ public sealed partial class RenderScene
 
     private static double HorizontalMargin(RenderNode node) => (double)node.Layout.Margin.Left + node.Layout.Margin.Right;
 
-    private float ArrangeOverlay(RenderNode[] nodes, UiRect area, ITextMeasurer? textMeasurer, UiRect? clip)
+    private float ArrangeOverlay(RenderNode[] nodes, UiRect area, ITextMeasurer? textMeasurer, UiRect? clip,
+        float? availableHeight)
     {
+        float? cellHeight = null;
+        if (NeedsVerticalAlignment(nodes))
+        {
+            if (availableHeight is { } limit)
+                cellHeight = limit;
+            else
+            {
+                float measured = 0;
+                foreach (var node in nodes)
+                    measured = Math.Max(measured, MeasureSlotHeight(node, area, textMeasurer, clip, fillWidth: false));
+                cellHeight = measured;
+            }
+        }
+
         float height = 0;
         foreach (var node in nodes)
-            height = Math.Max(height, ArrangeNode(node, area, textMeasurer, clip, fillWidth: false).Height);
+            height = Math.Max(height, ArrangeNode(node, area, textMeasurer, clip, fillWidth: false, alignmentHeight: cellHeight).Height);
 
         return height;
     }
@@ -469,24 +779,94 @@ public sealed partial class RenderScene
     private static float Coordinate(double value) => (float)Math.Clamp(value, 0, float.MaxValue);
     private static float Position(double value) => (float)Math.Clamp(value, -float.MaxValue, float.MaxValue);
 
-    private static TextMeasurement MeasureLabel(RenderNode node, ITextMeasurer? textMeasurer)
+    // An Auto track can request the same natural label size for width, height and
+    // placement. Only keep unconstrained metrics for nodes that need sizing.
+    private ConditionalWeakTable<RenderNode, NaturalLabel>? _naturalLabels;
+    private sealed class NaturalLabel
     {
-        if (node.Text.Length == 0)
+        internal string? Text;
+        internal ITextMeasurer? Measurer;
+        internal long Version;
+        internal TextMeasurement Size;
+    }
+
+    private TextMeasurement MeasureLabel(RenderNode node, ITextMeasurer? textMeasurer,
+        float maxWidth = float.PositiveInfinity, float maxHeight = float.PositiveInfinity, bool intrinsic = false)
+    {
+        string text = node.DisplayText;
+        if (text.Length == 0)
             return default;
 
         var style = node.Style.Typography;
         if (textMeasurer is not null)
-            return textMeasurer.MeasureText(node.Text, style);
-
-        float height = 0;
-        int widest = 0;
-        foreach (var line in node.Text.AsSpan().EnumerateLines())
         {
-            height += style.LineHeight ?? style.Size * 1.2f;
+            if (float.IsFinite(maxWidth))
+                return textMeasurer.MeasureText(text, style, maxWidth, maxHeight);
+            if (!node.IsVirtualTextRow && textMeasurer.MeasurementVersion is long version)
+            {
+                NaturalLabel? label = null;
+                if (_measuring || intrinsic)
+                    label = (_naturalLabels ??= new()).GetValue(node, static _ => new());
+                else
+                    _naturalLabels?.TryGetValue(node, out label);
+                if (label is not null)
+                {
+                    if (label.Text == text && label.Version == version && ReferenceEquals(label.Measurer, textMeasurer))
+                        return label.Size;
+                    label.Size = textMeasurer.MeasureText(text, style);
+                    label.Text = text;
+                    label.Version = version;
+                    label.Measurer = textMeasurer;
+                    return label.Size;
+                }
+            }
+            return textMeasurer.MeasureText(text, style);
+        }
+
+        double lineCount = 0;
+        int widest = 0;
+        double advance = style.Size * .55;
+        double columns = Math.Max(1, Math.Floor(maxWidth / advance));
+        foreach (var line in text.AsSpan().EnumerateLines())
+        {
+            lineCount += style.Wrap ? Math.Max(1, Math.Ceiling(line.Length / columns)) : 1;
             widest = Math.Max(widest, line.Length);
         }
 
-        return new(Coordinate(widest * (double)style.Size * .55), height);
+        return new(Math.Min(maxWidth, Coordinate(widest * advance)),
+            Math.Min(maxHeight, Coordinate(lineCount * (style.LineHeight ?? style.Size * 1.2f))));
+    }
+
+    private static double ControlIndicatorWidth(RenderNode node) =>
+        node.Control?.Kind is ControlKind.Checkbox or ControlKind.Radio or ControlKind.Dropdown ? ChoiceIndicatorSpace : 0;
+
+    private static float FittedLabelWidth(RenderNode node, float width, float innerWidth, float? height,
+        float leftPadding, float rightPadding)
+    {
+        switch (node.Control?.Kind)
+        {
+            case ControlKind.Checkbox:
+            case ControlKind.Radio:
+                float size = Math.Min(18, Math.Min(width, height ?? 44) - 6);
+                return size <= 0 ? innerWidth :
+                    innerWidth - Math.Max(0, Math.Min(12, (width - size) / 2) + size + 4 - leftPadding);
+            case ControlKind.Dropdown when width > 28 && (height ?? 44) > 14:
+                return innerWidth - Math.Max(0, 26 - rightPadding);
+            case ControlKind.Toggle when node.Control is { } toggle:
+                float track = Math.Min(toggle.ToggleAppearance.Width ?? toggle.ToggleMetrics.Width, width - 16);
+                return track > 0 ? innerWidth - Math.Max(0, track + 15 - rightPadding) : innerWidth;
+            default:
+                return innerWidth;
+        }
+    }
+
+    private static double PreferredLabelWidth(RenderNode node, TextMeasurement label, ITextMeasurer? textMeasurer)
+    {
+        double width = label.Width;
+        if (node.Control?.DropdownItems is { } items)
+            foreach (var item in items)
+                width = Math.Max(width, MeasureTextWidth(item, node.Style.Typography, textMeasurer));
+        return width;
     }
 
     private static double MeasureTextWidth(string text, TextStyle style, ITextMeasurer? measurer) =>

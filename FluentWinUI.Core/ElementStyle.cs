@@ -20,13 +20,18 @@ public readonly record struct UiColor(byte Red, byte Green, byte Blue, byte Alph
 
 public readonly record struct ElementStyle(UiColor Background, UiColor Foreground, UiColor? HoverBackground, float Radius)
 {
+    public ElementCornerRadii? CornerRadii { get; init; }
+    public ElementCornerRadii Corners => CornerRadii ?? new(Radius);
     public float HoverScale { get; init; } = 1;
     public bool HasCustomForeground { get; init; }
     public TextStyle Typography { get; init; } = new();
     public TextAlignment TextAlignment { get; init; }
     public LinearGradient? Gradient { get; init; }
+    public ElementGradient? GradientFill { get; init; }
+    public bool HasGradient => Gradient is not null || GradientFill is not null;
     public ElementBorder Border { get; init; }
     public ElementShadow Shadow { get; init; }
+    public ReadOnlySpan<ElementShadow> AdditionalShadows => ShadowLayers;
     public BackdropMaterial Backdrop { get; init; }
     public float HoverElevation { get; init; }
     public ElementImage? Image { get; init; }
@@ -38,6 +43,7 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     internal ThemeColor? PressedToken { get; init; }
     internal ThemeColor? BorderToken { get; init; }
     internal bool ThemedFocus { get; init; }
+    internal ElementShadow[]? ShadowLayers { get; init; }
     internal ElementIcon? Icon { get; init; }
 
     public ElementStyle ResolveColors(FluentPalette palette)
@@ -59,8 +65,16 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
 }
 
 public readonly record struct LinearGradient(UiColor Start, UiColor End, float Angle);
-public readonly record struct ElementBorder(UiColor Color, float Width);
-public readonly record struct ElementShadow(UiColor Color, float OffsetX, float OffsetY, float BlurAmount);
+public readonly record struct ElementBorder(UiColor Color, float Width)
+{
+    public BorderLineStyle LineStyle { get; init; }
+    public ElementGradient? Gradient { get; init; }
+    public bool IsVisible => Width > 0 && (Gradient is not null || Color.Alpha > 0);
+}
+public readonly record struct ElementShadow(UiColor Color, float OffsetX, float OffsetY, float BlurAmount)
+{
+    public bool IsInset { get; init; }
+}
 public readonly record struct BackdropMaterial(float BlurAmount, UiColor Tint)
 {
     public bool HasBlur => BlurAmount > 0;

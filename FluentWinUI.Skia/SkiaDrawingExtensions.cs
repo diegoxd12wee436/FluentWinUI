@@ -9,10 +9,19 @@ public readonly record struct SkiaDrawingContext(
 {
     public FluentPalette Palette { get; init; } = FluentPalette.Light;
     public UiColor Foreground { get; init; }
+    public ElementVisualState Interaction { get; init; }
+    internal SkiaRenderer? Owner { get; init; }
 }
 
 public static class SkiaDrawingExtensions
 {
+    /// <summary>Binds borrowed visual layers without changing the control's action or hit area.</summary>
+    public static FluentElement Layers(this FluentElement element, VisualInstance visual)
+    {
+        ArgumentNullException.ThrowIfNull(visual);
+        return element.Draw(visual.Draw);
+    }
+
     /// <summary>Draws fixed shapes in order using one shared hex color.</summary>
     /// <example>
     /// <code>
@@ -55,11 +64,7 @@ public static class SkiaDrawingExtensions
         ArgumentNullException.ThrowIfNull(draw);
         return element.Draw(context =>
         {
-            using var paint = new SKPaint
-            {
-                IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round
-            };
-            draw(new ShapeDrawingContext(context, paint, color ?? context.Foreground));
+            draw(new ShapeDrawingContext(context, context.Owner!.ShapePaint, color ?? context.Foreground));
         });
     }
 

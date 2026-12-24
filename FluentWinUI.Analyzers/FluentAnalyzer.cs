@@ -1,0 +1,119 @@
+using System.Collections.Immutable;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace FluentWinUI.Analyzers;
+
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class FluentAnalyzer : DiagnosticAnalyzer
+{
+    private static readonly DiagnosticDescriptor Range = new("FW0001", "Invalid Fluent value",
+        "'{0}' must be {1}", "Safety", DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor Async = new("FW0002", "Unobserved action",
+        "Use OnClickAsync with a Task-returning handler so the control observes completion and failure",
+        "Safety", DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor Drawing = new("FW0003", "Repeated drawing allocation",
+        "'{0}' is created inside {1}. Consider preparing it once and disposing it with the visual.",
+        "Performance", DiagnosticSeverity.Warning, true);
+    private static readonly DiagnosticDescriptor Size = new("FW0004", "Combine constant dimensions",
+        "Use Size for these two constant dimensions", "Style", DiagnosticSeverity.Info, true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Range, Async, Drawing, Size];
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.EnableConcurrentExecution();
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.RegisterCompilationStartAction(start =>
+        {
+            var element = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentElement");
+            if (element == null) return;
+            var field = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentTextBox");
+            var extensions = start.Compilation.GetTypeByMetadataName("FluentWinUI.Skia.SkiaDrawingExtensions");
+            var task = start.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
+            var genericTask = start.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task`1");
+            var expensive = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+            foreach (string name in new[] { "SKPaint", "SKPath", "SKBitmap", "SKPictureRecorder", "SKFont" })
+                if (start.Compilation.GetTypeByMetadataName("SkiaSharp." + name) is { } resource)
+                    expensive.Add(resource);
+
+            start.RegisterOperationAction(ctx =>
+            {
+                var call = (IInvocationOperation)ctx.Operation;
+                var method = call.TargetMethod;
+                var type = method.ContainingType;
+                if (Same(type, extensions) && method.Name is "Draw" or "DrawShapes" or "Shapes")
+                {
+                    foreach (var argument in call.Arguments)
+                    {
+                        if (argument.Value is not IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda }) continue;
+                        foreach (var op in lambda.Body.Descendants())
+                        {
+                            if (op is not IObjectCreationOperation { Type: INamedTypeSymbol created } ||
+                                !expensive.Contains(created) || !IsDirect(op, lambda)) continue;
+                            ctx.ReportDiagnostic(Diagnostic.Create(Drawing, op.Syntax.GetLocation(), created.Name, method.Name));
+                        }
+                    }
+                    return;
+                }
+                if (!Same(type, element) && !Same(type, field)) return;
+                if (method.Name == "OnClick" && call.Arguments.Length == 1 &&
+                    call.Arguments[0].Value is IDelegateCreationOperation handler)
+                {
+                    bool unsafeAction = handler.Target switch
+                    {
+                        IMethodReferenceOperation reference => reference.Method.IsAsync && reference.Method.ReturnsVoid,
+                        IAnonymousFunctionOperation fn => fn.Symbol.IsAsync || fn.Body.Operations.Any(o =>
+                            o is IExpressionStatementOperation { Operation.Type: INamedTypeSymbol result } &&
+                            (Same(result, task) || Same(result.OriginalDefinition, genericTask))),
+                        _ => false
+                    };
+                    if (unsafeAction) ctx.ReportDiagnostic(Diagnostic.Create(Async, handler.Syntax.GetLocation()));
+                }
+                foreach (var argument in call.Arguments)
+                {
+                    if (argument.IsImplicit || !argument.Value.ConstantValue.HasValue) continue;
+                    var constant = argument.Value.ConstantValue.Value;
+                    string? expected = (method.Name, constant) switch
+                    {
+                        ("Opacity", double v) when !(v >= 0 && v <= 1) => "between 0 and 1",
+                        ("Size" or "Width" or "Height" or "MinWidth" or "MinHeight" or "MaxWidth" or "MaxHeight",
+                            double v) when !(v >= 0 && v <= float.MaxValue) => "a finite nonnegative layout dimension",
+                        ("TabIndex", int i) when i < -1 => "at least -1",
+                        ("Animate", int i) when i < 0 => "a nonnegative duration",
+                        _ => null
+                    };
+                    if (expected != null)
+                        ctx.ReportDiagnostic(Diagnostic.Create(Range, argument.Value.Syntax.GetLocation(), argument.Parameter?.Name, expected));
+                }
+
+                if (method.Name == "Height" && call.Instance is IInvocationOperation width &&
+                    width.TargetMethod.Name == "Width" && Same(width.TargetMethod.ContainingType, type) &&
+                    IsLiteralDimension(width) && IsLiteralDimension(call) &&
+                    call.Syntax is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax
+                        { Expression: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax } } } syntax &&
+                    !syntax.ContainsDirectives && !syntax.DescendantTrivia().Any(t => !string.IsNullOrWhiteSpace(t.ToString())))
+                    ctx.ReportDiagnostic(Diagnostic.Create(Size, syntax.GetLocation()));
+            }, OperationKind.Invocation);
+        });
+    }
+
+    private static bool IsLiteralDimension(IInvocationOperation call) =>
+        call.Arguments.Length == 1 && call.Arguments[0].Value.ConstantValue is { HasValue: true, Value: double d }
+        && d >= 0 && d <= float.MaxValue && call.Arguments[0].Syntax is ArgumentSyntax { NameColon: null };
+
+    private static bool Same(ISymbol? x, ISymbol? y) => y != null && SymbolEqualityComparer.Default.Equals(x, y);
+
+    private static bool IsDirect(IOperation op, IAnonymousFunctionOperation target)
+    {
+        for (var parent = op.Parent; parent != null; parent = parent.Parent)
+        {
+            if (parent is IAnonymousFunctionOperation) return parent == target;
+            if (parent is ILocalFunctionOperation) return false;
+        }
+        return false;
+    }
+}

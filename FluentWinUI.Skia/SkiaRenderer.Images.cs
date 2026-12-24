@@ -18,14 +18,74 @@ public sealed partial class SkiaRenderer
     private readonly Dictionary<ImageKey, LinkedListNode<CachedImage>> _imageCache = [];
     private readonly Dictionary<ImageRequest, ImageKey> _imageRequests = [];
     private readonly LinkedList<CachedImage> _imageUseOrder = new();
+    private readonly SemaphoreSlim _preloads = new(2);
+    private bool _imagesDisposed;
+    private const int SvgBudget = 2 * 1024 * 1024;
+    private readonly LruCache<(string Path, long Stamp, long Length), SvgSource> _vectors =
+        new(16, static s => s.Owner.Dispose(), maxWeight: SvgBudget, getWeight: static s => s.Weight);
+    private sealed record SvgSource(SKSvg Owner, SKPicture Picture, long Weight);
     private readonly LruCache<string, bool> _unavailableImages = new(256, comparer:
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public long RasterImageCacheBytes { get; private set; }
+    public long EstimatedSvgCacheBytes => _vectors.Weight;
+
+    /// <summary>Releases least recently used decoded pixels up to the requested budget.
+    /// Images used during the grace period stay resident, even above the target.</summary>
+    public void TrimImageCache(long targetBytes, TimeSpan minimumIdle)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(targetBytes);
+        if (minimumIdle < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(minimumIdle));
+        lock (_imageCache)
+        {
+            long now = Environment.TickCount64;
+            while (RasterImageCacheBytes > targetBytes && _imageUseOrder.Last is { } lru &&
+                now - lru.Value.LastUse >= minimumIdle.TotalMilliseconds)
+                EvictImage(lru.Value);
+        }
+    }
+
+    /// <summary>Decode a local image before drawing it. Supply destination dimensions
+    /// in physical pixels. Cancellation discards the result of an in-flight native decode.</summary>
+    public async Task<bool> PreloadImageAsync(string path, float pixelWidth, float pixelHeight,
+        ImageFit fit = ImageFit.Cover, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (!float.IsFinite(pixelWidth) || pixelWidth <= 0) throw new ArgumentOutOfRangeException(nameof(pixelWidth));
+        if (!float.IsFinite(pixelHeight) || pixelHeight <= 0) throw new ArgumentOutOfRangeException(nameof(pixelHeight));
+        if (!Enum.IsDefined(fit)) throw new ArgumentOutOfRangeException(nameof(fit));
+        var request = new ImageRequest(Path.GetFullPath(path, AppContext.BaseDirectory), fit,
+            ResolutionBucket(pixelWidth), ResolutionBucket(pixelHeight));
+        await _preloads.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            lock (_imageCache)
+            {
+                ObjectDisposedException.ThrowIf(_imagesDisposed, this);
+                if (_imageRequests.TryGetValue(request, out var key) && FindCachedImage(key).HasValue)
+                    return true;
+            }
+            // Workers own their codecs and pixels. They never touch a canvas or GPU context of the host.
+            var image = await Task.Run(() => TryDecode(request, null), cancellationToken).ConfigureAwait(false);
+            lock (_imageCache)
+            {
+                if (cancellationToken.IsCancellationRequested || _imagesDisposed)
+                {
+                    image?.Image.Dispose();
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return false;
+                }
+                if (image is not { } entry) return false;
+                Publish(request, entry);
+                return true;
+            }
+        }
+        finally { _preloads.Release(); }
+    }
 
     private bool DrawImage(SKCanvas canvas, SKRect rect, SKRect deviceRect, ElementStyle style, float press)
     {
-        if (style.Image is not { } source || canvas.QuickReject(rect) || _unavailableImages.TryGetValue(source.Path, out _))
+        if (style.Image is not { } source || canvas.QuickReject(rect))
             return false;
 
         if (!float.IsFinite(deviceRect.Width) || !float.IsFinite(deviceRect.Height) ||
@@ -36,25 +96,26 @@ public sealed partial class SkiaRenderer
 
         var request = new ImageRequest(source.Path, source.Fit, ResolutionBucket(deviceRect.Width),
             ResolutionBucket(deviceRect.Height));
-        var cached = GetImage(request);
-        if (cached is not { } entry)
-            return false;
+        // A completed preload can publish from a worker. Keep the native image
+        // alive through submission, including while the LRU is under pressure.
+        lock (_imageCache)
+        {
+            if (GetImage(request) is not { } entry) return false;
+            DrawCachedImage(canvas, rect, style, press, source, entry);
+            return true;
+        }
+    }
 
+    private void DrawCachedImage(SKCanvas canvas, SKRect rect, ElementStyle style, float press,
+        ElementImage source, CachedImage entry)
+    {
         var image = entry.Image;
         bool transpose = IsTransposed(entry.Origin);
         var target = FitImage(rect, source.Fit, transpose ? image.Height : image.Width,
             transpose ? image.Width : image.Height);
 
         canvas.Save();
-        if (style.Radius > 0)
-        {
-            _roundedClip.SetRect(rect, style.Radius, style.Radius);
-            canvas.ClipRoundRect(_roundedClip, SKClipOperation.Intersect, antialias: true);
-        }
-        else
-        {
-            canvas.ClipRect(rect);
-        }
+        ClipOutline(canvas, rect, style.Corners);
 
         if (entry.Origin == SKEncodedOrigin.TopLeft)
         {
@@ -72,31 +133,33 @@ public sealed partial class SkiaRenderer
 
         DrawFill(canvas, target, 0, new SKColor(0, 0, 0, (byte)(38 * Math.Clamp(press, 0, 1))));
         canvas.Restore();
-        return true;
     }
 
     private CachedImage? GetImage(ImageRequest request)
     {
         if (_imageRequests.TryGetValue(request, out var key) && FindCachedImage(key) is { } cached)
             return cached;
+        if (_unavailableImages.TryGetValue(request.Path, out _)) return null;
 
-        CachedImage? image;
-        try
-        {
-            image = DecodeImage(request);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Xml.XmlException or FormatException)
-        {
-            image = null;
-        }
-
-        if (image is not { } entry)
+        if (TryDecode(request, this) is not { } entry)
         {
             _unavailableImages.Add(request.Path, true);
             Trace.TraceWarning("FluentWinUI could not decode image '{0}' within the image resource limits.", request.Path);
             return null;
         }
 
+        return Publish(request, entry);
+    }
+
+    private CachedImage Publish(ImageRequest request, CachedImage entry)
+    {
+        if (FindCachedImage(entry.Key) is { } existing)
+        {
+            if (!ReferenceEquals(existing.Image, entry.Image)) entry.Image.Dispose();
+            entry = existing;
+        }
+        else
+            Insert(entry);
         if (_imageRequests.Count >= MaximumCachedRequests)
             _imageRequests.Clear();
         _imageRequests[request] = entry.Key;
@@ -114,16 +177,26 @@ public sealed partial class SkiaRenderer
             _imageUseOrder.AddFirst(node);
         }
 
+        node.Value = node.Value with { LastUse = Environment.TickCount64 };
         return node.Value;
     }
 
-    private CachedImage? DecodeImage(ImageRequest request)
+    private static CachedImage? TryDecode(ImageRequest request, SkiaRenderer? owner)
+    {
+        try { return DecodeImage(request, owner); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static CachedImage? DecodeImage(ImageRequest request, SkiaRenderer? owner)
     {
         var file = new FileInfo(request.Path);
         if (!file.Exists || file.Length > MaximumImageFileBytes)
             return null;
         if (Path.GetExtension(request.Path).Equals(".svg", StringComparison.OrdinalIgnoreCase))
-            return DecodeSvg(request);
+            return DecodeSvg(request, file, owner);
 
         using var codec = SKCodec.Create(request.Path);
         if (codec is null)
@@ -139,10 +212,20 @@ public sealed partial class SkiaRenderer
             return null;
 
         var key = new ImageKey(request.Path, retain.Width, retain.Height);
-        if (FindCachedImage(key) is { } cached)
+        if (owner?.FindCachedImage(key) is { } cached)
             return cached;
 
-        ReserveImage(ImageBytes(retain));
+        var original = new ImageKey(request.Path, decode.Width, decode.Height);
+        bool png = owner is not null && codec.EncodedFormat == SKEncodedImageFormat.Png &&
+            retain != decode && decode.Width == source.Width && decode.Height == source.Height;
+        if (png && owner!.FindCachedImage(original) is { } full)
+        {
+            using var input = full.Image.PeekPixels();
+            using var smaller = new SKBitmap(new SKImageInfo(retain.Width, retain.Height, SKImageInfo.PlatformColorType, SKAlphaType.Premul));
+            using var outputPixels = smaller.PeekPixels();
+            if (input is not null && input.ScalePixels(outputPixels, ImageSampling))
+                return MakeImage(key, smaller, origin);
+        }
 
         var output = new SKImageInfo(decode.Width, decode.Height, SKImageInfo.PlatformColorType, SKAlphaType.Premul);
         using var bitmap = new SKBitmap();
@@ -156,15 +239,51 @@ public sealed partial class SkiaRenderer
         if (retain != decode && resized is null)
             return null;
 
-        return CacheImage(key, resized ?? bitmap, origin);
+        // Keep the source only after a second resolution is requested. Never
+        // evict a working thumbnail just to store a speculative source.
+        if (png && ImageBytes(decode) <= 1280 * 1024 && owner!._imageCache.Count < MaximumCachedImages - 1 &&
+            owner.RasterImageCacheBytes + ImageBytes(decode) + ImageBytes(retain) <= ImageCacheBudget &&
+            owner.HasOtherSize(request.Path) && !owner._imageCache.ContainsKey(original) &&
+            MakeImage(original, bitmap, origin) is { } sourceImage)
+            owner.Insert(sourceImage);
+        return MakeImage(key, resized ?? bitmap, origin);
     }
 
-    private CachedImage? DecodeSvg(ImageRequest request)
+    private bool HasOtherSize(string path)
     {
-        using var stream = File.OpenRead(request.Path);
-        using var svg = new SKSvg();
-        if (svg.Load(stream) is not { } picture)
-            return null;
+        foreach (var key in _imageCache.Keys)
+            if (key.Path == path) return true;
+        return false;
+    }
+
+    private static CachedImage? DecodeSvg(ImageRequest request, FileInfo file, SkiaRenderer? owner)
+    {
+        var key = (request.Path, file.LastWriteTimeUtc.Ticks, file.Length);
+        if (owner is not null && owner._vectors.TryGetValue(key, out var vector))
+            return RasterizeSvg(request, vector.Picture, owner);
+        using var stream = file.OpenRead();
+        var svg = new SKSvg();
+        bool retained = false;
+        try
+        {
+            if (svg.Load(stream) is not { } picture) return null;
+            var result = RasterizeSvg(request, picture, owner);
+            long weight = file.Length + (long)picture.ApproximateBytesUsed;
+            if (result.HasValue && owner is not null && weight is > 0 and <= SvgBudget)
+            {
+                owner._vectors.Add(key, new(svg, picture, weight));
+                retained = true;
+            }
+            return result;
+        }
+        finally
+        {
+            if (!retained) svg.Dispose();
+        }
+    }
+
+    private static CachedImage? RasterizeSvg(ImageRequest request, SKPicture picture, SkiaRenderer? owner)
+    {
         var bounds = picture.CullRect;
         if (!float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height) || bounds.Width <= 0 || bounds.Height <= 0)
             return null;
@@ -182,9 +301,8 @@ public sealed partial class SkiaRenderer
         }
 
         var key = new ImageKey(request.Path, width, height);
-        if (FindCachedImage(key) is { } cached)
+        if (owner?.FindCachedImage(key) is { } cached)
             return cached;
-        ReserveImage(bytes);
 
         using var bitmap = new SKBitmap();
         if (!bitmap.TryAllocPixels(new SKImageInfo(width, height, SKImageInfo.PlatformColorType, SKAlphaType.Premul)))
@@ -201,22 +319,25 @@ public sealed partial class SkiaRenderer
             canvas.Translate(-bounds.Left, -bounds.Top);
             canvas.DrawPicture(picture);
         }
-        return CacheImage(key, bitmap, SKEncodedOrigin.TopLeft);
+        return MakeImage(key, bitmap, SKEncodedOrigin.TopLeft);
     }
 
     private void ReserveImage(long bytes)
     {
         while (_imageUseOrder.Last is { } lru &&
             (RasterImageCacheBytes + bytes > ImageCacheBudget || _imageCache.Count >= MaximumCachedImages))
-        {
-            _imageUseOrder.RemoveLast();
-            _imageCache.Remove(lru.Value.Key);
-            RasterImageCacheBytes -= lru.Value.Bytes;
-            lru.Value.Image.Dispose();
-        }
+            EvictImage(lru.Value);
     }
 
-    private CachedImage? CacheImage(ImageKey key, SKBitmap pixels, SKEncodedOrigin origin)
+    private void EvictImage(CachedImage image)
+    {
+        _imageUseOrder.RemoveLast();
+        _imageCache.Remove(image.Key);
+        RasterImageCacheBytes -= image.Bytes;
+        image.Image.Dispose();
+    }
+
+    private static CachedImage? MakeImage(ImageKey key, SKBitmap pixels, SKEncodedOrigin origin)
     {
         // An immutable bitmap can share its pixels with the raster image.
         pixels.SetImmutable();
@@ -224,10 +345,15 @@ public sealed partial class SkiaRenderer
         if (image is null)
             return null;
 
-        var entry = new CachedImage(key, image, origin, (long)pixels.Width * pixels.Height * 4);
-        _imageCache.Add(key, _imageUseOrder.AddFirst(entry));
+        return new CachedImage(key, image, origin, (long)pixels.Width * pixels.Height * 4);
+    }
+
+    private void Insert(CachedImage entry)
+    {
+        ReserveImage(entry.Bytes);
+        entry = entry with { LastUse = Environment.TickCount64 };
+        _imageCache.Add(entry.Key, _imageUseOrder.AddFirst(entry));
         RasterImageCacheBytes += entry.Bytes;
-        return entry;
     }
 
     private static (SKSizeI Decode, SKSizeI Retain) GetImageDimensions(SKCodec codec, SKImageInfo source,
@@ -288,17 +414,21 @@ public sealed partial class SkiaRenderer
 
     private void DisposeImages()
     {
-        foreach (var entry in _imageUseOrder)
-            entry.Image.Dispose();
-
-        _imageUseOrder.Clear();
-        _imageCache.Clear();
-        _imageRequests.Clear();
-        _unavailableImages.Clear();
-        RasterImageCacheBytes = 0;
+        lock (_imageCache)
+        {
+            _imagesDisposed = true;
+            foreach (var entry in _imageUseOrder)
+                entry.Image.Dispose();
+            _vectors.Clear();
+            _imageUseOrder.Clear();
+            _imageCache.Clear();
+            _imageRequests.Clear();
+            _unavailableImages.Clear();
+            RasterImageCacheBytes = 0;
+        }
     }
 
     private readonly record struct ImageRequest(string Path, ImageFit Fit, int Width, int Height);
     private readonly record struct ImageKey(string Path, int Width, int Height);
-    private readonly record struct CachedImage(ImageKey Key, SKImage Image, SKEncodedOrigin Origin, long Bytes);
+    private readonly record struct CachedImage(ImageKey Key, SKImage Image, SKEncodedOrigin Origin, long Bytes, long LastUse = 0);
 }

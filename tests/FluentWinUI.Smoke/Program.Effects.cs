@@ -73,7 +73,56 @@ internal static partial class Program
         renderer.Draw(canvas, strong);
         Require(Math.Abs(bitmap.GetPixel(seam, midY).Alpha - translucent.Alpha) <= 1,
             "The filtered translucent backdrop replaces the current pixels without doubling their alpha.");
+        CheckBackdropReuse();
         Console.WriteLine("Backdrop blur, acrylic, alpha, solid fill, gradient and border passed.");
+    }
+
+    private static void CheckBackdropReuse()
+    {
+        using var renderer = new SkiaRenderer();
+        using var reference = new SkiaRenderer();
+        using var actual = SKSurface.Create(new SKImageInfo(600, 400));
+        using var expected = SKSurface.Create(new SKImageInfo(600, 400));
+        using var paint = new SKPaint { Color = new SKColor(210, 55, 45, 178) };
+        var blur = CreateEffectScene(renderer, 300, 200, e => e.Blur(8).BorderRadius(18));
+        var glass = CreateEffectScene(renderer, 300, 200, e => e.Acrylic(8, "#66232A36").BorderRadius(18));
+        var stronger = CreateEffectScene(renderer, 300, 200, e => e.Blur(15).BorderRadius(18));
+        int edge = (int)FindBox(blur, "effect").Bounds.X;
+        foreach (float scale in new[] { 1f, 1.25f, 2f })
+        {
+            Check(blur, 150);
+            Check(blur, 150);
+            Check(blur, 150);
+            Check(glass, 150);
+            Check(glass, edge - 3);
+            Check(glass, edge - 5); // Only the sampling halo changes.
+            Check(glass, edge - 5);
+            Check(stronger, edge - 5);
+
+            void Check(RenderScene scene, int seam)
+            {
+                Draw(actual.Canvas, renderer, false);
+                Draw(expected.Canvas, reference, true);
+                using var a = actual.PeekPixels();
+                using var b = expected.PeekPixels();
+                Require(a.GetPixelSpan().SequenceEqual(b.GetPixelSpan()),
+                    $"Raster backdrop reuse matches uncached pixels at {scale}x, seam {seam}.");
+
+                void Draw(SKCanvas canvas, SkiaRenderer target, bool uncached)
+                {
+                    canvas.ResetMatrix();
+                    canvas.Scale(scale);
+                    canvas.Translate(.25f, .5f);
+                    canvas.Clear(new SKColor(35, 85, 195, 120));
+                    canvas.DrawRect(0, 0, seam, 200, paint);
+                    if (uncached)
+                        canvas.Save();
+                    target.Draw(canvas, scene);
+                    if (uncached)
+                        canvas.Restore();
+                }
+            }
+        }
     }
 
     private static RenderScene CreateEffectScene(SkiaRenderer renderer, int width, int height,
@@ -106,14 +155,16 @@ internal static partial class Program
         Benchmark("Gradient and border", element => element.Gradient("#F04243", "#444CE7").Border("#44FFFFFF"));
         Benchmark("Blur 16", element => element.Blur(16).BorderRadius(18));
         Benchmark("Acrylic 16", element => element.Acrylic(16, "#66232A36").BorderRadius(18));
+        Benchmark("Blur 16 moving", element => element.Blur(16).BorderRadius(18), moving: true);
+        Benchmark("Acrylic 16 moving", element => element.Acrylic(16, "#66232A36").BorderRadius(18), moving: true);
 
-        void Benchmark(string label, Action<FluentElement> configure)
+        void Benchmark(string label, Action<FluentElement> configure, bool moving = false)
         {
             var scene = CreateEffectScene(renderer, width, height, configure);
             using var red = new SKPaint { Color = SKColors.Red };
             for (int i = 0; i < 30; i++)
             {
-                PaintSeam(surface.Canvas, red, width / 2, height);
+                PaintSeam(surface.Canvas, red, moving ? width / 2 + i : width / 2, height);
                 renderer.Draw(surface.Canvas, scene);
             }
 
@@ -122,7 +173,7 @@ internal static partial class Program
             long drawTicks = 0;
             for (int i = 0; i < frames; i++)
             {
-                PaintSeam(canvas, red, width / 2, height);
+                PaintSeam(canvas, red, moving ? width / 2 + i : width / 2, height);
                 long beforeBytes = GC.GetAllocatedBytesForCurrentThread();
                 long started = Stopwatch.GetTimestamp();
                 renderer.Draw(canvas, scene);

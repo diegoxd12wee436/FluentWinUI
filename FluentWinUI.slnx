@@ -5,6 +5,8 @@
     <Platform Name="x86" />
   </Configurations>
   <Project Path="FluentWinUI.Core/FluentWinUI.Core.csproj" />
+  <Project Path="FluentWinUI.Analyzers/FluentWinUI.Analyzers.csproj" />
+  <Project Path="FluentWinUI.CodeFixes/FluentWinUI.CodeFixes.csproj" />
   <Project Path="FluentWinUI.Skia/FluentWinUI.Skia.csproj" />
   <Project Path="FluentWinUI/FluentWinUI.csproj">
     <Platform Solution="*|ARM64" Project="ARM64" />

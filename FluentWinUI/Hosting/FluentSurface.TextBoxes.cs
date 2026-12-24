@@ -2,22 +2,24 @@ using FluentWinUI.Core;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
-using Windows.UI.ViewManagement;
 
 namespace FluentWinUI.Hosting;
 
 internal sealed partial class FluentSurface
 {
     private readonly Dictionary<RenderNode, NativeTextBox> _textBoxes = [];
+    private readonly Action<RenderNode, float, UiColor?> _paintTextBox;
     private Canvas? _editorLayer;
     private int _editorLayoutVersion;
 
     private void ArrangeTextBoxes(float width, float height)
     {
         int version = ++_editorLayoutVersion;
+        int retained = 0;
         foreach (ref readonly var box in _scene.Boxes)
         {
             if (box.Node.TextBox is not { } field)
@@ -29,20 +31,28 @@ internal sealed partial class FluentSurface
                 _textBoxes.Add(box.Node, editor);
             }
 
-            editor.LayoutVersion = version;
-            PositionTextBox(editor.Control, box, width, height);
+            if (editor.LayoutVersion != version)
+            {
+                editor.LayoutVersion = version;
+                retained++;
+            }
+            PositionTextBox(editor, box, width, height);
         }
 
-        if (_textBoxes.Count == 0)
+        if (_textBoxes.Count == retained)
             return;
 
-        foreach (var (node, editor) in _textBoxes.ToArray())
+        // Detaching a focused editor can run WinUI callbacks. Finish enumerating first.
+        var removed = new List<RenderNode>(_textBoxes.Count - retained);
+        foreach (var (node, editor) in _textBoxes)
+            if (editor.LayoutVersion != version)
+                removed.Add(node);
+        foreach (var node in removed)
         {
-            if (editor.LayoutVersion == version)
+            if (!_textBoxes.Remove(node, out var editor))
                 continue;
             editor.Dispose();
             _editorLayer!.Children.Remove(editor.Control);
-            _textBoxes.Remove(node);
         }
     }
 
@@ -55,18 +65,17 @@ internal sealed partial class FluentSurface
             Children.Add(_editorLayer);
         }
 
-        var editor = new NativeTextBox(field, node);
-        editor.ApplyColors(node.Style.ResolveColors(Palette));
-        editor.Control.GotFocus += (_, _) =>
-        {
-            _scene.FocusNode(node);
-            RequestFrame();
-        };
+        var editor = new NativeTextBox(field, node, this);
+        if (node.TooltipText is { } help)
+            AutomationProperties.SetHelpText(editor.Control, help);
+        if (node.BadgeText is { } status)
+            AutomationProperties.SetItemStatus(editor.Control, status);
+        editor.ApplyColors(node.Style.ResolveColors(Palette), Palette.IsHighContrast);
         _editorLayer.Children.Add(editor.Control);
         return editor;
     }
 
-    private void PositionTextBox(TextBox editor, in LayoutBox box, float width, float height)
+    private void PositionTextBox(NativeTextBox editor, in LayoutBox box, float width, float height)
     {
         var content = box.ContentBounds;
         var ancestor = box.ClipBounds ?? new UiRect(0, 0, width, height);
@@ -74,17 +83,22 @@ internal sealed partial class FluentSurface
         float top = Math.Max(0, Math.Max(ancestor.Y, content.Y));
         float right = Math.Min(width, Math.Min(ancestor.Right, content.Right));
         float bottom = Math.Min(height, Math.Min(ancestor.Bottom, content.Bottom));
-        bool visible = right > left && bottom > top && _scene.IsFocusable(box);
-        editor.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        editor.Opacity = box.EffectiveOpacity;
-        if (!visible)
-            return;
+        bool visible = right > left && bottom > top && _scene.IsTextBoxVisible(box);
+        editor.SetEnabled(box.IsEnabled);
+        editor.ApplyPaint(box.EffectiveOpacity, null);
+        editor.Arrange(visible, content, new UiRect(left - content.X, top - content.Y, right - left, bottom - top));
+    }
 
-        Canvas.SetLeft(editor, content.X);
-        Canvas.SetTop(editor, content.Y);
-        editor.Width = content.Width;
-        editor.Height = content.Height;
-        editor.Clip = new RectangleGeometry { Rect = new Rect(left - content.X, top - content.Y, right - left, bottom - top) };
+    private void RefreshTextBoxEnabledStates()
+    {
+        foreach (var (node, editor) in _textBoxes)
+            editor.SetEnabled(_scene.IsEnabled(node));
+    }
+
+    private void PaintTextBox(RenderNode node, float opacity, UiColor? foreground)
+    {
+        if (_textBoxes.TryGetValue(node, out var editor))
+            editor.ApplyPaint(opacity, foreground);
     }
 
     private bool IsEditorSource(object? source)
@@ -126,11 +140,22 @@ internal sealed partial class FluentSurface
     private sealed class NativeTextBox : IDisposable
     {
         private readonly FluentTextBox _field;
+        private readonly bool _hasPaintBackground;
+        private SolidColorBrush? _foregroundBrush;
+        private UiColor? _appliedForeground;
         private bool _syncing;
 
-        internal NativeTextBox(FluentTextBox field, RenderNode node)
+        private readonly RoutedEventHandler _gotFocus;
+        private RectangleGeometry? _clip;
+        private UiRect _bounds, _clipBounds;
+        private bool _enabled = true;
+        private float _opacity = 1;
+        internal bool Visible { get; private set; } = true;
+
+        internal NativeTextBox(FluentTextBox field, RenderNode node, FluentSurface surface)
         {
             _field = field;
+            _hasPaintBackground = node.HasPaintBackground;
             var style = node.Style;
             var typography = style.Typography;
             Control = new TextBox
@@ -150,35 +175,106 @@ internal sealed partial class FluentSurface
             };
 
             AutomationProperties.SetAutomationId(Control, node.Id);
-            AutomationProperties.SetName(Control, field.Label);
+            AutomationProperties.SetName(Control, node.AutomationName ?? field.Label);
             ScrollViewer.SetVerticalScrollBarVisibility(Control,
                 field.AcceptsReturn ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
-            Control.CornerRadius = new CornerRadius(style.Radius);
+            var corners = style.Corners;
+            Control.CornerRadius = new CornerRadius(corners.TopLeft, corners.TopRight, corners.BottomRight, corners.BottomLeft);
 
+            _gotFocus = (sender, _) =>
+            {
+                // A delayed GotFocus must not undo a newer Tab movement.
+                if (surface.XamlRoot is not { } root || !ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root), sender))
+                    return;
+                surface._scene.FocusNode(node);
+                surface.RequestFrame();
+            };
+            Control.GotFocus += _gotFocus;
             Control.TextChanged += OnNativeTextChanged;
             _field.TextChanged += OnFieldTextChanged;
         }
 
-        internal void ApplyColors(ElementStyle style)
+        internal void ApplyColors(ElementStyle style, bool highContrast)
         {
-            if (!new AccessibilitySettings().HighContrast)
+            if (highContrast)
             {
-                if (style.HasCustomForeground)
+                Control.ClearValue(TextBox.ForegroundProperty);
+                Control.ClearValue(TextBox.BackgroundProperty);
+                Control.Resources.Remove("TextControlBackgroundPointerOver");
+                Control.Resources.Remove("TextControlBackgroundFocused");
+                _foregroundBrush = null;
+                _appliedForeground = null;
+                return;
+            }
+
+            if (style.HasCustomForeground)
+            {
+                if (_foregroundBrush is null)
                 {
-                    var color = style.Foreground;
-                    Control.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue));
+                    _foregroundBrush = new SolidColorBrush();
+                    Control.Foreground = _foregroundBrush;
                 }
-                if (style.Background.Alpha > 0 || style.Gradient is not null || style.Backdrop.HasBlur)
-                {
-                    var transparent = new SolidColorBrush(Colors.Transparent);
-                    Control.Background = transparent;
-                    Control.Resources["TextControlBackgroundPointerOver"] = transparent;
-                    Control.Resources["TextControlBackgroundFocused"] = transparent;
-                }
+                ApplyForeground(style.Foreground);
+            }
+            if (_hasPaintBackground || style.Background.Alpha > 0 || style.HasGradient || style.Backdrop.HasBlur)
+            {
+                var transparent = new SolidColorBrush(Colors.Transparent);
+                Control.Background = transparent;
+                Control.Resources["TextControlBackgroundPointerOver"] = transparent;
+                Control.Resources["TextControlBackgroundFocused"] = transparent;
             }
         }
 
+        internal void SetEnabled(bool enabled)
+        {
+            if (_enabled != enabled)
+                Control.IsEnabled = _enabled = enabled;
+        }
+
+        internal void Arrange(bool visible, UiRect bounds, UiRect clip)
+        {
+            if (Visible != visible)
+            {
+                Visible = visible;
+                Control.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (!visible) return;
+
+            if (_clip == null || _bounds.X != bounds.X) Canvas.SetLeft(Control, bounds.X);
+            if (_clip == null || _bounds.Y != bounds.Y) Canvas.SetTop(Control, bounds.Y);
+            if (_clip == null || _bounds.Width != bounds.Width) Control.Width = bounds.Width;
+            if (_clip == null || _bounds.Height != bounds.Height) Control.Height = bounds.Height;
+            _bounds = bounds;
+            if (_clip == null || _clipBounds != clip)
+            {
+                _clipBounds = clip;
+                var rect = new Rect(clip.X, clip.Y, clip.Width, clip.Height);
+                if (_clip == null) Control.Clip = _clip = new RectangleGeometry { Rect = rect };
+                else _clip.Rect = rect;
+            }
+        }
+
+        internal void ApplyPaint(float opacity, UiColor? foreground)
+        {
+            if (_opacity != opacity)
+                Control.Opacity = _opacity = opacity;
+            if (foreground is { } color)
+                ApplyForeground(color);
+        }
+
+        private void ApplyForeground(UiColor color)
+        {
+            if (_foregroundBrush is not { } brush || _appliedForeground == color)
+                return;
+            brush.Color = Windows.UI.Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue);
+            _appliedForeground = color;
+        }
+
         internal TextBox Control { get; }
+        // A managed projection may otherwise disappear while a row is scrolled
+        // out of view. Preserve identity only for editors queried by automation.
+        private AutomationPeer? _peer;
+        internal AutomationPeer? Peer => _peer ??= FrameworkElementAutomationPeer.CreatePeerForElement(Control);
         internal int LayoutVersion { get; set; }
 
         private void OnFieldTextChanged(string _)
@@ -205,6 +301,8 @@ internal sealed partial class FluentSurface
 
         public void Dispose()
         {
+            _peer = null;
+            Control.GotFocus -= _gotFocus;
             Control.TextChanged -= OnNativeTextChanged;
             _field.TextChanged -= OnFieldTextChanged;
         }

@@ -65,6 +65,18 @@ public partial class FluentElement
         return this;
     }
 
+    public FluentElement WrapText(bool enabled = true)
+    {
+        _typography = _typography with { Wrap = enabled };
+        return this;
+    }
+
+    public FluentElement TextEllipsis(bool enabled = true)
+    {
+        _typography = _typography with { Ellipsis = enabled };
+        return this;
+    }
+
     public FluentElement TextAlign(TextAlignment alignment)
     {
         if (!Enum.IsDefined(alignment))

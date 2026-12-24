@@ -27,11 +27,20 @@ public readonly record struct TextStyle
     public bool Italic { get; internal init; }
     public float? LineHeight { get; internal init; }
     public float LetterSpacing { get; internal init; }
+    public bool Wrap { get; internal init; }
+    public bool Ellipsis { get; internal init; }
 }
 
 public readonly record struct TextMeasurement(float Width, float Height);
 
 public interface ITextMeasurer
 {
+    /// <summary>Opt into retained measurements. Change the version when identical inputs
+    /// can produce different metrics. The default remeasures on every layout.</summary>
+    long? MeasurementVersion => null;
+
     TextMeasurement MeasureText(string text, TextStyle style);
+
+    TextMeasurement MeasureText(string text, TextStyle style, float maxWidth, float maxHeight) =>
+        MeasureText(text, style);
 }
