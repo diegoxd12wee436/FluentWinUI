@@ -8,6 +8,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     private readonly SKPaint _paint = new() { IsAntialias = true };
     private readonly SKPaint _opacityPaint = new();
     private SKPaint? _shapePaint;
+    private SKFont? _labelFont;
+    internal SKFont LabelFont => _labelFont ??= new SKFont(SKTypeface.Default, 13);
     internal SKPaint ShapePaint => _shapePaint ??= new SKPaint
     {
         IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round
@@ -268,5 +270,6 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         _paint.Dispose();
         _opacityPaint.Dispose();
         _shapePaint?.Dispose();
+        _labelFont?.Dispose();
     }
 }

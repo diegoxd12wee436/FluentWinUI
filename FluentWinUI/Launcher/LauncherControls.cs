@@ -41,12 +41,9 @@ internal static class LauncherControls
             {
                 bool prepared = isPrepared.Value;
                 var indicator = context.Palette[prepared ? ThemeColor.Success : ThemeColor.Muted];
-                using var paint = new SKPaint { IsAntialias = true, Color = ToSkia(indicator) };
-                using var font = new SKFont(SKTypeface.Default, 13);
-                context.Canvas.DrawCircle(17, context.Height / 2, 3.5f, paint);
-                paint.Color = ToSkia(context.Palette[ThemeColor.Text]);
+                context.FillCircle(17, context.Height / 2, 3.5f, ToSkia(indicator));
                 string text = prepared ? "Partida preparada" : "Listo para explorar";
-                context.Canvas.DrawText(text, 30, context.Height / 2 + 4.5f, SKTextAlign.Left, font, paint);
+                context.DrawLabel(text, 30, context.Height / 2 + 4.5f, 13, ToSkia(context.Palette[ThemeColor.Text]));
             });
 
     internal static SKColor ToSkia(UiColor color) => new(color.Red, color.Green, color.Blue, color.Alpha);
