@@ -1,6 +1,7 @@
 using FluentWinUI.Core;
 using FluentWinUI.Skia;
 using SkiaSharp;
+using static FluentWinUI.Core.FluentElement;
 
 namespace FluentWinUI;
 
@@ -8,40 +9,37 @@ internal enum LauncherIcon { Play, Journal, Profile, Settings }
 
 internal static class LauncherControls
 {
-    internal static FluentElement Label(string id, string text, float fontSize, float height,
-        ThemeColor color = ThemeColor.Text, bool bold = false) =>
-        FluentElement.Design(id).Text(text).FontSize(fontSize).Height(height).TextColor(color).Bold(bold);
-
-    internal static FluentElement ActionButton(string id, string text, bool primary = false) =>
-        FluentElement.Button(id).Text(text).FontSize(14).FontWeight(TextWeight.SemiBold)
-            .UseButtonTheme(primary ? FluentButtonVariant.Accent : FluentButtonVariant.Standard).BorderRadius(Radius.Control)
-            .Animate(AnimationCurve.EaseOut, Motion.Fast);
-
-    internal static FluentElement RailButton(string label, LauncherIcon icon, Action activate, bool primary = false)
+    internal static FluentElement ActionButton(string id, string text, Func<Task> activate, bool primary = false)
     {
-        var button = FluentElement.Button(label).Text(label).FontSize(11).Size(52, 55).Padding(0, 24, 0, 0)
-            .BorderRadius(9).OnClick(activate);
+        var button = Button(text, activate, id).Font(14, TextWeight.SemiBold)
+            .Round(Radius.Control).Animate(AnimationCurve.EaseOut, Motion.Fast);
+        return primary ? button.Accent() : button.UseButtonTheme();
+    }
+
+    internal static FluentElement RailButton(string label, LauncherIcon icon, Func<Task> activate, bool primary = false)
+    {
+        var button = Button(label, activate).Font(11).Size(52, 55).Padding(top: Space.XL).Round(9);
 
         if (primary)
-            button.TextColor("#9AE9CB").Background("#233D3A").Hover(bg: "#29413F");
+            button.Color("#9AE9CB").Bg("#233D3A").Hover(bg: "#29413F");
         else
-            button.UseButtonTheme().TextColor(ThemeColor.SecondaryText);
+            button.UseButtonTheme().Color(ThemeColor.SecondaryText);
 
         return button.Shapes(draw => DrawIcon(draw, icon));
     }
 
     internal static FluentElement NewsCard(string title, Action<SkiaDrawingContext> illustration, Func<Task> activate) =>
-        FluentElement.Button(title).Text(title).Height(142).Padding(5, 102, 37, 7)
-            .TextAlign(TextAlignment.Left).Style(Typography.Body).FontWeight(TextWeight.SemiBold).UseButtonTheme()
-            .Background(ThemeColor.SurfaceRaised).Hover(ThemeColor.ButtonHover).PressedColor(ThemeColor.ButtonPressed)
-            .Border(ThemeColor.Border).BorderRadius(9)
-            .Animate(AnimationCurve.EaseOut, Motion.Fast).Draw(illustration).OnClickAsync(activate);
+        Button(title, activate).Height(142).Padding(left: 5, top: 102, right: 37, bottom: 7)
+            .TextAlign(TextAlignment.Left).Font(15, TextWeight.SemiBold).UseButtonTheme()
+            .Bg(ThemeColor.SurfaceRaised).Hover(ThemeColor.ButtonHover).Pressed(ThemeColor.ButtonPressed)
+            .Border(ThemeColor.Border).Round(9)
+            .Animate(AnimationCurve.EaseOut, Motion.Fast).Draw(illustration);
 
-    internal static FluentElement Status(string id, Func<bool> isPrepared) =>
-        FluentElement.Design(id).Height(40).Background(ThemeColor.SurfaceRaised).Border(ThemeColor.Border).BorderRadius(9)
-            .Draw(context =>
+    internal static FluentElement Status(string id, State<bool> isPrepared) =>
+        Panel(id).Height(40).Bg(ThemeColor.SurfaceRaised).Border(ThemeColor.Border).Round(9)
+            .Bind(isPrepared).Draw(context =>
             {
-                bool prepared = isPrepared();
+                bool prepared = isPrepared.Value;
                 var indicator = context.Palette[prepared ? ThemeColor.Success : ThemeColor.Muted];
                 using var paint = new SKPaint { IsAntialias = true, Color = ToSkia(indicator) };
                 using var font = new SKFont(SKTypeface.Default, 13);

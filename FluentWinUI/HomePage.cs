@@ -24,7 +24,7 @@ public sealed partial class HomePage : FluentPage
         UI.Title("Galería de controles", id: "title")
             .TextColor(ThemeColor.Text).Height(34).Apply(heading);
         FluentElement.Button("Abrir launcher", OpenLauncher, id: "open-launcher").Size(148, 34)
-            .UseButtonTheme(FluentButtonVariant.Accent).Apply(heading);
+            .Accent().Apply(heading);
         FluentElement.Button("Animación", OpenMotion, id: "open-motion").Size(114, 34)
             .UseButtonTheme().Apply(heading);
         FluentElement.Button("Menú", OpenPopupExample, id: "open-popup").Size(88, 34)

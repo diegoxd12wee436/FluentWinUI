@@ -47,6 +47,11 @@ namespace FluentWinUI
             var backend = options.Contains("--raster") ? FluentRenderBackend.Raster :
                 options.Contains("--gpu") ? FluentRenderBackend.Gpu : FluentRenderBackend.Auto;
 #if FLUENT_WINUI_TEST_HOST
+            if (options.Contains("--test-launcher"))
+            {
+                _window = Tests.LauncherProbe.Open(backend);
+                return;
+            }
             if (options.Contains("--compare-lifecycle"))
             {
                 _window = HostScenario.OpenLifecycle(backend == FluentRenderBackend.Auto ? null : backend);

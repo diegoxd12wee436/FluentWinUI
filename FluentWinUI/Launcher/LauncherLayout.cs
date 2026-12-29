@@ -1,4 +1,6 @@
 using FluentWinUI.Core;
+using static FluentWinUI.Core.FluentElement;
+using static FluentWinUI.Core.UI;
 
 namespace FluentWinUI;
 
@@ -10,22 +12,17 @@ internal static class LauncherLayout
 
     internal static FluentElement Create(FluentElement navigation, FluentElement brand, FluentElement status,
         FluentElement feature, FluentElement profile, FluentElement journal, FluentElement sessionNote) =>
-        FluentElement.Panel("launcher-viewport").Scroll(ScrollAxis.Vertical)
-            .AutomationName("Contenido de Cantera")
-            .Child(Content(navigation, brand, status, feature, profile, journal, sessionNote));
-
-    private static FluentElement Content(FluentElement navigation, FluentElement brand, FluentElement status,
-        FluentElement feature, FluentElement profile, FluentElement journal, FluentElement sessionNote) =>
-        FluentElement.Panel("launcher").MaxWidth(1100).HAlign(Align.Center).Grid("70, *", gap: 14).Padding(Space.M)
-            .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(20)
-            .Child(
-                navigation,
-                FluentElement.Panel("main").VStack(13).Child(
-                    FluentElement.Panel("header").Grid("*, Auto", gap: 0).Child(
-                        brand, status.Width(187).Margin(Space.M, 0, 0, 0).VisibleWhen(width => width >= StatusMinimumWidth)),
-                    FluentElement.Panel("featured").Grid("*, Auto", gap: 0)
-                        .When(width => width < ProfileMinimumWidth, layout => layout.VStack())
-                        .Child(feature, profile.Margin(13, 0, 0, 0).VisibleWhen(width => width >= ProfileMinimumWidth)),
+        Panel("launcher-viewport").Scroll().AutomationName("Contenido de Cantera")
+            .Child(Panel("launcher").MaxWidth(1100).HAlign(Align.Center)
+                .Grid("70, *", gap: 14).Padding(Space.M)
+                .Bg(ThemeColor.Surface).Border(ThemeColor.Border).Round(20)
+                .Child(navigation, VStack("main",
+                    Panel("header").Grid("*, Auto", gap: 0).Child(
+                        brand,
+                        status.Width(187).Margin(left: Space.M).ShowAtWidth(w => w >= StatusMinimumWidth)),
+                    Panel("featured").Grid("*, Auto", gap: 0)
+                        .AtWidth(w => w < ProfileMinimumWidth, layout => layout.VStack())
+                        .Child(feature, profile.Margin(left: 13).ShowAtWidth(w => w >= ProfileMinimumWidth)),
                     journal,
-                    sessionNote));
+                    sessionNote).Gap(13)));
 }
