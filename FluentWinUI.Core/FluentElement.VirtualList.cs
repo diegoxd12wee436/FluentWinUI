@@ -2,6 +2,7 @@ namespace FluentWinUI.Core;
 
 internal readonly record struct VirtualListDefinition(int ItemCount, float ItemHeight, Func<int, RenderNode> CreateRow)
 {
+    internal Dictionary<string, int>? Indices { get; init; }
     internal double Extent => (double)ItemCount * ItemHeight;
 }
 
@@ -9,15 +10,51 @@ public partial class FluentElement
 {
     private VirtualListDefinition? _virtualList;
 
+    /// <summary>Snapshots the items and their unique keys. Only realized rows invoke the row factory.</summary>
+    public static FluentElement List<T, TKey>(string id, IEnumerable<T> items, Func<T, FluentElement> row,
+        double height, Func<T, TKey> key) where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(key);
+        var snapshot = items.ToArray();
+        var keys = new string[snapshot.Length];
+        var indices = new Dictionary<string, int>(snapshot.Length, StringComparer.Ordinal);
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            var value = Convert.ToString(key(snapshot[i]), System.Globalization.CultureInfo.InvariantCulture);
+            ArgumentException.ThrowIfNullOrWhiteSpace(value, nameof(key));
+            if (!indices.TryAdd(value, i))
+                throw new ArgumentException($"Duplicate row key '{value}'.", nameof(key));
+            keys[i] = value;
+        }
+        return CreateVirtualList(id, snapshot.Length, height, index =>
+        {
+            var element = row(snapshot[index]) ?? throw new InvalidOperationException($"Null row for '{keys[index]}'.");
+            var node = element.CreateNode();
+            node.SetRowKey(keys[index]);
+            return node;
+        }, indices);
+    }
+
+    public static FluentElement TextList(string id, int count, double height, Func<int, string> label,
+        FluentElement row, FluentElement? alternate = null, Action<int>? onClick = null) =>
+        VirtualTextList(id, count, height, label, row, alternate, onClick);
+
     /// <summary>Creates a vertical list of uniform rows and builds items as they approach the viewport.</summary>
-    /// <remarks>Each realized row is retained by its item index. Its element ID does not determine its position.</remarks>
+    /// <remarks>Give each row an explicit ID. Rows are retained by index. Use List for reorderable data.</remarks>
     public static FluentElement VirtualList(string id, int itemCount, double itemHeight,
         Func<int, FluentElement> createItem)
     {
         ArgumentNullException.ThrowIfNull(createItem);
         return CreateVirtualList(id, itemCount, itemHeight, index =>
-            createItem(index)?.CreateNode() ??
-                throw new InvalidOperationException($"The virtual list '{id}' returned a null row at index {index}."));
+        {
+            var element = createItem(index) ??
+                throw new InvalidOperationException($"The virtual list '{id}' returned a null row at index {index}.");
+            if (element._id is null)
+                throw new InvalidOperationException($"Row {index} in '{id}' needs an explicit ID. Use List for keyed rows.");
+            return element.CreateNode();
+        });
     }
 
     /// <summary>Captures one or two plain row designs once. IDs use the template ID plus "-index".
@@ -40,14 +77,15 @@ public partial class FluentElement
             var node = template.CreateNode();
             if (node.Children.Length != 0 || node.TextBox is not null || node.Control is not null ||
                 node.IsScrollContainer || node.ChoiceSelection is not null || node.IsCard ||
-                template._clickAsync is not null || (onClick is not null && (!node.IsButton || node.Click is not null)))
+                template._clickAsync is not null || node.Bindings is not null ||
+                (onClick is not null && (!node.IsButton || node.Click is not null)))
                 throw new ArgumentException("Use a plain label or button with a single click handler.", nameof(template));
             return node;
         }
     }
 
     private static FluentElement CreateVirtualList(string id, int itemCount, double itemHeight,
-        Func<int, RenderNode> createRow)
+        Func<int, RenderNode> createRow, Dictionary<string, int>? indices = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(itemCount);
         // A list smaller than one DIP per row could materialize millions of subpixel items at once.
@@ -56,7 +94,7 @@ public partial class FluentElement
         float rowHeight = FluentNumber.Finite(itemHeight, nameof(itemHeight));
         return new FluentElement(id)
         {
-            _virtualList = new VirtualListDefinition(itemCount, rowHeight, createRow)
+            _virtualList = new VirtualListDefinition(itemCount, rowHeight, createRow) { Indices = indices }
         };
     }
 }

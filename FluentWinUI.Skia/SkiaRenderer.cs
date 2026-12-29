@@ -186,7 +186,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         var bounds = box.Bounds;
         var rect = SKRect.Create(bounds.X, bounds.Y, bounds.Width, bounds.Height);
         var imageDeviceBounds = style.Image is null ? default : canvas.TotalMatrix.MapRect(rect);
-        float scale = (float)(1 + ((double)style.HoverScale - 1) * state.Hover);
+        float scale = style.InteractionScale(state);
         bool scaled = float.IsFinite(scale) && scale > 0 && scale != 1;
         if (scaled)
         {

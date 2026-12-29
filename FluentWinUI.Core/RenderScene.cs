@@ -37,6 +37,12 @@ public sealed partial class RenderScene : IFluentParent
     /// <summary>Detach before host teardown. Outstanding work is canceled without notifying a closed view.</summary>
     public void SetActionsAttached(bool attached)
     {
+        _bindingsDetached = !attached;
+        if (!attached)
+        {
+            BeginBindings();
+            EndBindings();
+        }
         foreach (var node in _roots) node.SetActionsAttached(attached);
         foreach (var entry in _popups) entry.Content.SetActionsAttached(attached);
         foreach (var list in _virtualLists.Values)

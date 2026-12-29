@@ -37,12 +37,15 @@ internal sealed partial class FluentSurface
     private bool _hasVisibleCards;
     private bool _gpuIsSoftware;
     private RenderScene? _pageBackground;
+    private DispatcherQueueTimer? _bindingTimer;
     private BackdropMaterial _pageMaterial;
 
     internal void SetPageBackground(FluentElement background, BackdropMaterial material)
     {
         var scene = new RenderScene { Palette = Palette, PaintMotionEnabled = _scene.PaintMotionEnabled };
         background.Apply(scene);
+        _pageBackground?.SetActionsAttached(false);
+        scene.LayoutInvalidated += InvalidateSceneLayout;
         _pageBackground = scene;
         _pageMaterial = material;
         _layoutDirty = true;
@@ -414,6 +417,27 @@ internal sealed partial class FluentSurface
         RequestPaintFrame();
     }
 
+    private void UpdateBindingTimer()
+    {
+        if (!IsLoaded || (!_scene.NeedsBindingPoll && _pageBackground?.NeedsBindingPoll != true))
+        {
+            _bindingTimer?.Stop();
+            return;
+        }
+        if (_bindingTimer is null)
+        {
+            _bindingTimer = DispatcherQueue.CreateTimer();
+            _bindingTimer.Interval = TimeSpan.FromMilliseconds(33);
+            _bindingTimer.Tick += (_, _) =>
+            {
+                if (_layoutDirty || !_paintVisible) return;
+                _scene.RefreshBindings();
+                _pageBackground?.RefreshBindings();
+            };
+        }
+        if (!_bindingTimer.IsRunning) _bindingTimer.Start();
+    }
+
     private void ArrangeScene()
     {
         float width = (float)ActualWidth;
@@ -430,6 +454,7 @@ internal sealed partial class FluentSurface
             UpdatedBoxes += _scene.Boxes.Length;
 #endif
             _pageBackground?.ArrangeBackground(width, height, _renderer);
+            UpdateBindingTimer();
             _hasVisibleBlur = _pageMaterial.HasBlur || HasVisibleBackdrop(width, height);
             _hasVisibleCards = _scene.HasVisibleGpuCard();
             _layoutWidth = width;

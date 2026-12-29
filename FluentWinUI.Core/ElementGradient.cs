@@ -15,10 +15,18 @@ public readonly record struct GradientStop
 
     public GradientStop(string color, double offset) : this(UiColor.Parse(color), offset) { }
 
+    public GradientStop(ThemeColor color, double offset) : this(default(UiColor), offset)
+    {
+        if (!Enum.IsDefined(color)) throw new ArgumentOutOfRangeException(nameof(color));
+        Token = color;
+    }
+
     public UiColor Color { get; }
+    public ThemeColor? Token { get; }
     public float Offset { get; }
 
     public static implicit operator GradientStop((string Color, double Offset) stop) => new(stop.Color, stop.Offset);
+    public static implicit operator GradientStop((ThemeColor Color, double Offset) stop) => new(stop.Color, stop.Offset);
 }
 
 /// <summary>An immutable, ordered sequence of gradient stops.</summary>
@@ -62,6 +70,7 @@ public sealed class GradientStops : IEquatable<GradientStops>
 /// <summary>Describes a gradient independently of the drawing surface and device scale.</summary>
 public sealed class ElementGradient
 {
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<FluentPalette, ElementGradient>? _resolved;
     private readonly float _angle;
     private readonly Motion? _angleMotion;
 
@@ -79,6 +88,26 @@ public sealed class ElementGradient
         _angle = (float)(angle % 360);
         _angleMotion = angleMotion;
         Stops = new GradientStops(stops);
+        foreach (var stop in stops)
+            if (stop.Token.HasValue) { _resolved = new(); break; }
+    }
+
+    internal bool HasTokens => _resolved is not null;
+
+    internal ElementGradient Resolve(FluentPalette palette)
+    {
+        if (_resolved is null) return this;
+        if (_resolved.TryGetValue(palette, out var cached)) return cached;
+        return _resolved.GetValue(palette, ResolveStops);
+    }
+
+    private ElementGradient ResolveStops(FluentPalette palette)
+    {
+        var values = Stops.Values.ToArray();
+        for (int i = 0; i < values.Length; i++)
+            if (values[i].Token is { } token)
+                values[i] = new(palette[token], values[i].Offset);
+        return new(Kind, (CenterX, CenterY), Radius, _angle, _angleMotion, values);
     }
 
     public GradientKind Kind { get; }

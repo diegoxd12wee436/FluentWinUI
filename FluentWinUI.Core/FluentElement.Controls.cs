@@ -4,7 +4,12 @@ public enum ToggleVariant { Classic, Compact, Pill, Square, Outline, Soft, Bold,
 public enum ControlKind { Toggle, Slider, Checkbox, Radio, Dropdown, Tab, ProgressBar, ProgressRing }
 
 internal readonly record struct ToggleAppearance(UiColor? On, UiColor? Off, UiColor? Thumb,
-    float? Width, float? Height, float? Radius, float? ThumbInset);
+    float? Width, float? Height, float? Radius, float? ThumbInset)
+{
+    internal ThemeColor? OnToken { get; init; }
+    internal ThemeColor? OffToken { get; init; }
+    internal ThemeColor? ThumbToken { get; init; }
+}
 
 public partial class FluentElement
 {
@@ -13,10 +18,12 @@ public partial class FluentElement
     private ToggleVariant _variant;
     private ToggleAppearance _toggleAppearance;
     private UiColor? _rippleColor;
+    private ThemeColor? _rippleToken;
 
-    public static FluentElement Toggle(string id, bool isOn = false)
+    public static FluentToggle Toggle(string id, bool isOn = false)
     {
-        var element = Button(id);
+        var element = new FluentToggle(id);
+        element.AsButton();
         element._controlFactory = () => new(ControlKind.Toggle, element._variant, 0, 1, 1,
             isOn ? 1 : 0, element._valueChanged) { ToggleAppearance = element._toggleAppearance };
         return element;
@@ -24,16 +31,22 @@ public partial class FluentElement
 
     /// <summary>Creates a checkbox. A null value represents the indeterminate state.</summary>
     /// <remarks>Enable <paramref name="isThreeState"/> to include the indeterminate state when cycling by input.</remarks>
-    public static FluentElement Checkbox(string id, bool? isChecked = false, bool isThreeState = false)
+    public static FluentCheckbox Checkbox(string id, bool? isChecked = false, bool isThreeState = false)
     {
-        var element = Button(id).UseButtonTheme().TextAlign(TextAlignment.Left);
+        var element = new FluentCheckbox(id);
+        element.UseButtonTheme().TextAlign(TextAlignment.Left);
         double initialValue = isChecked switch { false => 0, true => 1, null => 2 };
         element._controlFactory = () => new(ControlKind.Checkbox, default, 0, 2, 1,
             initialValue, element._valueChanged) { IsThreeState = isThreeState };
         return element;
     }
 
-    public static FluentElement Slider(string id, double minimum, double maximum, double step, double value)
+    /// <summary>Creates a slider with the initial value first. Prefer named min, max and step arguments.</summary>
+    public static FluentSlider ValueSlider(string id, double value, double min = 0, double max = 100, double step = 1) =>
+        Slider(id, min, max, step, value);
+
+    /// <summary>Original positional order. Use ValueSlider for the value-first form.</summary>
+    public static FluentSlider Slider(string id, double minimum, double maximum, double step, double value)
     {
         if (!double.IsFinite(minimum) || !double.IsFinite(maximum - minimum) || maximum <= minimum)
             throw new ArgumentOutOfRangeException(nameof(maximum));
@@ -41,12 +54,14 @@ public partial class FluentElement
             throw new ArgumentOutOfRangeException(nameof(step));
         if (!double.IsFinite(value))
             throw new ArgumentOutOfRangeException(nameof(value));
-        var element = Button(id);
+        var element = new FluentSlider(id);
+        element.AsButton();
         element._controlFactory = () => new(ControlKind.Slider, default, minimum, maximum, step, value,
             element._valueChanged);
         return element;
     }
 
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public FluentElement Variant(ToggleVariant variant)
     {
         if (!Enum.IsDefined(variant))
@@ -56,17 +71,20 @@ public partial class FluentElement
     }
 
     /// <summary>Overrides the toggle track colors and optionally its thumb color.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public FluentElement ToggleColors(string on, string off, string? thumb = null)
     {
         _toggleAppearance = _toggleAppearance with
         {
             On = UiColor.Parse(on), Off = UiColor.Parse(off),
+            OnToken = null, OffToken = null, ThumbToken = thumb is null ? _toggleAppearance.ThumbToken : null,
             Thumb = thumb is null ? _toggleAppearance.Thumb : UiColor.Parse(thumb)
         };
         return this;
     }
 
     /// <summary>Sets the toggle track size in DIPs. Optional values override the variant's geometry.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public FluentElement ToggleSize(double width, double height, double? radius = null, double? thumbInset = null)
     {
         float trackHeight = FluentNumber.Positive(height, nameof(height));
@@ -105,9 +123,27 @@ public partial class FluentElement
         return OnValueChanged(value => handler(ElementControl.ReadCheckedState(value)));
     }
 
+    private protected void SetToggleColors(ThemeColor on, ThemeColor off, ThemeColor? thumb)
+    {
+        _toggleAppearance = _toggleAppearance with
+        {
+            On = null, Off = null, Thumb = thumb.HasValue ? null : _toggleAppearance.Thumb,
+            OnToken = RequireThemeColor(on), OffToken = RequireThemeColor(off),
+            ThumbToken = thumb is { } color ? RequireThemeColor(color) : _toggleAppearance.ThumbToken
+        };
+    }
+
     public FluentElement Ripple(string color = "#42FFFFFF")
     {
         _rippleColor = UiColor.Parse(color);
+        _rippleToken = null;
+        return this;
+    }
+
+    public FluentElement Ripple(ThemeColor color)
+    {
+        _rippleToken = RequireThemeColor(color);
+        _rippleColor = null;
         return this;
     }
 }

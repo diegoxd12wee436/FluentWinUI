@@ -183,7 +183,7 @@ internal sealed partial class FluentSurface
     };
 
     private static bool IsNamedContent(RenderNode node) => node.AutomationName is not null &&
-        !node.IsButton && node.Control is null && node.TextBox is null && !node.IsScrollContainer &&
+        !node.IsActionable && node.Control is null && node.TextBox is null && !node.IsScrollContainer &&
         !node.IsRadioGroup && !node.IsTabGroup && node.TabPanelOwner is null && node.DropdownOwner is null;
 
     private UiRect VisibleAutomationBounds(in LayoutBox box)

@@ -21,14 +21,14 @@ public sealed partial class HomePage : FluentPage
             .Background(ThemeColor.Surface).Border(ThemeColor.Border).BorderRadius(Radius.Panel);
 
         var heading = FluentElement.Panel("gallery-header").HStack(Space.M);
-        FluentElement.Design("title").Text("Galería de controles").Style(Typography.Title)
+        UI.Title("Galería de controles", id: "title")
             .TextColor(ThemeColor.Text).Height(34).Apply(heading);
-        FluentElement.Button("open-launcher").Text("Abrir launcher").Size(148, 34)
-            .UseButtonTheme(FluentButtonVariant.Accent).OnClick(OpenLauncher).Apply(heading);
-        FluentElement.Button("open-motion").Text("Animación").Size(114, 34)
-            .UseButtonTheme().OnClick(OpenMotion).Apply(heading);
-        FluentElement.Button("open-popup").Text("Menú").Size(88, 34)
-            .UseButtonTheme(FluentButtonVariant.Subtle).OnClick(OpenPopupExample).Apply(heading);
+        FluentElement.Button("Abrir launcher", OpenLauncher, id: "open-launcher").Size(148, 34)
+            .UseButtonTheme(FluentButtonVariant.Accent).Apply(heading);
+        FluentElement.Button("Animación", OpenMotion, id: "open-motion").Size(114, 34)
+            .UseButtonTheme().Apply(heading);
+        FluentElement.Button("Menú", OpenPopupExample, id: "open-popup").Size(88, 34)
+            .UseButtonTheme(FluentButtonVariant.Subtle).Apply(heading);
         heading.Apply(page);
         AddButtonSamples(page);
 
@@ -47,7 +47,7 @@ public sealed partial class HomePage : FluentPage
             .UseButtonTheme(FluentButtonVariant.Outline).Apply(widgets);
         FluentElement.Slider("slider", 0, 100, 5, 35).Text("Intensidad")
             .OnValueChanged(value => _progress = value / 100).Apply(widgets);
-        FluentElement.Button("toast").Text("Notificación").Badge("3").Margin(0, 0, 18, 0).Ripple().OnClick(() =>
+        FluentElement.Button("toast").Text("Notificación").Badge("3").Margin(right: 18).Ripple().OnClick(() =>
         {
             if (!FluentNotification.Show("FluentWinUI", "Pulsa para abrir la galería.", "open-gallery"))
                 ShowMessage("Notificación", "Windows no pudo mostrar la notificación.");
@@ -161,7 +161,7 @@ public sealed partial class HomePage : FluentPage
     {
         var card = (acrylic ? FluentElement.Card(id).HoverElevation(6) : FluentElement.Panel(id)).VStack(5).Padding(10)
             .Background(ThemeColor.SurfaceRaised).Border(ThemeColor.Border).BorderRadius(14);
-        FluentElement.Design("caption").Text($"{title} · {amount:0} DIP").Height(22)
+        FluentElement.Panel("caption").Text($"{title} · {amount:0} DIP").Height(22)
             .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text).Apply(card);
 
         const float previewHeight = 104;
@@ -176,7 +176,7 @@ public sealed partial class HomePage : FluentPage
         }
         stripes.Apply(preview);
 
-        var centered = FluentElement.Panel("inset").Padding(16, 21);
+        var centered = FluentElement.Panel("inset").Padding(x: 16, y: 21);
         var glass = FluentElement.Panel("glass").Height(62).Padding(10);
         if (acrylic)
             glass.Glass(amount, "#98233247");
@@ -194,27 +194,27 @@ public sealed partial class HomePage : FluentPage
         const ThemeColor surface = ThemeColor.SurfaceRaised;
         var radial = FluentElement.Panel("radial").Height(80).BorderRadius(10)
             .RadialGradient((.42, .44), .64, ("#F1CD82", 0), ("#438F8A", .42), ("#132539", 1));
-        var ring = FluentElement.Panel("conic-ring").Size(72, 72).Overlay().Padding(9).BorderRadius(36)
-            .Margin(0, 3, 0, 0)
+        var ring = FluentElement.Panel("conic-ring").Size(72).Overlay().Padding(9).BorderRadius(36)
+            .Margin(top: 3)
             .ConicGradient((.5, .5), -90, ("#75E5BC", 0), ("#2AA48D", .72), ("#2D4558", .72), ("#2D4558", 1))
-            .Child(FluentElement.Panel("ring-center").Size(54, 54).BorderRadius(27).Background(surface));
-        FluentElement.Panel("gradients").VStack(5).Padding(10).Background(surface)
+            .Child(FluentElement.Panel("ring-center").Size(54).BorderRadius(27).Background(surface));
+        UI.VStack("gradients",
+            UI.Text("Radial y cónico", id: "caption").Height(22)
+                .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text),
+            UI.HStack("previews", radial, ring).Gap(10).Height(104).Padding(y: 12))
+            .Gap(5).Padding(10).Background(surface)
             .BorderRadius(18, 7, 18, 7)
             .GradientBorder(1.5, 28, ("#58747F", 0), ("#365164", .48), ("#5FAC99", 1))
             .Shadow("#68000000", offsetY: 6, blur: 7)
             .Shadow("#323B9C98", inset: false, offsetY: 1, blur: 3)
             .Shadow("#26DBFAF4", inset: true, offsetY: 2, blur: 1)
-            .Child(
-                FluentElement.Design("caption").Text("Radial y cónico").Height(22)
-                    .FontSize(14).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text),
-                FluentElement.Panel("previews").HStack(10).Height(104).Padding(0, 12).Child(radial, ring))
             .Apply(parent);
     }
 
     private void AddVirtualList(FluentElement parent)
     {
         var list = FluentElement.Panel("list-example").VStack(Space.XS);
-        FluentElement.Design("list-title").Text("Lista virtualizada · 100 000 filas").Height(26)
+        FluentElement.Panel("list-title").Text("Lista virtualizada · 100 000 filas").Height(26)
             .FontSize(15).FontWeight(TextWeight.SemiBold).TextColor(ThemeColor.Text).Apply(list);
 
         FluentElement.VirtualTextList("activity", GalleryRowCount, GalleryRowHeight, i => $"Elemento {i + 1:D6}",

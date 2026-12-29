@@ -6,12 +6,17 @@ public partial class FluentElement
     private Func<double?>? _progressSource;
 
     /// <summary>Creates a horizontal progress indicator. A null value shows activity without a percentage.</summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
     public static FluentElement ProgressBar(string id, double? value = null) =>
         CreateProgressIndicator(id, ControlKind.ProgressBar, value).Height(8);
 
     /// <summary>Creates a circular progress indicator. A null value shows activity without a percentage.</summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
     public static FluentElement ProgressRing(string id, double? value = null) =>
         CreateProgressIndicator(id, ControlKind.ProgressRing, value).Size(32, 32);
+
+    public static FluentElement ProgressBar(string id, Func<double?> value) => ProgressBar(id).Progress(value);
+    public static FluentElement ProgressRing(string id, Func<double?> value) => ProgressRing(id).Progress(value);
 
     /// <summary>Reads a progress fraction on each visible paint. Return null for indeterminate progress.</summary>
     public FluentElement Progress(Func<double?> source)

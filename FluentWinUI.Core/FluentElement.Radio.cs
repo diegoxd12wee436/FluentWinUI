@@ -5,9 +5,10 @@ public partial class FluentElement
     private (string[] Labels, int SelectedIndex, Action<int>? Changed)? _radioGroup;
 
     /// <summary>Creates an independent radio button. Activating it selects it.</summary>
-    public static FluentElement Radio(string id, bool isSelected = false)
+    public static FluentRadio Radio(string id, bool isSelected = false)
     {
-        var element = Button(id).UseButtonTheme().TextAlign(TextAlignment.Left);
+        var element = new FluentRadio(id);
+        element.UseButtonTheme().TextAlign(TextAlignment.Left);
         element._controlFactory = () => new(ControlKind.Radio, default, 0, 1, 1, isSelected ? 1 : 0, element._valueChanged);
         return element;
     }
@@ -17,7 +18,7 @@ public partial class FluentElement
     /// <param name="labels">The labels of the options, in navigation order.</param>
     /// <param name="selectedIndex">The zero-based index of the initially selected option.</param>
     /// <param name="selectionChanged">Called with the new zero-based index after a selection change.</param>
-    public static FluentElement RadioGroup(string id, ReadOnlySpan<string> labels, int selectedIndex = 0,
+    public static FluentSelection RadioGroup(string id, ReadOnlySpan<string> labels, int selectedIndex = 0,
         Action<int>? selectionChanged = null)
     {
         var options = labels.ToArray();
@@ -25,7 +26,7 @@ public partial class FluentElement
             throw new ArgumentException("A radio group needs at least one option and every option needs a label.", nameof(labels));
         ArgumentOutOfRangeException.ThrowIfNegative(selectedIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedIndex, options.Length);
-        var element = Panel(id);
+        var element = new FluentSelection(id);
         element._radioGroup = (options, selectedIndex, selectionChanged);
         return element;
     }

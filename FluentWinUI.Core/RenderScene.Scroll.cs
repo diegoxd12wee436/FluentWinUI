@@ -249,7 +249,7 @@ public sealed partial class RenderScene
                 rowHeight: aligns ? null : (float)Math.Min(height, definition.ItemHeight),
                 alignmentHeight: aligns ? definition.ItemHeight : null, containerWidth: area.Width);
             // A simple template occupies the whole slot and its content starts at the slot origin.
-            if (version.HasValue && row.IsVirtualTextRow && _boxes.Count == before + 1 && _boxes[before].Bounds == rowArea &&
+            if (version.HasValue && row.IsVirtualTextRow && row.Bindings is null && _boxes.Count == before + 1 && _boxes[before].Bounds == rowArea &&
                 row.Cursor is null && row.TooltipText is null && layout.Padding == default &&
                 layout.Margin == default && layout.Width is null && layout.HorizontalAlignment is null &&
                 !aligns && layout.MaximumWidth is null && layout.Visibility == ElementVisibility.Visible &&

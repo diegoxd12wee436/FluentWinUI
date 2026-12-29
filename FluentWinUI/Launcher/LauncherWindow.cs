@@ -16,8 +16,8 @@ internal sealed class LauncherWindow : FluentWindow
     private const float FeatureHeight = 250;
     private static readonly LauncherScene[] JournalScenes = Enum.GetValues<LauncherScene>();
     private readonly LauncherArtwork _artwork = new();
-    private LauncherScene _journalSelection = LauncherScene.Signal;
-    private double _journalDragOffset;
+    private readonly State<int> _journalSelection = new((int)LauncherScene.Signal);
+    private readonly State<double> _journalDragOffset = new(0);
     private bool _expeditionPrepared;
     private bool _dialogOpen;
 
@@ -85,7 +85,7 @@ internal sealed class LauncherWindow : FluentWindow
     private FluentElement Journal() =>
         FluentElement.Panel("journal").VStack(8).Child(
             LauncherControls.Label("journal-title", "Bitácora de expediciones", 19, 28, bold: true),
-            FluentElement.Panel("entries").CenteredStrip(() => (int)_journalSelection, () => _journalDragOffset,
+            FluentElement.Panel("entries").Carousel(_journalSelection, _journalDragOffset,
                 itemWidthRatio: .52, gap: 12, minimumItemWidth: 210)
                 .Height(164).Padding(11).Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(13).Child(
                 Entry(LauncherScene.Copper,
@@ -98,9 +98,9 @@ internal sealed class LauncherWindow : FluentWindow
     private FluentElement Entry(LauncherScene scene, string description)
     {
         string title = EntryTitle(scene);
-        return LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection == scene),
+        return LauncherControls.NewsCard(title, context => _artwork.DrawNews(context, scene, _journalSelection.Value == (int)scene),
                 () => ActivateEntryAsync(title, scene, description))
-            .TabIndex(() => _journalSelection == scene ? 0 : -1)
+            .TabIndex(() => _journalSelection.Value == (int)scene ? 0 : -1)
             .OnKey(FluentKey.Left, () => SelectJournal(AdjacentJournal(-1)))
             .OnKey(FluentKey.Right, () => SelectJournal(AdjacentJournal(1)))
             .OnKey(FluentKey.Home, () => SelectJournal(JournalScenes[0]))
@@ -108,8 +108,7 @@ internal sealed class LauncherWindow : FluentWindow
             .OnDrag(drag =>
             {
                 float limit = drag.Position.Width * .45f;
-                _journalDragOffset = Math.Clamp(drag.DeltaX, -limit, limit);
-                InvalidateSceneLayout();
+                _journalDragOffset.Value = Math.Clamp(drag.DeltaX, -limit, limit);
             }, onEnd: drag =>
             {
                 if (Math.Abs(drag.DeltaX) >= Math.Clamp(drag.Position.Width * .2f, 16, 56))
@@ -120,8 +119,7 @@ internal sealed class LauncherWindow : FluentWindow
 
         void ResetDragOffset()
         {
-            _journalDragOffset = 0;
-            InvalidateSceneLayout();
+            _journalDragOffset.Value = 0;
         }
     }
 
@@ -134,23 +132,21 @@ internal sealed class LauncherWindow : FluentWindow
     };
 
     private LauncherScene AdjacentJournal(int direction) =>
-        JournalScenes[((int)_journalSelection + direction + JournalScenes.Length) % JournalScenes.Length];
+        JournalScenes[(_journalSelection.Value + direction + JournalScenes.Length) % JournalScenes.Length];
 
     private void SelectJournal(LauncherScene scene)
     {
-        _journalSelection = scene;
-        _journalDragOffset = 0;
-        InvalidateSceneLayout();
+        _journalSelection.Value = (int)scene;
+        _journalDragOffset.Value = 0;
         FocusElement(EntryTitle(scene));
     }
 
     private Task ActivateEntryAsync(string title, LauncherScene scene, string description)
     {
-        if (_journalSelection == scene)
+        if (_journalSelection.Value == (int)scene)
             return ShowAsync(title, description);
 
-        _journalSelection = scene;
-        InvalidateSceneLayout();
+        _journalSelection.Value = (int)scene;
         return Task.CompletedTask;
     }
 

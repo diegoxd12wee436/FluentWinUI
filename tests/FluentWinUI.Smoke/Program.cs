@@ -31,6 +31,8 @@ internal static partial class Program
                 return 0;
             }
             CheckPointerAndRaster();
+            CheckFluentApi();
+            CheckModernApi();
             CheckThemeColors();
             CheckDpiScales();
             CheckCustomDrawing();

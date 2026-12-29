@@ -31,6 +31,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         TabFocusNavigation = KeyboardNavigationMode.Once;
         RegisterPointerHandlers();
         _scene.PointerCursorChanged += QueuePointerCursorUpdate;
+        _scene.LayoutInvalidated += InvalidateSceneLayout;
         _scene.TooltipChanged += (_, _) => UpdateTooltipTimer();
         _scene.ControlValueChanged += (node, _, current) =>
         {
@@ -118,6 +119,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 #endif
         ObserveSystemTheme(true);
         _scene.SetActionsAttached(true);
+        _pageBackground?.SetActionsAttached(true);
         ApplyTheme();
         if (_renderer is null)
         {
@@ -140,6 +142,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 #endif
         ObservePeer(null);
         _scene.SetActionsAttached(false);
+        _pageBackground?.SetActionsAttached(false);
+        _bindingTimer?.Stop();
         ObserveSystemTheme(false);
         ClearTextBoxes();
         ObserveXamlRoot(null);

@@ -16,7 +16,7 @@ internal readonly record struct ElementLayout(
     public GridTrack[]? Columns { get; init; }
     public GridTrack[]? Rows { get; init; }
     public GridCell? Cell { get; init; }
-    public bool IsSpacer { get; init; }
+    public float StackWeight { get; init; }
     public float FlowWeight { get; init; }
     public ElementVisibility Visibility { get; init; }
     public Func<ElementVisibility>? ResolveVisibility { get; init; }
@@ -55,21 +55,34 @@ public partial class FluentElement
         return this;
     }
 
+    /// <summary>Fills free stack space using a positional ID. Use Spacer(id) when reordering.</summary>
+    public static FluentElement Spacer() => new FluentElement().AsSpacer();
+
     /// <summary>Creates an element that expands into free space in a horizontal or fixed-height vertical stack.</summary>
-    public static FluentElement Spacer(string id)
+    public static FluentElement Spacer(string id) => Panel(id).AsSpacer();
+
+    private FluentElement AsSpacer()
     {
-        var spacer = Design(id);
-        spacer._layout = spacer._layout with { IsSpacer = true };
-        return spacer;
+        _layout = _layout with { StackWeight = 1 };
+        return this;
     }
 
     public FluentElement VStack(double? gap = null) => SetLayout(LayoutMode.Vertical, gap);
 
-    /// <summary>Arranges children in one row. Children without a width share the remaining space.</summary>
+    /// <summary>Arranges one row. Auto widths share space equally unless Grow or Spacer selects the flexible children.</summary>
     public FluentElement HStack(double? gap = null) => SetLayout(LayoutMode.Horizontal, gap);
 
     /// <summary>Fits children at their preferred widths in successive rows, using the same gap on both axes.</summary>
     public FluentElement Flow(double? gap = null) => SetLayout(LayoutMode.Flow, gap);
+
+    /// <summary>Shares free space by weight in a flow row, horizontal stack or height-constrained vertical stack.</summary>
+    /// <remarks>Use on a child. A fixed size on the distribution axis takes precedence. Zero clears the weight.</remarks>
+    public FluentElement Grow(double weight = 1)
+    {
+        float value = FluentNumber.NonNegative(weight, nameof(weight));
+        _layout = _layout with { FlowWeight = value, StackWeight = value };
+        return this;
+    }
 
     /// <summary>Gives an auto-width child a proportional share of its flow row's free space, up to its maximum width.</summary>
     public FluentElement FlowGrow(double weight = 1)
@@ -78,14 +91,17 @@ public partial class FluentElement
         return this;
     }
 
-    /// <summary>Fits as many columns as the available width allows.</summary>
-    public FluentElement Grid(double minColumnWidth = 160, double? gap = null)
+    /// <summary>Fits as many equal columns as the available width and gap allow.</summary>
+    public FluentElement AutoGrid(double minColumnWidth = 160, double? gap = null)
     {
         float columnWidth = FluentNumber.Positive(minColumnWidth, nameof(minColumnWidth));
         SetLayout(LayoutMode.Grid, gap);
         _layout = _layout with { MinColumnWidth = columnWidth, Columns = null, Rows = null };
         return this;
     }
+
+    /// <summary>Equivalent to AutoGrid for numeric column widths.</summary>
+    public FluentElement Grid(double minColumnWidth = 160, double? gap = null) => AutoGrid(minColumnWidth, gap);
 
     /// <summary>Sets fixed, Auto, and proportional columns, for example "240, Auto, *, 2*".</summary>
     public FluentElement Grid(string columns, double? gap) => Grid(columns, gap, rows: null);
@@ -143,6 +159,14 @@ public partial class FluentElement
         return this;
     }
 
+    /// <summary>Sets the preferred width and height to the same value in DIPs.</summary>
+    public FluentElement Size(double side)
+    {
+        float length = FluentNumber.NonNegative(side, nameof(side));
+        _layout = _layout with { Width = length, Height = length };
+        return this;
+    }
+
     public FluentElement Size(double width, double height)
     {
         _layout = _layout with
@@ -158,9 +182,31 @@ public partial class FluentElement
         return this;
     }
 
+    /// <summary>Replaces both width limits in DIPs without changing the preferred width.</summary>
+    public FluentElement Width(double min, double max)
+    {
+        _layout = _layout with
+        {
+            MinimumWidth = FluentNumber.NonNegative(min, nameof(min)),
+            MaximumWidth = RequireLimit(max, min, float.MaxValue, nameof(max))
+        };
+        return this;
+    }
+
     public FluentElement Height(double height)
     {
         _layout = _layout with { Height = FluentNumber.NonNegative(height, nameof(height)) };
+        return this;
+    }
+
+    /// <summary>Replaces both height limits in DIPs without changing the preferred height.</summary>
+    public FluentElement Height(double min, double max)
+    {
+        _layout = _layout with
+        {
+            MinimumHeight = FluentNumber.NonNegative(min, nameof(min)),
+            MaximumHeight = RequireLimit(max, min, float.MaxValue, nameof(max))
+        };
         return this;
     }
 
@@ -204,7 +250,7 @@ public partial class FluentElement
         return this;
     }
 
-    private static float RequireLimit(double value, float minimum, float maximum, string name) =>
+    private static float RequireLimit(double value, double minimum, float maximum, string name) =>
         double.IsFinite(value) && value >= minimum && value <= maximum
             ? (float)value : throw new ArgumentOutOfRangeException(name);
 
@@ -219,12 +265,21 @@ public partial class FluentElement
 
     public FluentElement Padding(double all) => Padding(all, all);
 
+    /// <summary>Sets left/right first and top/bottom second. Use named arguments to make the axes explicit.</summary>
     public FluentElement Padding(double horizontal, double vertical) =>
         Padding(horizontal, vertical, horizontal, vertical);
 
     public FluentElement Padding(double left, double top, double right, double bottom)
     {
         _layout = _layout with { Padding = Insets(left, top, right, bottom) };
+        return this;
+    }
+
+    /// <summary>Updates the specified inner spacing. Named sides override x (left/right) and y (top/bottom).</summary>
+    public FluentElement Padding(double? left = null, double? top = null, double? right = null,
+        double? bottom = null, double? x = null, double? y = null)
+    {
+        _layout = _layout with { Padding = UpdateInsets(_layout.Padding, left, top, right, bottom, x, y) };
         return this;
     }
 
@@ -237,12 +292,22 @@ public partial class FluentElement
         return this;
     }
 
+    /// <summary>Updates the specified outer spacing. Named sides override x (left/right) and y (top/bottom).</summary>
+    public FluentElement Margin(double? left = null, double? top = null, double? right = null,
+        double? bottom = null, double? x = null, double? y = null)
+    {
+        _layout = _layout with { Margin = UpdateInsets(_layout.Margin, left, top, right, bottom, x, y) };
+        return this;
+    }
+
     /// <summary>Hidden reserves layout space. Collapsed also releases its space.</summary>
     public FluentElement Visibility(ElementVisibility visibility)
     {
         if (!Enum.IsDefined(visibility))
             throw new ArgumentOutOfRangeException(nameof(visibility));
         _layout = _layout with { Visibility = visibility, ResolveVisibility = null };
+        _visible = null;
+        _visibleSource = null;
         return this;
     }
 
@@ -251,8 +316,13 @@ public partial class FluentElement
     {
         ArgumentNullException.ThrowIfNull(visibility);
         _layout = _layout with { ResolveVisibility = visibility };
+        _visible = null;
+        _visibleSource = null;
         return this;
     }
+
+    /// <summary>Shows this element only when its parent's available content width in DIPs matches.</summary>
+    public FluentElement ShowAtWidth(Func<double, bool> condition) => VisibleWhen(condition);
 
     /// <summary>Collapses this element when the condition on its parent's available content width is false.</summary>
     public FluentElement VisibleWhen(Func<double, bool> condition)
@@ -261,6 +331,10 @@ public partial class FluentElement
         _layout = _layout with { WidthVisibility = condition };
         return this;
     }
+
+    /// <summary>Applies a layout variant when this element's available content width in DIPs matches.</summary>
+    public FluentElement AtWidth(Func<double, bool> condition, Action<ResponsiveLayout> configure) =>
+        When(condition, configure);
 
     /// <summary>Configures a layout variant for this element's available content width in DIPs.</summary>
     /// <remarks>The configuration runs once. Matching rules apply in declaration order during layout.</remarks>
@@ -311,11 +385,24 @@ public partial class FluentElement
         new(FluentNumber.NonNegative(left, nameof(left)), FluentNumber.NonNegative(top, nameof(top)),
             FluentNumber.NonNegative(right, nameof(right)), FluentNumber.NonNegative(bottom, nameof(bottom)));
 
+    private static LayoutPadding UpdateInsets(LayoutPadding current, double? left, double? top,
+        double? right, double? bottom, double? x, double? y)
+    {
+        // Validate each axis even when both of its sides are overridden.
+        if (x.HasValue) FluentNumber.NonNegative(x.Value, nameof(x));
+        if (y.HasValue) FluentNumber.NonNegative(y.Value, nameof(y));
+        return Insets(left ?? x ?? current.Left, top ?? y ?? current.Top,
+            right ?? x ?? current.Right, bottom ?? y ?? current.Bottom);
+    }
+
     private FluentElement SetLayout(LayoutMode mode, double? gap)
     {
         if (gap is double value)
             Gap(value);
 
+        _carousel = false;
+        _selectionSource = null;
+        _offsetSource = null;
         _layout = _layout with { Mode = mode };
         return this;
     }

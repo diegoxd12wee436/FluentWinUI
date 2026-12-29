@@ -21,7 +21,10 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Size = new("FW0004", "Combine constant dimensions",
         "Use Size for these two constant dimensions", "Style", DiagnosticSeverity.Info, true);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Range, Async, Drawing, Size];
+    private static readonly DiagnosticDescriptor Limits = new("FW0005", "Inverted size limits",
+        "The maximum {0} must be at least the minimum", "Safety", DiagnosticSeverity.Error, true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Range, Async, Drawing, Size, Limits];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -32,6 +35,7 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
             var element = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentElement");
             if (element == null) return;
             var field = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentTextBox");
+            var responsive = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.ResponsiveLayout");
             var extensions = start.Compilation.GetTypeByMetadataName("FluentWinUI.Skia.SkiaDrawingExtensions");
             var task = start.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
             var genericTask = start.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task`1");
@@ -59,9 +63,11 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
                     }
                     return;
                 }
-                if (!Same(type, element) && !Same(type, field)) return;
-                if (method.Name == "OnClick" && call.Arguments.Length == 1 &&
-                    call.Arguments[0].Value is IDelegateCreationOperation handler)
+                if (!Same(type, element) && !Same(type, field) && !Same(type, responsive) &&
+                    !Same(type.BaseType, element)) return;
+                if (method.Name is "OnClick" or "Button" && call.Arguments.FirstOrDefault(a =>
+                    a.Parameter?.Name == "click" && a.Parameter.Type is INamedTypeSymbol { DelegateInvokeMethod.ReturnsVoid: true })
+                    ?.Value is IDelegateCreationOperation handler)
                 {
                     bool unsafeAction = handler.Target switch
                     {
@@ -73,14 +79,41 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
                     };
                     if (unsafeAction) ctx.ReportDiagnostic(Diagnostic.Create(Async, handler.Syntax.GetLocation()));
                 }
+                if (method.Name is "Width" or "Height" && call.Arguments.Length == 2 &&
+                    call.Arguments.FirstOrDefault(a => a.Parameter?.Name == "min")?.Value.ConstantValue is
+                        { HasValue: true, Value: double min } &&
+                    call.Arguments.FirstOrDefault(a => a.Parameter?.Name == "max")?.Value.ConstantValue is
+                        { HasValue: true, Value: double max } && max < min)
+                    ctx.ReportDiagnostic(Diagnostic.Create(Limits, call.Syntax.GetLocation(), method.Name));
+                if (method.Name is "Slider" or "ValueSlider" &&
+                    call.Arguments.FirstOrDefault(a => a.Parameter?.Name is "min" or "minimum")?.Value.ConstantValue is
+                        { HasValue: true, Value: double low } &&
+                    call.Arguments.FirstOrDefault(a => a.Parameter?.Name is "max" or "maximum")?.Value.ConstantValue is
+                        { HasValue: true, Value: double high } &&
+                    (!(high > low) || double.IsInfinity(high - low)))
+                    ctx.ReportDiagnostic(Diagnostic.Create(Range, call.Syntax.GetLocation(), method.Name,
+                        "a finite range with maximum greater than minimum"));
                 foreach (var argument in call.Arguments)
                 {
-                    if (argument.IsImplicit || !argument.Value.ConstantValue.HasValue) continue;
-                    var constant = argument.Value.ConstantValue.Value;
+                    if (argument.IsImplicit) continue;
+                    var value = argument.Value;
+                    if (value is IConversionOperation { Type: INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } } nullable)
+                        value = nullable.Operand;
+                    if (!value.ConstantValue.HasValue) continue;
+                    var constant = value.ConstantValue.Value;
+                    if (constant is int integer && argument.Parameter?.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T })
+                        constant = (double)integer;
                     string? expected = (method.Name, constant) switch
                     {
                         ("Opacity", double v) when !(v >= 0 && v <= 1) => "between 0 and 1",
-                        ("Size" or "Width" or "Height" or "MinWidth" or "MinHeight" or "MaxWidth" or "MaxHeight",
+                        ("Slider" or "ValueSlider", double v) when argument.Parameter?.Name == "step" &&
+                            !(v > 0 && v <= double.MaxValue) => "a positive finite step",
+                        ("Slider" or "ValueSlider", double v) when argument.Parameter?.Name == "value" &&
+                            (double.IsNaN(v) || double.IsInfinity(v)) => "a finite initial value",
+                        ("AutoGrid" or "Grid", double v) when argument.Parameter?.Name == "minColumnWidth" &&
+                            !(v > 0 && v <= float.MaxValue) => "a positive finite column width",
+                        ("Size" or "Width" or "Height" or "MinWidth" or "MinHeight" or "MaxWidth" or "MaxHeight" or
+                            "Grow" or "FlowGrow" or "Padding" or "Margin" or "Gap" or "AutoGrid" or "Grid",
                             double v) when !(v >= 0 && v <= float.MaxValue) => "a finite nonnegative layout dimension",
                         ("TabIndex", int i) when i < -1 => "at least -1",
                         ("Animate", int i) when i < 0 => "a nonnegative duration",

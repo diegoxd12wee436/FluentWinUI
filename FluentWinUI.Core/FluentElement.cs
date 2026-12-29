@@ -7,7 +7,7 @@ public interface IFluentParent
 
 public partial class FluentElement : IFluentParent
 {
-    private readonly string _id;
+    private readonly string? _id;
     private List<RenderNode>? _children;
     private string _text = "";
     private string? _automationName;
@@ -18,21 +18,42 @@ public partial class FluentElement : IFluentParent
     private Action? _click;
     private Func<FluentAction>? _clickAsync;
 
+    // Static content can take its identity from the mounted sibling position.
+    internal FluentElement() { }
+
     private protected FluentElement(string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         _id = id;
     }
 
-    /// <summary>Creates an element with an ID unique among siblings. Use Text for its visible label.</summary>
-    public static FluentElement Design(string id) => new(id);
+    public static FluentElement Panel() => new();
 
-    public static FluentElement Button(string id) => Design(id).AsButton();
+    /// <summary>Creates an element with an ID unique among siblings. Use Text for its visible label.</summary>
+    public static FluentElement Panel(string id) => new(id);
+
+    /// <summary>Compatibility alias for Panel.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static FluentElement Design(string id) => Panel(id);
+
+    /// <summary>Creates an unlabeled button with the specified ID.</summary>
+    public static FluentElement Button(string id) => Panel(id).AsButton();
+
+    /// <summary>Creates a labeled button. Supply a stable ID for repeated or changing labels.</summary>
+    public static FluentElement Button(string text, Action click, string? id = null) =>
+        Button(id ?? text).Text(text).OnClick(click);
+
+    /// <summary>Creates a labeled button that runs one task at a time. The ID defaults to the label.</summary>
+    public static FluentElement Button(string text, Func<Task> click, string? id = null) =>
+        Button(id ?? text).Text(text).OnClickAsync(click);
+
     public static FluentTextBox TextBox(string id, string label) => new(id, label);
-    public static FluentElement Panel(string id) => Design(id);
-    public static FluentElement Card(string id)
+    public static FluentElement Card() => CreateCard(Panel());
+    public static FluentElement Card(string id) => CreateCard(Panel(id));
+
+    private static FluentElement CreateCard(FluentElement card)
     {
-        var card = Panel(id).Padding(Space.L).Background(ThemeColor.SurfaceRaised).BorderRadius(Radius.Card)
+        card.Padding(Space.L).Background(ThemeColor.SurfaceRaised).BorderRadius(Radius.Card)
             .Elevation(2).Animate(AnimationCurve.EaseOut);
         card._isCard = true;
         return card;
@@ -48,6 +69,8 @@ public partial class FluentElement : IFluentParent
     {
         ArgumentNullException.ThrowIfNull(text);
         _text = text;
+        _dynamicText = null;
+        _textSource = null;
         return this;
     }
 
@@ -87,6 +110,9 @@ public partial class FluentElement : IFluentParent
         _clickAsync = null;
         return this;
     }
+
+    /// <summary>Observes the task and ignores repeated activation while it is running.</summary>
+    public FluentElement OnClick(Func<Task> click) => OnClickAsync(click);
 
     /// <summary>Runs one asynchronous activation at a time per mounted element.</summary>
     /// <remarks>Further activations are ignored until the task finishes. Cancellation also releases the element.</remarks>
@@ -151,7 +177,7 @@ public partial class FluentElement : IFluentParent
     }
 
     private RenderNode CreateNode(RenderNode[] children, ChoiceSelection? choiceSelection = null) =>
-        new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } create ? create().Activate : _click, children)
+        new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } create ? create().Activate : _click, children, CaptureBindings())
         {
             AutomationName = _automationName,
             TooltipText = _tooltipText,
@@ -174,6 +200,7 @@ public partial class FluentElement : IFluentParent
             ChoiceSelection = choiceSelection,
             TextBox = this as FluentTextBox,
             RippleColor = _rippleColor,
+            RippleToken = _rippleToken,
             Drawing = Drawing,
             ContainsPoint = _containsPoint,
             PointerHandler = _pointerHandler,

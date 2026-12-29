@@ -36,7 +36,7 @@ public sealed partial class RenderScene
 
     public bool IsInteractive(LayoutBox box) => box.IsEnabled && IsButtonVisible(box);
 
-    public bool IsButtonVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.IsButton && IsVisible(box, box.Bounds);
+    public bool IsButtonVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.IsActionable && IsVisible(box, box.Bounds);
 
     public bool IsTextBoxVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.TextBox is not null && IsVisible(box, box.ContentBounds);
 
@@ -48,7 +48,7 @@ public sealed partial class RenderScene
         if (!box.IsEnabled || box.IsHidden || !IsInPopupScope(box) ||
             (!HardwareCardsEnabled && box.GpuCard is not null)) return false;
         var node = box.Node;
-        if (node.TextBox is null && !node.IsButton && !(node.IsScrollContainer &&
+        if (node.TextBox is null && !node.IsActionable && !(node.IsScrollContainer &&
             TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0)) return false;
         bounds = FocusBounds(box);
         return bounds.Width > 0 && bounds.Height > 0;
@@ -200,7 +200,7 @@ public sealed partial class RenderScene
 
     private void StartRipple(RenderNode node, float x, float y)
     {
-        if (node.RippleColor is not null)
+        if (node.RippleColor is not null || node.RippleToken is not null)
             _ripple = (node, x, y, _clock.GetTimestamp());
     }
 
