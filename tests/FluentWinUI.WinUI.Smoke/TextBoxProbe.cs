@@ -28,8 +28,17 @@ internal static class TextBoxProbe
         notes.OnTextChanged(_ => edits++);
         notes.Text = "Antes de montar";
         var save = FluentElement.Button("save").Text("Guardar").OnClick(() => saved = notes.Text);
+        int previews = 0;
+        var previewLabel = new State<string>("Ver");
+        var preview = FluentElement.Panel("preview").Text(previewLabel).AutomationName("Vista previa")
+            .Width(70).OnClick(() => previews++);
 
-        FluentElement.Panel("form").Opacity(() => formOpacity).Child(name, notes, save).Apply(window);
+        var actions = FluentElement.Panel("actions").HStack().Child(save, preview);
+        int selection = 0;
+        var carouselVisible = new State<bool>(true);
+        var carousel = FluentElement.Panel("carousel").Carousel(() => selection).Visible(carouselVisible).Height(28)
+            .Child(UI.Text("Primero", "slide-a"), UI.Text("Segundo", "slide-b"));
+        FluentElement.Panel("form").Opacity(() => formOpacity).Child(name, notes, actions, carousel).Apply(window);
         window.Activate();
         _ = VerifyAsync();
         return window;
@@ -43,6 +52,17 @@ internal static class TextBoxProbe
                 await WaitForAsync(() => FindTextBox(surface, "notes") is not null && window.RenderedFrameCount > 0);
                 var editor = FindTextBox(surface, "notes")!;
                 var nameEditor = FindTextBox(surface, "name")!;
+                LayoutBox Box(string id) => surface.ProbeScene.Boxes.ToArray().Single(b => b.Node.Id == id);
+                float center = Box("slide-a").Bounds.X;
+                previewLabel.Value = "Abrir";
+                await WaitForAsync(() => Box("preview").Node.Text == "Abrir");
+                selection = 1;
+                await WaitForAsync(() => Box("slide-b").Bounds.X == center);
+                carouselVisible.Value = false;
+                await WaitForAsync(() => !surface.ProbeScene.Boxes.ToArray().Any(b => b.Node.Id == "carousel"));
+                carouselVisible.Value = true;
+                await WaitForAsync(() => surface.ProbeScene.Boxes.ToArray().Any(b => b.Node.Id == "slide-b" &&
+                    b.Bounds.X == center));
                 Require(editor.CornerRadius is { TopLeft: 12, TopRight: 3, BottomRight: 15, BottomLeft: 6 },
                     "The native editor preserves the four corners in clockwise order.");
                 Require(!nameEditor.AcceptsReturn && editor.AcceptsReturn, "Single and multiline defaults diverged");
@@ -58,6 +78,12 @@ internal static class TextBoxProbe
                 ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peers.Single(peer => peer.GetAutomationId() == "save")
                     .GetPattern(PatternInterface.Invoke)).Invoke();
                 Require(saved == editor.Text, "The action must read the current editor value");
+                var previewPeer = peers.Single(peer => peer.GetAutomationId() == "preview");
+                Require(previewPeer.GetName() == "Vista previa" && previewPeer.IsKeyboardFocusable() &&
+                    previewPeer.GetAutomationControlType() == AutomationControlType.Button,
+                    "A named clickable panel must expose a focusable button, not static content.");
+                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)previewPeer.GetPattern(PatternInterface.Invoke)).Invoke();
+                Require(previews == 1, "Invoke must activate the clickable panel once.");
 
                 notes.Text = "Después de montar";
                 notes.Text = "Después de montar";
@@ -101,6 +127,10 @@ internal static class TextBoxProbe
                 Require(surface.NavigateTab(false), "Tab from notes failed");
                 await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "save" &&
                     ReferenceEquals(FocusManager.GetFocusedElement(surface.XamlRoot), surface));
+                Require(surface.NavigateTab(false), "Tab from save failed");
+                await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "preview");
+                Require(surface.NavigateTab(true), "Shift+Tab from preview failed");
+                await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "save");
                 Require(surface.NavigateTab(true), "Shift+Tab from save failed");
                 await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "notes" &&
                     ReferenceEquals(FocusManager.GetFocusedElement(surface.XamlRoot), editor));
@@ -108,7 +138,7 @@ internal static class TextBoxProbe
                 Require(ReferenceEquals(again.Single(p => p.GetAutomationId() == "notes"), editorPeer) &&
                     ReferenceEquals(again.Single(p => p.GetAutomationId() == "save"), peers.Single(p => p.GetAutomationId() == "save")),
                     "Native and scene peers must survive layout and focus changes");
-                report = $"PASS. Native paint, corners, selection, enabled state, focus and peers. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
+                report = $"PASS. Reactive text, carousel, native paint, corners, selection, enabled state, focus and peers. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
             }
             catch (Exception error)
             {

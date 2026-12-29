@@ -11,6 +11,27 @@ public readonly record struct SkiaDrawingContext(
     public UiColor Foreground { get; init; }
     public ElementVisualState Interaction { get; init; }
     internal SkiaRenderer? Owner { get; init; }
+
+    private SKPaint Fill(SKColor color)
+    {
+        var paint = (Owner ?? throw new InvalidOperationException("Requires a renderer drawing callback.")).ShapePaint;
+        paint.Style = SKPaintStyle.Fill;
+        paint.Color = color;
+        return paint;
+    }
+
+    public void FillCircle(float x, float y, float radius, SKColor color) =>
+        Canvas.DrawCircle(x, y, radius, Fill(color));
+
+    public void DrawLabel(string text, float x, float baseline, float size, SKColor color)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!float.IsFinite(size) || size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
+        var paint = Fill(color);
+        var font = Owner!.LabelFont;
+        font.Size = size;
+        Canvas.DrawText(text, x, baseline, SKTextAlign.Left, font, paint);
+    }
 }
 
 public static class SkiaDrawingExtensions

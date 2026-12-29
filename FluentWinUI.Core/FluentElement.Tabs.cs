@@ -8,7 +8,7 @@ public partial class FluentElement
     private (FluentTab[] Items, int SelectedIndex, Action<int>? Changed)? _tabs;
 
     /// <summary>Creates a row of tabs with one visible panel. Switching tabs preserves each panel's mounted state.</summary>
-    public static FluentElement Tabs(string id, ReadOnlySpan<FluentTab> items, int selectedIndex = 0,
+    public static FluentSelection Tabs(string id, ReadOnlySpan<FluentTab> items, int selectedIndex = 0,
         Action<int>? selectionChanged = null)
     {
         var tabs = items.ToArray();
@@ -17,7 +17,8 @@ public partial class FluentElement
         ArgumentOutOfRangeException.ThrowIfNegative(selectedIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedIndex, tabs.Length);
 
-        var element = Panel(id).VStack(8);
+        var element = new FluentSelection(id);
+        element.VStack(8);
         element._tabs = (tabs, selectedIndex, selectionChanged);
         return element;
     }

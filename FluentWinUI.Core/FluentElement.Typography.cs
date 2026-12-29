@@ -5,6 +5,18 @@ public partial class FluentElement
     private TextStyle _typography = new();
     private TextAlignment _textAlignment;
 
+    public FluentElement Font(double size, TextWeight? weight = null)
+    {
+        float points = FluentNumber.Positive(size, nameof(size));
+        if (weight.HasValue && !Enum.IsDefined(weight.Value))
+            throw new ArgumentOutOfRangeException(nameof(weight));
+        _typography = _typography with { Size = points, Weight = weight ?? _typography.Weight };
+        return this;
+    }
+
+    public FluentElement Wrap(bool enabled = true) => WrapText(enabled);
+    public FluentElement Ellipsis(bool enabled = true) => TextEllipsis(enabled);
+
     public FluentElement Font(string family, double? size = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(family);

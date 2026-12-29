@@ -14,6 +14,7 @@ public sealed partial class RenderScene
         RenderNode? nextFocus = null;
         Dictionary<RenderNode, VirtualListState>? nextVirtualLists = null;
         MatchChildren(_roots, composition._roots);
+        bool wasAttached = !_bindingsDetached;
         SetActionsAttached(false);
 
         bool pointerInScene = _pointerInScene && _pressed is null && _customCapture is null;
@@ -30,7 +31,7 @@ public sealed partial class RenderScene
                 _virtualLists.Add(node, state);
         _roots.Clear();
         _roots.AddRange(composition._roots);
-        SetActionsAttached(true);
+        SetActionsAttached(wasAttached);
         InvalidateInputGeometry();
         _boxes.Clear();
         _scrollViewports.Clear();
@@ -105,8 +106,11 @@ public sealed partial class RenderScene
             {
                 var state = new VirtualListState();
                 state.Position.Offset = oldState.Position.Offset;
-                foreach (var (index, oldRow) in oldState.Rows)
+                foreach (var (oldIndex, oldRow) in oldState.Rows)
                 {
+                    int index = oldIndex;
+                    if (list.Indices is { } indices && !indices.TryGetValue(oldRow.Id, out index))
+                        continue;
                     if (index >= list.ItemCount)
                         continue;
                     var row = list.CreateRow(index);

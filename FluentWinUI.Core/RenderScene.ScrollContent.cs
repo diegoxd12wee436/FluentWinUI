@@ -80,7 +80,7 @@ public sealed partial class RenderScene
         {
             // Measure without visiting virtual rows or writing layout boxes. Auto nested scrollers get a stable viewport.
             _measuring = true;
-            float extent = rows is null ? ArrangeChildren(children, area, layout, textMeasurer, ancestorClip)
+            float extent = rows is null ? ArrangeChildren(node, children, area, layout, textMeasurer, ancestorClip)
                 : ArrangeVertical(children, area, layout.Gap, textMeasurer, ancestorClip, scrollRows: rows);
             float viewportHeight = Math.Min(viewportLimit, Math.Max(viewportMinimum, extent));
             _scrollContentViewportHeight = viewportHeight;
@@ -97,7 +97,7 @@ public sealed partial class RenderScene
                 _scrollViewports.Add(default);
             var shifted = area with { Y = Position((double)area.Y - position.Offset) };
             if (rows is null)
-                ArrangeChildren(children, shifted, layout, textMeasurer, viewport);
+                ArrangeChildren(node, children, shifted, layout, textMeasurer, viewport);
             else
                 ArrangeVertical(children, shifted, layout.Gap, textMeasurer, viewport, scrollRows: rows);
             if (visible)

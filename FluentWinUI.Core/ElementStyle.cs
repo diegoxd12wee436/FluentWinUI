@@ -23,6 +23,10 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     public ElementCornerRadii? CornerRadii { get; init; }
     public ElementCornerRadii Corners => CornerRadii ?? new(Radius);
     public float HoverScale { get; init; } = 1;
+    public float PressedScale { get; init; } = 1;
+    internal float InteractionScale(ElementVisualState state) =>
+        (float)((1 + ((double)HoverScale - 1) * state.Hover) *
+            (1 + ((double)PressedScale - 1) * state.Press));
     public bool HasCustomForeground { get; init; }
     public TextStyle Typography { get; init; } = new();
     public TextAlignment TextAlignment { get; init; }
@@ -44,12 +48,14 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     internal ThemeColor? BorderToken { get; init; }
     internal bool ThemedFocus { get; init; }
     internal ElementShadow[]? ShadowLayers { get; init; }
+    internal ShadowPalette? LayerColors { get; init; }
     internal ElementIcon? Icon { get; init; }
 
     public ElementStyle ResolveColors(FluentPalette palette)
     {
         if (BackgroundToken is null && ForegroundToken is null && HoverToken is null &&
-            PressedToken is null && BorderToken is null && !ThemedFocus)
+            PressedToken is null && BorderToken is null && !ThemedFocus && Shadow.Token is null &&
+            LayerColors is null && GradientFill?.HasTokens != true && Border.Gradient?.HasTokens != true)
             return this;
 
         return this with
@@ -58,7 +64,11 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
             Foreground = ForegroundToken is { } foreground ? palette[foreground] : Foreground,
             HoverBackground = HoverToken is { } hover ? palette[hover] : HoverBackground,
             PressedBackground = PressedToken is { } pressed ? palette[pressed] : PressedBackground,
-            Border = BorderToken is { } border ? Border with { Color = palette[border] } : Border,
+            GradientFill = GradientFill?.Resolve(palette),
+            Shadow = Shadow.Resolve(palette),
+            ShadowLayers = LayerColors?.Resolve(palette) ?? ShadowLayers,
+            Border = BorderToken is { } border ? Border with { Color = palette[border] } :
+                Border.Gradient is { } gradient ? Border with { Gradient = gradient.Resolve(palette) } : Border,
             FocusColor = ThemedFocus ? palette[ThemeColor.Focus] : FocusColor
         };
     }
@@ -74,6 +84,18 @@ public readonly record struct ElementBorder(UiColor Color, float Width)
 public readonly record struct ElementShadow(UiColor Color, float OffsetX, float OffsetY, float BlurAmount)
 {
     public bool IsInset { get; init; }
+    internal ThemeColor? Token { get; init; }
+    internal ElementShadow Resolve(FluentPalette palette) =>
+        Token is { } token ? this with { Color = palette[token] } : this;
+}
+
+internal sealed class ShadowPalette(ElementShadow[] layers)
+{
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<FluentPalette, ElementShadow[]> _cache = new();
+    internal ElementShadow[] Resolve(FluentPalette palette) =>
+        _cache.TryGetValue(palette, out var cached) ? cached : _cache.GetValue(palette, Create);
+    private ElementShadow[] Create(FluentPalette palette) =>
+        Array.ConvertAll(layers, layer => layer.Resolve(palette));
 }
 public readonly record struct BackdropMaterial(float BlurAmount, UiColor Tint)
 {

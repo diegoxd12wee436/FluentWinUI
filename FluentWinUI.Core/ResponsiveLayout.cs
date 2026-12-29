@@ -16,7 +16,8 @@ public sealed class ResponsiveLayout
     public ResponsiveLayout Flow(double? gap = null) => SetMode(LayoutMode.Flow, gap);
     public ResponsiveLayout Overlay() => SetMode(LayoutMode.Overlay, null);
 
-    public ResponsiveLayout Grid(double minColumnWidth = 160, double? gap = null)
+    /// <summary>Fits as many equal columns as the available width and gap allow.</summary>
+    public ResponsiveLayout AutoGrid(double minColumnWidth = 160, double? gap = null)
     {
         float width = FluentNumber.Positive(minColumnWidth, nameof(minColumnWidth));
         SetMode(LayoutMode.Grid, gap);
@@ -25,6 +26,8 @@ public sealed class ResponsiveLayout
         _minColumnWidth = width;
         return this;
     }
+
+    public ResponsiveLayout Grid(double minColumnWidth = 160, double? gap = null) => AutoGrid(minColumnWidth, gap);
 
     public ResponsiveLayout Grid(string columns, double? gap) => Grid(columns, gap, rows: null);
 

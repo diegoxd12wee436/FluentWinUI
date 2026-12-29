@@ -7,7 +7,7 @@ public sealed partial class SkiaRenderer
 {
     private void DrawControl(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene, TimeSpan elapsed, ref SKRect label)
     {
-        if (scene.GetRipple(node) is { } ripple && node.RippleColor is { } color)
+        if (scene.GetRipple(node) is { } ripple && node.ResolveRippleColor(scene.Palette) is { } color)
         {
             canvas.Save();
             ClipOutline(canvas, rect, node.Style.Corners);
@@ -38,14 +38,15 @@ public sealed partial class SkiaRenderer
             float t = scene.GetTogglePosition(node);
             bool isOn = t > .5f;
             var palette = scene.Palette;
-            var trackColor = isOn ? appearance.On ?? palette[ThemeColor.AccentButton]
-                : appearance.Off ?? palette[ThemeColor.SecondaryText];
+            var trackColor = isOn ? appearance.On ?? palette[appearance.OnToken ?? ThemeColor.AccentButton]
+                : appearance.Off ?? palette[appearance.OffToken ?? ThemeColor.SecondaryText];
             DrawFill(canvas, track, radius, ToSkia(trackColor));
             if (outlined)
                 DrawBorder(canvas, track, radius, new ElementBorder(palette[ThemeColor.Border], 1));
             float knob = height - inset * 2;
             var thumb = SKRect.Create(track.Left + inset + (width - height) * t, track.Top + inset, knob, knob);
-            var thumbColor = appearance.Thumb ?? (appearance.On is not null ? new UiColor(255, 255, 255)
+            var thumbColor = appearance.ThumbToken is { } token ? palette[token] :
+                appearance.Thumb ?? (appearance.On is not null ? new UiColor(255, 255, 255)
                 : palette[isOn ? ThemeColor.OnAccent : ThemeColor.SurfaceRaised]);
             DrawFill(canvas, thumb, MathF.Min(knob / 2, radius), ToSkia(thumbColor));
             label.Right = track.Left - 6;

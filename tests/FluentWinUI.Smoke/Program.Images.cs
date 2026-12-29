@@ -244,7 +244,7 @@ internal static partial class Program
         string? background = null)
     {
         var scene = new RenderScene();
-        var image = FluentElement.Panel("image").Size(96, 96).ImageFile(path, fit).BorderRadius(radius);
+        var image = UI.Image(path, fit, id: "image").Size(96, 96).BorderRadius(radius);
         if (background is not null)
             image.Background(background);
         image.Apply(scene);

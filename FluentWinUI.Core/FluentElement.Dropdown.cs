@@ -8,7 +8,7 @@ public partial class FluentElement
     /// <param name="selectedIndex">The zero-based initial selection.</param>
     /// <param name="selectionChanged">Called with the new index after a selection change.</param>
     /// <remarks>Use Text to provide an accessible name. The button displays the selected item.</remarks>
-    public static FluentElement Dropdown(string id, ReadOnlySpan<string> items, int selectedIndex = 0,
+    public static FluentSelection Dropdown(string id, ReadOnlySpan<string> items, int selectedIndex = 0,
         Action<int>? selectionChanged = null)
     {
         var labels = items.ToArray();
@@ -17,7 +17,8 @@ public partial class FluentElement
         ArgumentOutOfRangeException.ThrowIfNegative(selectedIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedIndex, labels.Length);
 
-        var element = Button(id).UseButtonTheme().TextAlign(TextAlignment.Left);
+        var element = new FluentSelection(id);
+        element.UseButtonTheme().TextAlign(TextAlignment.Left);
         element._controlFactory = () => new(ControlKind.Dropdown, default, 0, labels.Length - 1, 1,
             selectedIndex, element._valueChanged) { DropdownItems = labels };
         if (selectionChanged is not null)

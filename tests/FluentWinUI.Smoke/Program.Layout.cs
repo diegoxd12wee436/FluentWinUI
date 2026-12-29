@@ -14,6 +14,7 @@ internal static partial class Program
         CheckLayoutConstraints(renderer);
         CheckResponsiveLayout(renderer);
         CheckFlow(renderer);
+        CheckAutoGrid(renderer);
         CheckGridCells(renderer);
         CheckPopupLayer(renderer);
         CheckBadge(renderer);
@@ -70,6 +71,36 @@ internal static partial class Program
         CheckCenteredStrip(renderer);
         CheckPaintTransforms(renderer);
         Console.WriteLine("Grid tracks and spans, stack alignment, reflow, hit testing and ancestor clip passed.");
+    }
+
+    private static void CheckAutoGrid(SkiaRenderer renderer)
+    {
+        var scene = new RenderScene();
+        FluentElement Items(string id) => FluentElement.Panel(id).Child(
+            FluentElement.Panel(id + "-a").Height(20),
+            FluentElement.Panel(id + "-b").Height(20));
+        Items("auto").AutoGrid(160, gap: 8).Apply(scene);
+        Items("legacy").Grid(minColumnWidth: 160, gap: 8).Apply(scene);
+        Items("adaptive").Grid("80, *", gap: 8)
+            .AtWidth(w => w >= 328, layout => layout.AutoGrid()).Apply(scene);
+
+        UiRect Bounds(string id) => FindBox(scene, id).Bounds;
+        scene.Arrange(376, 300, renderer);
+        foreach (string id in new[] { "auto", "legacy", "adaptive" })
+        {
+            var a = Bounds(id + "-a");
+            var b = Bounds(id + "-b");
+            Require(a.Width == 160 && b.Width == 160 && b.X == a.Right + 8 && b.Y == a.Y,
+                "Two automatic columns fit at the exact threshold including the gap.");
+        }
+        scene.Arrange(375, 300, renderer);
+        Require(Bounds("auto-a").Width == 327 && Bounds("auto-b").Y == Bounds("auto-a").Bottom + 8 &&
+            Bounds("legacy-b").Y == Bounds("legacy-a").Bottom + 8,
+            "One DIP below the threshold both numeric grid forms wrap to one column.");
+        Require(Bounds("adaptive-a").Width == 80 && Bounds("adaptive-b").Width == 239,
+            "The explicit grid template resumes outside the responsive rule.");
+        Reject(() => Items("bad").AutoGrid(0), "minColumnWidth");
+        Reject(() => Items("bad").AutoGrid(gap: -1), "gap");
     }
 
     private static void CheckGridCells(SkiaRenderer renderer)

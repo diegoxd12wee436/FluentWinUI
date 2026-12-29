@@ -2,17 +2,19 @@ namespace FluentWinUI.Core;
 
 public sealed partial class RenderNode
 {
-    internal RenderNode(string id, string text, bool isButton, ElementStyle style, Action? click, RenderNode[] children)
+    internal RenderNode(string? id, string text, bool isButton, ElementStyle style, Action? click, RenderNode[] children,
+        ElementBindings? bindings = null)
     {
-        Id = id;
+        _id = id;
         Text = text;
         IsButton = isButton;
         _design = new(style);
         Click = click;
         Children = children;
-        _hasAsyncAction = click?.Target is FluentAction;
+        Bindings = bindings;
+        _hasMountedState = click?.Target is FluentAction || bindings?.Text is not null;
         foreach (var child in children)
-            if (child._hasAsyncAction) { _hasAsyncAction = true; break; }
+            if (child._hasMountedState) { _hasMountedState = true; break; }
     }
 
     // Only initialized at construction. Uniform rows share these two large values.
@@ -22,17 +24,26 @@ public sealed partial class RenderNode
         internal ElementLayout Layout;
     }
     private readonly Design _design;
-    public string Id { get; private set; }
+    private string? _id;
+    // Standalone nodes (e.g. popup content) occupy the first position.
+    public string Id => _id ?? "@auto:0";
+    internal void SetRowKey(string key) => _id = key;
     public string Text { get; internal set; }
     public string DisplayText => Control?.SelectedLabel ?? Text;
     public string? AutomationName { get; internal init; }
     public string? TooltipText { get; internal init; }
     public string? BadgeText { get; internal init; }
     public bool IsButton { get; }
+    /// <summary>Participates in button activation without requiring button styling or sizing.</summary>
+    public bool IsActionable => IsButton ||
+        (Click is not null && Control is null && ChoiceSelection is null && !IsScrollContainer);
     public bool IsCard { get; internal init; }
     public ElementControl? Control { get; internal init; }
     public FluentTextBox? TextBox { get; internal init; }
     public UiColor? RippleColor { get; internal init; }
+    internal ThemeColor? RippleToken { get; init; }
+    public UiColor? ResolveRippleColor(FluentPalette palette) =>
+        RippleToken is { } token ? palette[token] : RippleColor;
     public ElementStyle Style => _design.Style;
     public bool IsScrollContainer => ScrollPosition is not null || VirtualList is not null;
     public bool IsRadioGroup => ChoiceSelection is { TabPanels: null };
@@ -53,13 +64,13 @@ public sealed partial class RenderNode
     internal ChoiceSelection? ChoiceSelection { get; init; }
     internal RenderNode[] Children { get; private set; }
     public FluentAction? AsyncAction => Click?.Target as FluentAction;
-    private readonly bool _hasAsyncAction;
+    internal ElementBindings? Bindings { get; }
+    private readonly bool _hasMountedState;
 
-    // Child() captures configuration. Only the paths with stateful actions need
-    // new command instances when a configured tree is mounted a second time.
+    // Mounted actions and sampled text must not be shared by separate scenes.
     internal RenderNode CopyActions()
     {
-        if (!_hasAsyncAction) return this;
+        if (!_hasMountedState) return this;
         RenderNode[]? copy = null;
         for (int i = 0; i < Children.Length; i++)
         {
@@ -67,7 +78,7 @@ public sealed partial class RenderNode
             if (child != Children[i]) (copy ??= (RenderNode[])Children.Clone())[i] = child;
         }
         var action = AsyncAction;
-        if (copy is null && action is null) return this;
+        if (copy is null && action is null && Bindings?.Text is null) return this;
         var result = (RenderNode)MemberwiseClone();
         if (copy != null) result.Children = copy;
         if (action != null) result.Click = action.Copy().Activate;
@@ -76,7 +87,7 @@ public sealed partial class RenderNode
 
     internal void SetActionsAttached(bool attached)
     {
-        if (!_hasAsyncAction) return;
+        if (!_hasMountedState) return;
         AsyncAction?.SetAttached(attached);
         foreach (var child in Children) child.SetActionsAttached(attached);
     }
@@ -104,8 +115,8 @@ public sealed partial class RenderNode
         row.CanCacheRowPixels = cachePixels && Paint is null && Drawing is null &&
             Transform.IsIdentity && BadgeText is null && !Style.Backdrop.HasBlur && Style.Icon is null &&
             Style.Image is null && !Style.HasGradient && !Style.Border.IsVisible && Style.Shadow == default &&
-            Style.AdditionalShadows.IsEmpty && Style.HoverElevation == 0 && Style.HoverScale == 1;
-        row.Id = $"{Id}-{index}";
+            Style.AdditionalShadows.IsEmpty && Style.HoverElevation == 0 && Style.HoverScale == 1 && Style.PressedScale == 1;
+        row._id = $"{Id}-{index}";
         row.Text = text ?? throw new InvalidOperationException("A virtual row label cannot be null.");
         if (activate is not null)
             row.Click = BindClick(activate, index);
@@ -116,6 +127,7 @@ public sealed partial class RenderNode
 
     internal static void AddChild(List<RenderNode> siblings, RenderNode node)
     {
+        node._id ??= string.Create(System.Globalization.CultureInfo.InvariantCulture, $"@auto:{siblings.Count}");
         foreach (var sibling in siblings)
         {
             if (StringComparer.Ordinal.Equals(sibling.Id, node.Id))

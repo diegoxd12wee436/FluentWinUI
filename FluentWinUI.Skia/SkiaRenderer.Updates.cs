@@ -215,9 +215,8 @@ public sealed partial class SkiaRenderer
             ApplyClipAndTransform(canvas, box, transform);
             var rect = SKRect.Create(b.X, b.Y, b.Width, b.Height);
             var paintBounds = PaintBounds(rect, node.Style);
-            var hover = box.IsEnabled ? scene.GetVisualState(node).Hover : 0;
-            float scale = (float)(1 + ((double)node.Style.HoverScale - 1) * hover);
-            if (node.Style.HoverScale != 1)
+            float scale = node.Style.InteractionScale(box.IsEnabled ? scene.GetVisualState(node) : default);
+            if (node.Style.HoverScale != 1 || node.Style.PressedScale != 1)
                 area = Union(area, canvas.TotalMatrix.MapRect(paintBounds));
             if (float.IsFinite(scale) && scale > 0 && scale != 1)
                 canvas.Scale(scale, scale, rect.MidX, rect.MidY);

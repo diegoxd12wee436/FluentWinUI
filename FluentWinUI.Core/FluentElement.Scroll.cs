@@ -21,6 +21,8 @@ public partial class FluentElement
     private bool _scrolls;
     private ScrollPosition? _scrollPosition;
 
+    public FluentElement Scroll(ScrollPosition? position = null) => Scroll(ScrollAxis.Vertical, position);
+
     /// <summary>Makes ordinary children scroll inside a vertical viewport.</summary>
     /// <param name="axis">The supported scroll axis.</param>
     /// <param name="position">Optional state to reuse when rebuilding this container.</param>

@@ -8,6 +8,7 @@ public partial class FluentElement
     private ThemeColor? _borderToken;
     private ElementShadow _shadow;
     private List<ElementShadow>? _shadowLayers;
+    private int _glowIndex = -1;
     private BackdropMaterial _backdrop;
     private float _hoverElevation;
 
@@ -37,6 +38,14 @@ public partial class FluentElement
         return this;
     }
 
+    /// <summary>Sets a two-color linear gradient with the angle first, as for ordered stops.</summary>
+    public FluentElement Gradient(double degrees, string from, string to) => Gradient(from, to, degrees);
+
+    public FluentElement Gradient(ThemeColor from, ThemeColor to, double angle = 0) =>
+        Gradient(angle, (from, 0), (to, 1));
+
+    public FluentElement Gradient(double degrees, ThemeColor from, ThemeColor to) => Gradient(from, to, degrees);
+
     /// <summary>Sets a linear gradient with ordered stops. Angles are clockwise from the right.</summary>
     public FluentElement Gradient(double angle, params ReadOnlySpan<GradientStop> stops) =>
         SetGradient(new(GradientKind.Linear, (.5, .5), 1, angle, null, stops));
@@ -48,6 +57,13 @@ public partial class FluentElement
     /// <summary>Sets a circular radial gradient. The radius is relative to the shorter side.</summary>
     public FluentElement RadialGradient((double X, double Y) center, double radius, params ReadOnlySpan<GradientStop> stops) =>
         SetGradient(new(GradientKind.Radial, center, radius, 0, null, stops));
+
+    /// <summary>Sets a clockwise conic gradient with the angle first, as in Gradient.</summary>
+    public FluentElement ConicGradient(double degrees, (double X, double Y) center,
+        params ReadOnlySpan<GradientStop> stops) => ConicGradient(center, degrees, stops);
+
+    public FluentElement ConicGradient(Motion angle, (double X, double Y) center,
+        params ReadOnlySpan<GradientStop> stops) => ConicGradient(center, angle, stops);
 
     /// <summary>Sets a conic gradient, sweeping clockwise from the given angle in degrees.</summary>
     public FluentElement ConicGradient((double X, double Y) center, double startAngle,
@@ -119,19 +135,57 @@ public partial class FluentElement
         return this;
     }
 
+    /// <summary>Equivalent to AddShadow. Kept for callers using the inset overload.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public FluentElement Shadow(string color, bool inset, double offsetX = 0, double offsetY = 4, double blur = 8) =>
+        AddShadow(color, inset, offsetX, offsetY, blur);
+
     /// <summary>Adds a shadow layer. Outer layers paint behind the fill, and inner layers paint above it.</summary>
-    public FluentElement Shadow(string color, bool inset, double offsetX = 0, double offsetY = 4, double blur = 8)
+    public FluentElement AddShadow(string color, bool inset = false, double offsetX = 0, double offsetY = 4, double blur = 8)
     {
         var shadow = CreateShadow(color, offsetX, offsetY, blur) with { IsInset = inset };
         (_shadowLayers ??= []).Add(shadow);
         return this;
     }
 
+    public FluentElement Shadow(ThemeColor color, double offsetX = 0, double offsetY = 4, double blur = 8)
+    {
+        _shadow = CreateShadow(color, offsetX, offsetY, blur);
+        return this;
+    }
+
+    public FluentElement AddShadow(ThemeColor color, bool inset = false, double offsetX = 0, double offsetY = 4, double blur = 8)
+    {
+        var shadow = CreateShadow(color, offsetX, offsetY, blur) with { IsInset = inset };
+        (_shadowLayers ??= []).Add(shadow);
+        return this;
+    }
+
+    private static ElementShadow CreateShadow(ThemeColor color, double offsetX, double offsetY, double blur) =>
+        new(default, FluentNumber.Finite(offsetX, nameof(offsetX)), FluentNumber.Finite(offsetY, nameof(offsetY)),
+            FluentNumber.NonNegative(blur, nameof(blur))) { Token = RequireThemeColor(color) };
+
     private static ElementShadow CreateShadow(string color, double offsetX, double offsetY, double blur) =>
         new(UiColor.Parse(color), FluentNumber.Finite(offsetX, nameof(offsetX)),
             FluentNumber.Finite(offsetY, nameof(offsetY)), FluentNumber.NonNegative(blur, nameof(blur)));
 
-    public FluentElement Glow(string color, double radius = 12) => Shadow(color, 0, 0, radius);
+    /// <summary>Sets the glow independently of the primary shadow and elevation.</summary>
+    public FluentElement Glow(string color, double radius = 12) => SetGlow(CreateShadow(color, 0, 0, radius));
+
+    public FluentElement Glow(ThemeColor color, double radius = 12) => SetGlow(CreateShadow(color, 0, 0, radius));
+
+    private FluentElement SetGlow(ElementShadow glow)
+    {
+        var layers = _shadowLayers ??= [];
+        if (_glowIndex < 0)
+        {
+            _glowIndex = layers.Count;
+            layers.Add(glow);
+        }
+        else
+            layers[_glowIndex] = glow;
+        return this;
+    }
 
     /// <summary>Blurs the already drawn scene within this element. The amount is Gaussian sigma in DIPs.</summary>
     public FluentElement Blur(double amount)
@@ -147,7 +201,14 @@ public partial class FluentElement
         return this;
     }
 
-    /// <summary>A tinted glass preset with a light border. Its settings can be customized after applying it.</summary>
-    public FluentElement Glass(double blurAmount = 16, string tint = "#662C4354") =>
-        Acrylic(blurAmount, tint).Border("#889CC6E3").BorderRadius(12);
+    /// <summary>Applies tinted glass, supplying a border and corner radius only when unset.</summary>
+    public FluentElement Glass(double blurAmount = 16, string tint = "#662C4354")
+    {
+        Acrylic(blurAmount, tint);
+        if (_border is null)
+            Border("#889CC6E3");
+        if (_radius is null && _cornerRadii is null)
+            BorderRadius(12);
+        return this;
+    }
 }

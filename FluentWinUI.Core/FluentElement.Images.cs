@@ -19,6 +19,8 @@ public partial class FluentElement
         return this;
     }
 
+    public FluentElement Image(string path, ImageFit fit = ImageFit.Cover) => ImageFile(path, fit);
+
     /// <summary>Displays a local image. Resolve relative paths from the application directory.</summary>
     public FluentElement ImageFile(string path, ImageFit fit = ImageFit.Cover)
     {
