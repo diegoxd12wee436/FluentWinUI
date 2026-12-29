@@ -102,3 +102,5 @@ foreach ($code in $expected.Keys) {
 $count = ($expected.Values | Measure-Object -Sum).Sum
 if ($diagnostics.Count -ne $count) { throw "Unexpected diagnostics: $diagnostics" }
 Write-Output "PASS. Compiled and exercised $($blocks.Count) C# blocks and verified $count analyzer diagnostics."
+dotnet run --project (Join-Path $PSScriptRoot 'FluentWinUI.AnalyzerTests/FluentWinUI.AnalyzerTests.csproj') -c Release
+if ($LASTEXITCODE -ne 0) { throw 'The event analyzer or its code fixes failed.' }

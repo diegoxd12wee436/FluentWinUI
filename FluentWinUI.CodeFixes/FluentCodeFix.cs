@@ -25,12 +25,22 @@ public sealed class FluentCodeFix : CodeFixProvider
         var node = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
         if (diagnostic.Id == "FW0002")
         {
-            // Do not rewrite async void method groups, blocks discarding tasks or addressable delegates.
-            if (node is not ParenthesizedLambdaExpressionSyntax lambda || lambda.AsyncKeyword.IsKind(SyntaxKind.None))
-                return;
-            var call = lambda.Ancestors().OfType<InvocationExpressionSyntax>().FirstOrDefault();
-            if (call?.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "OnClick" } member) return;
-            Offer("Use OnClickAsync", member.Name, SyntaxFactory.IdentifierName("OnClickAsync").WithTriviaFrom(member.Name));
+            var argument = node.Ancestors().OfType<ArgumentSyntax>().FirstOrDefault();
+            if (argument?.Parent?.Parent is not InvocationExpressionSyntax call) return;
+            var replacement = ReturnTask(argument.Expression, node);
+            if (replacement == null) return;
+
+            // Only offer the edit if C# actually selects the task-observing Fluent overload.
+            var model = await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
+            var updated = call.ReplaceNode(argument.Expression, replacement);
+            if (model == null || model.GetSpeculativeSymbolInfo(call.SpanStart, updated, SpeculativeBindingOption.BindAsExpression)
+                .Symbol is not IMethodSymbol { Name: "OnClick" or "Button" } method ||
+                !SymbolEqualityComparer.Default.Equals(method.ContainingType,
+                    model.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentElement"))) return;
+            var task = model.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
+            if (method.Parameters.Any(p => p.Name == "click" && p.Type is INamedTypeSymbol { DelegateInvokeMethod: { } invoke } &&
+                SymbolEqualityComparer.Default.Equals(invoke.ReturnType, task)))
+                Offer("Return the task from the click handler", argument.Expression, replacement);
         }
         else if (node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax
             { Expression: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax width } inner } } outer)
@@ -45,5 +55,27 @@ public sealed class FluentCodeFix : CodeFixProvider
             context.RegisterCodeFix(CodeAction.Create(title, _ =>
                 Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(original, replacement))),
                 diagnostic.Id), diagnostic);
+    }
+
+    private static ExpressionSyntax? ReturnTask(ExpressionSyntax handler, SyntaxNode node)
+    {
+        // Keep the async lambda intact. Removing only the cast lets overload resolution choose Func<Task>.
+        if (handler is CastExpressionSyntax { Expression: ParenthesizedExpressionSyntax parentheses } cast &&
+            parentheses.Expression == node && node is ParenthesizedLambdaExpressionSyntax lambda &&
+            !lambda.AsyncKeyword.IsKind(SyntaxKind.None) &&
+            !cast.DescendantTrivia().Any(t => t.SpanStart < parentheses.SpanStart && !string.IsNullOrWhiteSpace(t.ToString())))
+            return parentheses.WithLeadingTrivia(cast.GetLeadingTrivia());
+
+        // Returning early from a conditional or a longer block could skip other work.
+        if (handler is ParenthesizedLambdaExpressionSyntax { Block.Statements.Count: 1 } block &&
+            block.Block.Statements[0] is ExpressionStatementSyntax statement &&
+            statement.Expression == node && node is InvocationExpressionSyntax invocation)
+        {
+            var result = SyntaxFactory.ReturnStatement(invocation.WithoutLeadingTrivia())
+                .WithReturnKeyword(SyntaxFactory.Token(SyntaxKind.ReturnKeyword).WithTrailingTrivia(SyntaxFactory.Space))
+                .WithSemicolonToken(statement.SemicolonToken).WithLeadingTrivia(statement.GetLeadingTrivia());
+            return block.ReplaceNode(statement, result);
+        }
+        return null;
     }
 }

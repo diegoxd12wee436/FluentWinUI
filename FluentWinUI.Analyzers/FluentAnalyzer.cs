@@ -13,7 +13,7 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Range = new("FW0001", "Invalid Fluent value",
         "'{0}' must be {1}", "Safety", DiagnosticSeverity.Error, true);
     private static readonly DiagnosticDescriptor Async = new("FW0002", "Unobserved action",
-        "Use OnClickAsync with a Task-returning handler so the control observes completion and failure",
+        "'{0}' cannot observe {1} in '{2}'. {3}.",
         "Safety", DiagnosticSeverity.Error, true);
     private static readonly DiagnosticDescriptor Drawing = new("FW0003", "Repeated drawing allocation",
         "'{0}' is created inside {1}. Consider preparing it once and disposing it with the visual.",
@@ -34,11 +34,9 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
         {
             var element = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentElement");
             if (element == null) return;
-            var field = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentTextBox");
             var responsive = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.ResponsiveLayout");
             var extensions = start.Compilation.GetTypeByMetadataName("FluentWinUI.Skia.SkiaDrawingExtensions");
             var task = start.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
-            var genericTask = start.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task`1");
             var expensive = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
             foreach (string name in new[] { "SKPaint", "SKPath", "SKBitmap", "SKPictureRecorder", "SKFont" })
                 if (start.Compilation.GetTypeByMetadataName("SkiaSharp." + name) is { } resource)
@@ -63,22 +61,7 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
                     }
                     return;
                 }
-                if (!Same(type, element) && !Same(type, field) && !Same(type, responsive) &&
-                    !Same(type.BaseType, element)) return;
-                if (method.Name is "OnClick" or "Button" && call.Arguments.FirstOrDefault(a =>
-                    a.Parameter?.Name == "click" && a.Parameter.Type is INamedTypeSymbol { DelegateInvokeMethod.ReturnsVoid: true })
-                    ?.Value is IDelegateCreationOperation handler)
-                {
-                    bool unsafeAction = handler.Target switch
-                    {
-                        IMethodReferenceOperation reference => reference.Method.IsAsync && reference.Method.ReturnsVoid,
-                        IAnonymousFunctionOperation fn => fn.Symbol.IsAsync || fn.Body.Operations.Any(o =>
-                            o is IExpressionStatementOperation { Operation.Type: INamedTypeSymbol result } &&
-                            (Same(result, task) || Same(result.OriginalDefinition, genericTask))),
-                        _ => false
-                    };
-                    if (unsafeAction) ctx.ReportDiagnostic(Diagnostic.Create(Async, handler.Syntax.GetLocation()));
-                }
+                if (!IsOrDerivesFrom(type, element) && !Same(type, responsive)) return;
                 if (method.Name is "Width" or "Height" && call.Arguments.Length == 2 &&
                     call.Arguments.FirstOrDefault(a => a.Parameter?.Name == "min")?.Value.ConstantValue is
                         { HasValue: true, Value: double min } &&
@@ -97,6 +80,12 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
                 {
                     if (argument.IsImplicit) continue;
                     var value = argument.Value;
+                    if (value is IDelegateCreationOperation handler &&
+                        argument.Parameter is { Type: INamedTypeSymbol { DelegateInvokeMethod.ReturnsVoid: true } } parameter)
+                    {
+                        CheckHandler(ctx, method, parameter, handler.Target, task);
+                        continue;
+                    }
                     if (value is IConversionOperation { Type: INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } } nullable)
                         value = nullable.Operand;
                     if (!value.ConstantValue.HasValue) continue;
@@ -132,6 +121,46 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
                     ctx.ReportDiagnostic(Diagnostic.Create(Size, syntax.GetLocation()));
             }, OperationKind.Invocation);
         });
+    }
+
+    private static void CheckHandler(OperationAnalysisContext context, IMethodSymbol method, IParameterSymbol parameter,
+        IOperation target, INamedTypeSymbol? task)
+    {
+        if (target is IMethodReferenceOperation { Method: { IsAsync: true, ReturnsVoid: true } } or
+            IAnonymousFunctionOperation { Symbol.IsAsync: true })
+        {
+            Report(target, "an async void handler");
+            return;
+        }
+
+        if (target is not IAnonymousFunctionOperation lambda || task == null) return;
+        foreach (var statement in lambda.Body.Descendants().OfType<IExpressionStatementOperation>())
+        {
+            var expression = statement.Operation;
+            if (expression is IAssignmentOperation assignment)
+            {
+                if (assignment.Target is not IDiscardOperation) continue;
+                expression = assignment.Value;
+            }
+            if (expression.Type is INamedTypeSymbol result && IsOrDerivesFrom(result, task) && IsDirect(statement, lambda))
+                Report(expression, "a discarded task");
+        }
+
+        void Report(IOperation operation, string problem)
+        {
+            string advice = method.Name is "Button" or "OnClick" && parameter.Name == "click"
+                ? "Return the task using the Func<Task> overload"
+                : "Use a synchronous handler and move async work to a separate operation that handles its own errors";
+            context.ReportDiagnostic(Diagnostic.Create(Async, operation.Syntax.GetLocation(),
+                method.Name, problem, parameter.Name, advice));
+        }
+    }
+
+    private static bool IsOrDerivesFrom(INamedTypeSymbol type, INamedTypeSymbol expected)
+    {
+        for (INamedTypeSymbol? current = type; current != null; current = current.BaseType)
+            if (Same(current, expected)) return true;
+        return false;
     }
 
     private static bool IsLiteralDimension(IInvocationOperation call) =>

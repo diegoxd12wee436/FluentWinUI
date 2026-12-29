@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../FluentWinUI.Core/FluentWinUI.Core.csproj" />
+    <ProjectReference Include="../../FluentWinUI.Analyzers/FluentWinUI.Analyzers.csproj" />
+    <ProjectReference Include="../../FluentWinUI.CodeFixes/FluentWinUI.CodeFixes.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />
+  </ItemGroup>
+</Project>
