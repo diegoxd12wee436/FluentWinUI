@@ -44,8 +44,16 @@ internal sealed partial class FluentSurface
             _persistentRaster = new Image { Source = bitmap, IsHitTestVisible = false, Stretch = Stretch.Fill };
             Children.Add(_persistentRaster);
         }
-        PaintScene(_bitmapSurface!.Canvas, FluentRenderBackend.Raster, SKColors.Transparent,
-            width / _layoutWidth, height / _layoutHeight);
+        try
+        {
+            PaintScene(_bitmapSurface!.Canvas, FluentRenderBackend.Raster, SKColors.Transparent,
+                width / _layoutWidth, height / _layoutHeight);
+        }
+        catch (Exception error)
+        {
+            ReportRenderingFailure(error);
+            return true; // Keep the existing target; a drawing error is not a mapping failure.
+        }
         _bitmap.Invalidate();
         return true;
     }

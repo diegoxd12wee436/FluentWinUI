@@ -18,6 +18,9 @@ public abstract class FluentControl<T> : FluentElement where T : FluentControl<T
     public new T Bind<TValue>(State<TValue> state) { base.Bind(state); return (T)this; }
     public new T Grow(double weight = 1) { base.Grow(weight); return (T)this; }
     public new T Center() { base.Center(); return (T)this; }
+    public new T Icon(string path, double size = 16, double gap = 8) { base.Icon(path, size, gap); return (T)this; }
+    public new T Cell(int row, int column, int rowSpan = 1, int columnSpan = 1) { base.Cell(row, column, rowSpan, columnSpan); return (T)this; }
+    public new T PollBindings() { base.PollBindings(); return (T)this; }
     public new T Visible(bool visible) { base.Visible(visible); return (T)this; }
     public new T Visible(Func<bool> condition) { base.Visible(condition); return (T)this; }
     public new T Visible(State<bool> condition) { base.Visible(condition); return (T)this; }

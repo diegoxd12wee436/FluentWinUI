@@ -20,12 +20,14 @@ public sealed partial class SkiaRenderer
     private readonly LinkedList<CachedImage> _imageUseOrder = new();
     private readonly SemaphoreSlim _preloads = new(2);
     private bool _imagesDisposed;
+    private long _imageGeneration;
+    private static readonly StringComparer ImagePathComparer = OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private const int SvgBudget = 2 * 1024 * 1024;
     private readonly LruCache<(string Path, long Stamp, long Length), SvgSource> _vectors =
         new(16, static s => s.Owner.Dispose(), maxWeight: SvgBudget, getWeight: static s => s.Weight);
     private sealed record SvgSource(SKSvg Owner, SKPicture Picture, long Weight);
-    private readonly LruCache<string, bool> _unavailableImages = new(256, comparer:
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly LruCache<string, bool> _unavailableImages = new(256, comparer: ImagePathComparer);
 
     public long RasterImageCacheBytes { get; private set; }
     public long EstimatedSvgCacheBytes => _vectors.Weight;
@@ -45,6 +47,32 @@ public sealed partial class SkiaRenderer
         }
     }
 
+    /// <summary>Forget a changed local image, including failed decodes and SVG recordings.
+    /// In-flight preloads may return false and should be retried after invalidation.</summary>
+    public void InvalidateImage(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        path = Path.GetFullPath(path, AppContext.BaseDirectory);
+        lock (_imageCache)
+        {
+            ObjectDisposedException.ThrowIf(_imagesDisposed, this);
+            _imageGeneration++;
+            for (var node = _imageUseOrder.First; node is not null;)
+            {
+                var next = node.Next;
+                if (ImagePathComparer.Equals(node.Value.Key.Path, path)) EvictImage(node.Value);
+                node = next;
+            }
+            foreach (var request in _imageRequests.Keys)
+                if (ImagePathComparer.Equals(request.Path, path)) _imageRequests.Remove(request);
+            _vectors.RemoveWhere(key => ImagePathComparer.Equals(key.Path, path));
+            _unavailableImages.RemoveWhere(key => ImagePathComparer.Equals(key, path));
+            // Force the next retained frame to repaint without disposing a
+            // GPU surface outside its current graphics context.
+            _retainedScene = null;
+        }
+    }
+
     /// <summary>Decode a local image before drawing it. Supply destination dimensions
     /// in physical pixels. Cancellation discards the result of an in-flight native decode.</summary>
     public async Task<bool> PreloadImageAsync(string path, float pixelWidth, float pixelHeight,
@@ -59,9 +87,11 @@ public sealed partial class SkiaRenderer
         await _preloads.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            long generation;
             lock (_imageCache)
             {
                 ObjectDisposedException.ThrowIf(_imagesDisposed, this);
+                generation = _imageGeneration;
                 if (_imageRequests.TryGetValue(request, out var key) && FindCachedImage(key).HasValue)
                     return true;
             }
@@ -69,7 +99,7 @@ public sealed partial class SkiaRenderer
             var image = await Task.Run(() => TryDecode(request, null), cancellationToken).ConfigureAwait(false);
             lock (_imageCache)
             {
-                if (cancellationToken.IsCancellationRequested || _imagesDisposed)
+                if (cancellationToken.IsCancellationRequested || _imagesDisposed || generation != _imageGeneration)
                 {
                     image?.Image.Dispose();
                     cancellationToken.ThrowIfCancellationRequested();
@@ -288,17 +318,17 @@ public sealed partial class SkiaRenderer
         if (!float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height) || bounds.Width <= 0 || bounds.Height <= 0)
             return null;
 
-        double scale = Math.Min(request.Width / (double)bounds.Width, request.Height / (double)bounds.Height);
-        int width = Math.Max(1, (int)Math.Round(bounds.Width * scale));
-        int height = Math.Max(1, (int)Math.Round(bounds.Height * scale));
-        long bytes = ImageBytes(new SKSizeI(width, height));
-        if (bytes > ImageCacheBudget)
-        {
-            double budgetScale = Math.Sqrt((double)ImageCacheBudget / bytes);
-            width = Math.Max(1, (int)(width * budgetScale));
-            height = Math.Max(1, (int)(height * budgetScale));
-            bytes = ImageBytes(new SKSizeI(width, height));
-        }
+        double fitX = request.Width / (double)bounds.Width;
+        double fitY = request.Height / (double)bounds.Height;
+        double scale = request.Fit == ImageFit.Cover ? Math.Max(fitX, fitY) : Math.Min(fitX, fitY);
+        double targetWidth = request.Fit == ImageFit.Stretch ? request.Width : bounds.Width * scale;
+        double targetHeight = request.Fit == ImageFit.Stretch ? request.Height : bounds.Height * scale;
+        // Bound both dimensions and total bytes in double before narrowing to
+        // integers. Very wide SVGs cannot allocate an unbounded cover bitmap.
+        double budgetScale = Math.Min(1, Math.Min(MaximumTargetPixels / Math.Max(targetWidth, targetHeight),
+            Math.Sqrt(ImageCacheBudget / (4d * targetWidth * targetHeight))));
+        int width = Math.Max(1, (int)Math.Floor(targetWidth * budgetScale));
+        int height = Math.Max(1, (int)Math.Floor(targetHeight * budgetScale));
 
         var key = new ImageKey(request.Path, width, height);
         if (owner?.FindCachedImage(key) is { } cached)
@@ -331,8 +361,8 @@ public sealed partial class SkiaRenderer
 
     private void EvictImage(CachedImage image)
     {
-        _imageUseOrder.RemoveLast();
-        _imageCache.Remove(image.Key);
+        if (!_imageCache.Remove(image.Key, out var node)) return;
+        _imageUseOrder.Remove(node);
         RasterImageCacheBytes -= image.Bytes;
         image.Image.Dispose();
     }

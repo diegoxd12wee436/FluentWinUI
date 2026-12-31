@@ -1,5 +1,7 @@
 # Análisis de FluentWinUI: qué cambiar y por qué
 
+> **Registro histórico.** Varias propuestas de esta auditoría ya se implementaron o se descartaron. La API canónica vigente usa [CHEATSHEET.md](../../CHEATSHEET.md), incluido BorderRadius; no aplicar como instrucciones los nombres retirados o los problemas ya resueltos de este registro.
+
 **Versión revisada:** `main`, commit `04c526d` (29 de diciembre de 2026).
 
 **Tu meta:** que una IA y una persona hagan buena interfaz en WinUI con pocas líneas, pocos tokens y poca memoria.

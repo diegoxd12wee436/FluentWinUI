@@ -7,6 +7,24 @@ public readonly record struct SceneUpdate(bool Changed, UiRect? Damage, int Arra
 public sealed partial class RenderScene
 {
     private int _lastTextIndex = -1;
+    internal event Action<RenderNode, string, string>? NodeNameChanged;
+
+    private void SetNodeText(RenderNode node, string text)
+    {
+        if (node.Text == text) return;
+        if (NodeNameChanged is not { } notify)
+        {
+            node.Text = text;
+            return;
+        }
+
+        string Name() => node.AutomationName ?? node.TabPanelOwner?.Text ??
+            (string.IsNullOrWhiteSpace(node.Text) ? node.Id : node.Text);
+        string before = Name();
+        node.Text = text;
+        string after = Name();
+        if (!StringComparer.Ordinal.Equals(before, after)) notify(node, before, after);
+    }
     private bool? _regionSafe;
 
     /// <summary>Changes on each full layout, including scroll and resize.</summary>
@@ -90,7 +108,7 @@ public sealed partial class RenderScene
         if (target.Text == text)
             return default;
 
-        target.Text = text;
+        SetNodeText(target, text);
         // A fixed panel isolates intrinsic size changes from its ancestors. Its
         // children are clipped by ArrangeNode even when their content overflows.
         if (!IsPopupOpen && _tooltipContent is null && !_hasEnabledRules)

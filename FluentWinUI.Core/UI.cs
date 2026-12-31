@@ -18,24 +18,24 @@ public static class UI
 
     /// <summary>Creates body text. The ID defaults to the sibling position.</summary>
     public static FluentElement Text(string text, string? id = null) =>
-        Element(id).Text(text).Style(Typography.Body);
+        Label(id).Text(text).Style(Typography.Body);
 
     public static FluentElement Text(Func<string> text, string? id = null) =>
-        Element(id).Text(text).Style(Typography.Body);
+        Label(id).Text(text).Style(Typography.Body);
 
     public static FluentElement Text(State<string> text, string? id = null) =>
-        Element(id).Text(text).Style(Typography.Body);
+        Label(id).Text(text).Style(Typography.Body);
 
     /// <summary>Creates a title using the title typography role.</summary>
     public static FluentElement Title(string text, string? id = null) =>
-        Element(id).Text(text).Style(Typography.Title);
+        Label(id).Text(text).Style(Typography.Title);
 
     public static FluentElement Subtitle(string text, string? id = null) =>
-        Element(id).Text(text).Style(Typography.Subtitle);
+        Label(id).Text(text).Style(Typography.Subtitle);
 
     /// <summary>Creates a caption using the caption typography role.</summary>
     public static FluentElement Caption(string text, string? id = null) =>
-        Element(id).Text(text).Style(Typography.Caption);
+        Label(id).Text(text).Style(Typography.Caption);
 
     /// <summary>Displays a local image. Use Size or Height when the layout provides no height.</summary>
     public static FluentElement Image(string path, ImageFit fit = ImageFit.Cover, string? id = null) =>
@@ -59,4 +59,11 @@ public static class UI
 
     private static FluentElement Element(string? id) =>
         id is null ? new FluentElement() : FluentElement.Panel(id);
+
+    private static FluentElement Label(string? id)
+    {
+        var element = Element(id);
+        element.IsSemanticText = true;
+        return element;
+    }
 }

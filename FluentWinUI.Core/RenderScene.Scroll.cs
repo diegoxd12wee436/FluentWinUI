@@ -219,6 +219,7 @@ public sealed partial class RenderScene
             if (!state.Rows.TryGetValue(i, out var row))
             {
                 row = definition.CreateRow(i);
+                row.SetActionsAttached(!_bindingsDetached);
                 state.Rows.Add(i, row);
             }
 
@@ -279,10 +280,17 @@ public sealed partial class RenderScene
                 continue;
 
             state.Rows.Remove(index);
-            row.SetActionsAttached(false);
             state.Measures?.Remove(index);
-            ForgetVirtualSubtree(row);
+            DetachSubtree(row);
         }
+    }
+
+    // A virtual row is not in its owner's Children array. Detach the complete
+    // subtree, including realized rows of any nested lists.
+    private void DetachSubtree(RenderNode node)
+    {
+        node.SetActionsAttached(false);
+        ForgetVirtualSubtree(node);
     }
 
     private void ForgetVirtualSubtree(RenderNode node)
@@ -301,7 +309,7 @@ public sealed partial class RenderScene
         if (_virtualLists.Remove(node, out var state))
         {
             foreach (var row in state.Rows.Values)
-                ForgetVirtualSubtree(row);
+                DetachSubtree(row);
         }
 
         foreach (var child in node.Children)

@@ -222,7 +222,7 @@ public sealed partial class RenderScene
         var sources = bindings.Detect && !_bindingsDetached ? _current ??= [] : null;
         sample = ReadSample(node, bindings, sources);
         _samples.Add(node, sample);
-        if (sample.Text is not null) node.Text = sample.Text;
+        if (sample.Text is not null) SetNodeText(node, sample.Text);
         if (!_bindingsDetached)
         {
             if (sample.Poll) NeedsBindingPoll = true;

@@ -1,0 +1,22 @@
+# FluentWinUI
+
+Interfaz declarativa en C# para Windows: Core modela la escena, Skia pinta y el host WinUI integra la ventana, entradas y accesibilidad. No requiere XAML para describir una vista del motor.
+
+**Empieza por [CHEATSHEET.md](CHEATSHEET.md).** Allí están las cinco reglas, las fábricas de UI y cinco ejemplos cuya compilación se comprueba. Conserva `BorderRadius`, los IDs explícitos cuando cambie el orden y los manejadores con nombre.
+
+## Desarrollo
+
+- .NET 10 y PowerShell 7 para las comprobaciones; Windows y el SDK de Windows indicado en el proyecto para ejecutar WinUI.
+- En una ventana o página, crea un árbol nuevo por composición; comparte `State<T>`, `ScrollPosition` y referencias de editores únicamente cuando quieras compartir esos datos.
+- Para un recurso local que cambia, usa `InvalidateImage(path)` en el host montado. No se consulta el archivo en cada fotograma.
+- Los ejemplos usan colores de tema, tamaños en DIPs y métodos con nombre.
+
+## Puertas de comprobación (Windows)
+
+```powershell
+pwsh -NoProfile -File tests/Run-FluentChecks.ps1 -BuildWinUI
+```
+
+Ejecuta los ejemplos de la guía, las pruebas de analizadores y code fixes, un consumidor local del paquete Core y el motor Smoke. `-BuildWinUI` agrega la compilación x64 del host. Estas comprobaciones no sustituyen las pruebas interactivas de GPU, DPI, Narrador o Hot Reload de Visual Studio.
+
+Consulta [el plan vigente](docs/plan/PLAN.md), [el estado](docs/plan/ESTADO.md) y [la frontera de distribución](docs/plan/DISTRIBUCION.md). No confundir un paquete de Core con la biblioteca completa de host: la separación/publicación del host sigue siendo trabajo posterior.

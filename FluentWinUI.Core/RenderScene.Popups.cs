@@ -21,6 +21,7 @@ public sealed partial class RenderScene
 
     private void PushPopup(PopupEntry entry)
     {
+        entry.Content.SetActionsAttached(!_bindingsDetached);
         _popups.Add(entry);
         ClearFocus();
         CancelPointer();
@@ -35,7 +36,7 @@ public sealed partial class RenderScene
 
         var dismissed = _popups[^1];
         _popups.RemoveAt(_popups.Count - 1);
-        dismissed.Content.SetActionsAttached(false);
+        DetachSubtree(dismissed.Content);
         ClearFocus();
         if (dismissed.PreviousFocus is { } previous)
             FocusNode(previous);

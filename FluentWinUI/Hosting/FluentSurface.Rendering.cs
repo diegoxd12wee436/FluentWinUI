@@ -44,7 +44,24 @@ internal sealed partial class FluentSurface
     {
         var scene = new RenderScene { Palette = Palette, PaintMotionEnabled = _scene.PaintMotionEnabled };
         background.Apply(scene);
-        _pageBackground?.SetActionsAttached(false);
+#if DEBUG
+        if (_pendingComposition is not null)
+        {
+            _pendingBackground = (scene, material);
+            return;
+        }
+#endif
+        SetBackgroundScene(scene, material);
+    }
+
+    private void SetBackgroundScene(RenderScene scene, BackdropMaterial material)
+    {
+        if (_pageBackground is { } previous)
+        {
+            previous.LayoutInvalidated -= InvalidateSceneLayout;
+            previous.SetActionsAttached(false);
+        }
+        scene.SetActionsAttached(IsLoaded);
         scene.LayoutInvalidated += InvalidateSceneLayout;
         _pageBackground = scene;
         _pageMaterial = material;
@@ -60,6 +77,14 @@ internal sealed partial class FluentSurface
 
     private UiRect? _damage;
     private bool _fullFrame;
+
+    internal void InvalidateImage(string path)
+    {
+        if (_renderer is null)
+            throw new InvalidOperationException("InvalidateImage requires a mounted surface.");
+        _renderer.InvalidateImage(path);
+        RequestFrame();
+    }
 
     internal Task<bool> PreloadImageAsync(string path, double width, double height,
         ImageFit fit, CancellationToken cancellationToken)
@@ -123,7 +148,13 @@ internal sealed partial class FluentSurface
         if (_renderer is null || !_paintVisible)
             return;
 
-        ArrangeScene();
+        try { ArrangeScene(); }
+        catch (Exception error)
+        {
+            _layoutDirty = true;
+            ReportRenderingFailure(error);
+            return;
+        }
         if (_layoutWidth <= 0 || _layoutHeight <= 0)
         {
             ListenForAnimationFrames(false);
@@ -195,6 +226,17 @@ internal sealed partial class FluentSurface
         }
     }
 
+    internal Exception? LastRenderError { get; private set; }
+
+    private void ReportRenderingFailure(Exception error)
+    {
+        LastRenderError = error;
+        _renderer?.ReleaseRetainedFrame();
+        _fullFrame = true;
+        ListenForAnimationFrames(false);
+        Trace.TraceError("FluentWinUI frame failed while painting: {0}", error);
+    }
+
     private static bool IsGpuStartupFailure(Exception error)
     {
         // Driver failures thrown asynchronously by the vendor control's Loaded event cannot be intercepted here.
@@ -236,7 +278,8 @@ internal sealed partial class FluentSurface
             return;
 
         float scale = (float)(XamlRoot?.RasterizationScale ?? 1);
-        PaintScene(e.Surface.Canvas, FluentRenderBackend.Raster, SKColors.Transparent, scale, scale);
+        try { PaintScene(e.Surface.Canvas, FluentRenderBackend.Raster, SKColors.Transparent, scale, scale); }
+        catch (Exception error) { ReportRenderingFailure(error); }
     }
 
     private void PaintGpuScene(object? sender, SKPaintGLSurfaceEventArgs e)
@@ -268,8 +311,12 @@ internal sealed partial class FluentSurface
             return;
         }
 
-        _scene.SetHardwareCardsEnabled(!_gpuIsSoftware && !string.IsNullOrEmpty(GpuRendererName));
-        PaintGpuCanvas(e.Surface.Canvas, context, target.CompositionScaleX, target.CompositionScaleY);
+        try
+        {
+            _scene.SetHardwareCardsEnabled(!_gpuIsSoftware && !string.IsNullOrEmpty(GpuRendererName));
+            PaintGpuCanvas(e.Surface.Canvas, context, target.CompositionScaleX, target.CompositionScaleY);
+        }
+        catch (Exception error) { ReportRenderingFailure(error); }
     }
 
     private void PaintGpuCanvas(SKCanvas canvas, GRContext context, float scaleX, float scaleY)
@@ -381,6 +428,7 @@ internal sealed partial class FluentSurface
                 canvas.SetMatrix(originalMatrix);
         }
 
+        LastRenderError = null;
         ActualRenderBackend = backend;
         RenderedFrameCount++;
         ScheduleImageTrim();

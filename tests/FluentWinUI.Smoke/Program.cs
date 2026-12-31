@@ -30,6 +30,12 @@ internal static partial class Program
                 BenchmarkLayout();
                 return 0;
             }
+            if (args.Contains("--audit-regressions", StringComparer.Ordinal))
+            {
+                CheckAuditRegressions();
+                return 0;
+            }
+            CheckAuditRegressions();
             CheckPointerAndRaster();
             CheckFluentApi();
             CheckModernApi();

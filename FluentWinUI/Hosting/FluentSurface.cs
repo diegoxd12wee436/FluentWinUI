@@ -25,6 +25,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 #if DEBUG
     private Action? _compose;
     private RenderScene? _pendingComposition;
+    private (RenderScene Scene, BackdropMaterial Material)? _pendingBackground;
     private int _reloadQueued;
 #endif
 
@@ -120,6 +121,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceLoaded(object sender, RoutedEventArgs e)
     {
+        // One fresh attempt after reloading the surface, not once per frame.
+        _cannotMapBitmap = false;
 #if DEBUG
         FluentHotReload.Applied += QueueRecomposition;
 #endif
@@ -176,6 +179,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         }
         _renderer?.Dispose();
         _renderer = null;
+        LastRenderError = null;
     }
 
     private void ObserveXamlRoot(XamlRoot? root)
@@ -217,6 +221,14 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     internal void Mount(FluentElement? root)
     {
+#if DEBUG
+        if (_pendingComposition is { } pending)
+        {
+            if (root == null) pending.Unmount();
+            else pending.Mount(root);
+            return;
+        }
+#endif
         if (root == null) _scene.Unmount();
         else _scene.Mount(root);
         InvalidateSceneLayout();
@@ -249,6 +261,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         {
             _compose();
             _scene.ReplaceComposition(composition);
+            if (_pendingBackground is { } background)
+                SetBackgroundScene(background.Scene, background.Material);
         }
         catch (Exception error)
         {
@@ -258,6 +272,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         finally
         {
             _pendingComposition = null;
+            _pendingBackground = null;
         }
 
         _popupFocusDirty = XamlRoot is { } root &&

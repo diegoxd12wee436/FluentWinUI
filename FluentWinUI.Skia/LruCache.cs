@@ -54,6 +54,22 @@ internal sealed class LruCache<TKey, TValue>(int capacity, Action<TValue>? relea
         _weight += weight;
     }
 
+    public void RemoveWhere(Predicate<TKey> match)
+    {
+        for (var entry = _usage.First; entry != null;)
+        {
+            var next = entry.Next;
+            if (match(entry.Value.Key))
+            {
+                _entries.Remove(entry.Value.Key);
+                _usage.Remove(entry);
+                _weight -= entry.Value.Weight;
+                release?.Invoke(entry.Value.Value);
+            }
+            entry = next;
+        }
+    }
+
     public void Clear()
     {
         if (release is not null)

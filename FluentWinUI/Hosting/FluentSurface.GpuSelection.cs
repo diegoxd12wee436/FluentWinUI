@@ -31,6 +31,7 @@ internal sealed partial class FluentSurface
         _nextGpuCandidate = 0;
         _gpuSelectionFailure = null;
         GpuInitializationError = null;
+        _cannotMapBitmap = false;
     }
 
     private bool DrawSelectedGpuFrame()
@@ -68,7 +69,14 @@ internal sealed partial class FluentSurface
                 try
                 {
                     GpuRendererName ??= TryReadGpuRendererName() ?? adapter.Name;
-                    PaintGpuCanvas(canvas, _selectedGpu.Context, scaleX, scaleY);
+                    // User layout/drawing delegates can throw the same exception
+                    // types as a driver. Do not blacklist an adapter for that.
+                    try { PaintGpuCanvas(canvas, _selectedGpu.Context, scaleX, scaleY); }
+                    catch (Exception error)
+                    {
+                        ReportRenderingFailure(error);
+                        return true; // do not present a partial frame
+                    }
 #if FLUENT_WINUI_TEST_HOST
                     long submitStart = Stopwatch.GetTimestamp();
 #endif

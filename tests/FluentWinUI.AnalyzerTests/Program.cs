@@ -22,13 +22,15 @@ int valid = 0, invalid = 0, fixes = 0;
 
 var styles = new[] { "Padding(8)", "BorderRadius(12)", "Cursor(CursorKind.Hand)", "Gap(4)", "Rotate(4)",
     "Gradient(0, \"#123456\", \"#ABCDEF\")", "Italic()", "WrapText()", "Wrap()", "Background(\"#111111\")",
-    "Glow(\"#445577\")", "Scale(1.1)", "TextEllipsis()", "Ellipsis()", "Border(ThemeColor.Focus)" };
+    "Glow(\"#445577\")", "Scale(1.1)", "TextEllipsis()", "Ellipsis()", "Border(ThemeColor.Focus)",
+    "Icon(\"icon.svg\")", "Cell(0, 1)", "PollBindings()" };
 var controls = new[] { "Toggle(\"t\")", "UI.Checkbox(\"c\")", "Dropdown(\"d\", [\"A\"])",
     "TextBox(\"n\", \"Name\")", "ValueSlider(\"s\", 10)" };
 var chains = from control in controls
              from style in styles
+             from order in new[] { true, false }
              let name = control.StartsWith("Dropdown") ? "OnSelect" : "OnChange"
-             select $"Use({control}.{style}.{name}(Handle));";
+             select order ? $"Use({control}.{style}.{name}(Handle));" : $"Use({control}.{name}(Handle).{style});";
 var chainSource = $$"""
     using FluentWinUI.Core;
     using static FluentWinUI.Core.FluentElement;
@@ -47,7 +49,7 @@ var chainCompilation = (await template.WithText(SourceText.From(chainSource)).Pr
 var chainErrors = (await chainCompilation.WithAnalyzers([analyzer]).GetAllDiagnosticsAsync())
     .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning).ToArray();
 if (chainErrors.Length > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, chainErrors.AsEnumerable()));
-Console.WriteLine($"PASS. {styles.Length * controls.Length} typed style and event chains.");
+Console.WriteLine($"PASS. {styles.Length * controls.Length * 2} typed style and event chains (both orders).");
 await CheckDiscardedFactories();
 CheckCaptureBehavior();
 await CheckLateChanges();

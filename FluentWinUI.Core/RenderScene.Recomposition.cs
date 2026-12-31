@@ -29,6 +29,7 @@ public sealed partial class RenderScene
         if (nextVirtualLists is not null)
             foreach (var (node, state) in nextVirtualLists)
                 _virtualLists.Add(node, state);
+        RenderNode.InvalidateChildIndex(_roots);
         _roots.Clear();
         _roots.AddRange(composition._roots);
         SetActionsAttached(wasAttached);

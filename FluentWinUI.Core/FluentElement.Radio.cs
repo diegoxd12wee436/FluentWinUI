@@ -31,7 +31,7 @@ public partial class FluentElement
         return element;
     }
 
-    private RenderNode CreateRadioGroup(string[] labels, int selectedIndex, Action<int>? changed)
+    private RenderNode CreateRadioGroup(string[] labels, int selectedIndex, Action<int>? changed, bool asTemplate)
     {
         var selection = new ChoiceSelection(labels.Length, selectedIndex, changed);
         for (int i = 0; i < labels.Length; i++)
@@ -42,17 +42,17 @@ public partial class FluentElement
         }
 
         var children = new List<RenderNode>(selection.Options);
-        AddExtraChildren(children);
+        AddExtraChildren(children, asTemplate);
         return selection.Owner = CreateNode(children.ToArray(), selection);
     }
 
-    private void AddExtraChildren(List<RenderNode> children)
+    private void AddExtraChildren(List<RenderNode> children, bool asTemplate)
     {
         if (_children is null)
             return;
 
         foreach (var child in _children)
-            RenderNode.AddChild(children, child);
+            RenderNode.AddChild(children, asTemplate ? child : child.CopyForMount());
     }
 }
 
@@ -63,6 +63,12 @@ internal sealed class ChoiceSelection(int optionCount, int selectedIndex, Action
     public RenderNode[]? TabPanels { get; init; }
     public int SelectedIndex { get; private set; } = selectedIndex;
     public RenderNode Selected => Options[SelectedIndex];
+
+    internal ChoiceSelection CopyEmpty() =>
+        new(Options.Length, SelectedIndex, changed)
+        {
+            TabPanels = TabPanels is null ? null : new RenderNode[TabPanels.Length]
+        };
 
     public void Select(int index) => SelectedIndex = index;
     public void NotifyChanged(int index) => changed?.Invoke(index);

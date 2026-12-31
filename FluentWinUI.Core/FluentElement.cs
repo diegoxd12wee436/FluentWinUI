@@ -11,6 +11,7 @@ public partial class FluentElement : IFluentParent
     private List<RenderNode>? _children;
     private string _text = "";
     private string? _automationName;
+    internal bool IsSemanticText { get; set; }
     private string? _tooltipText;
     private string? _badgeText;
     private bool _isButton;
@@ -146,7 +147,11 @@ public partial class FluentElement : IFluentParent
         }
         catch
         {
-            _children?.RemoveRange(previousCount, _children.Count - previousCount);
+            if (_children is { } captured)
+            {
+                captured.RemoveRange(previousCount, captured.Count - previousCount);
+                RenderNode.InvalidateChildIndex(captured);
+            }
             throw;
         }
 
@@ -159,20 +164,23 @@ public partial class FluentElement : IFluentParent
         if (ReferenceEquals(parent, this))
             throw new ArgumentException("An element cannot be applied to itself.", nameof(parent));
 
-        parent.Add(CreateNode());
+        // When the destination is another builder this is still an immutable
+        // capture, not a mount. Its child templates can be shared until mount.
+        parent.Add(CreateNode(asTemplate: parent is FluentElement));
     }
 
-    internal RenderNode CreateNode()
+    internal RenderNode CreateNode(bool asTemplate = false)
     {
         if (this is FluentTextBox && (_isButton || _click != null || _clickAsync != null || _children?.Count > 0))
             throw new InvalidOperationException("A native text field cannot be a button or a container.");
         if (_radioGroup is { } group)
-            return CreateRadioGroup(group.Labels, group.SelectedIndex, group.Changed);
+            return CreateRadioGroup(group.Labels, group.SelectedIndex, group.Changed, asTemplate);
         if (_tabs is { } tabs)
-            return CreateTabs(tabs.Items, tabs.SelectedIndex, tabs.Changed);
+            return CreateTabs(tabs.Items, tabs.SelectedIndex, tabs.Changed, asTemplate);
         var children = _children?.ToArray() ?? [];
-        for (int i = 0; i < children.Length; i++)
-            children[i] = children[i].CopyActions();
+        if (!asTemplate)
+            for (int i = 0; i < children.Length; i++)
+                children[i] = children[i].CopyForMount();
         return CreateNode(children);
     }
 
@@ -180,6 +188,7 @@ public partial class FluentElement : IFluentParent
         new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } create ? create().Activate : _click, children, CaptureBindings())
         {
             AutomationName = _automationName,
+            IsSemanticText = IsSemanticText,
             TooltipText = _tooltipText,
             BadgeText = _badgeText,
             TabIndex = _tabIndex,
@@ -195,6 +204,7 @@ public partial class FluentElement : IFluentParent
                     _rotationMotion, _scaleMotion, _opacityMotion),
             VirtualList = _virtualList,
             ScrollPosition = _scrolls ? _scrollPosition ?? new ScrollPosition() : null,
+            UsesSharedScrollPosition = _scrolls && _scrollPosition is not null,
             IsCard = _isCard,
             Control = _controlFactory?.Invoke(),
             ChoiceSelection = choiceSelection,

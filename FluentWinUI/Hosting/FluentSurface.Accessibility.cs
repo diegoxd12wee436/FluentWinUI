@@ -30,6 +30,7 @@ internal sealed partial class FluentSurface
         if (_observedPeer is { } old)
         {
             _scene.FocusChanged -= old.QueueFocusChanged;
+            _scene.NodeNameChanged -= old.QueueNameChanged;
             _scene.ControlValueChanged -= old.OnControlValueChanged;
             _scene.EnabledStateChanged -= old.OnEnabledStateChanged;
             _scene.PopupChanged -= old.OnPopupChanged;
@@ -38,6 +39,7 @@ internal sealed partial class FluentSurface
         _observedPeer = peer;
         if (peer == null) return;
         _scene.FocusChanged += peer.QueueFocusChanged;
+        _scene.NodeNameChanged += peer.QueueNameChanged;
         _scene.ControlValueChanged += peer.OnControlValueChanged;
         _scene.EnabledStateChanged += peer.OnEnabledStateChanged;
         _scene.PopupChanged += peer.OnPopupChanged;
@@ -234,6 +236,17 @@ internal sealed partial class FluentSurface
         {
             _peers.Clear();
             _announcedFocus = null;
+        }
+
+        public void QueueNameChanged(RenderNode node, string before, string after)
+        {
+            // Do not notify automation from inside a provisional layout.
+            if (!_peers.TryGetValue(node, out var peer)) return;
+            surface.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (surface._observedPeer != this || !IsExposed(node)) return;
+                peer.RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, before, after);
+            });
         }
 
         public void OnPopupChanged(object? sender, EventArgs args)

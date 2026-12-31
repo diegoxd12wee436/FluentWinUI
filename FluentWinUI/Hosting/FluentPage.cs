@@ -48,6 +48,8 @@ public abstract partial class FluentPage : Page, IFluentParent
     public string? GpuRendererName => _surface.GpuRendererName;
     public string? GpuSelectionDetail => _surface.GpuSelectionDetail;
     public string? GpuInitializationError => _surface.GpuInitializationError;
+    /// <summary>Most recent painting failure, separate from GPU initialization errors.</summary>
+    public Exception? LastRenderError => _surface.LastRenderError;
 
     public void Add(RenderNode node) => _surface.Add(node);
 
@@ -68,6 +70,9 @@ public abstract partial class FluentPage : Page, IFluentParent
 
     /// <summary>Requests a redraw from the UI thread after changing custom drawing state.</summary>
     public void InvalidateDrawing() => _surface.RequestPaintFrame();
+
+    /// <summary>Forget a changed local asset and redraw on the owning UI thread.</summary>
+    public void InvalidateImage(string path) => _surface.InvalidateImage(path);
 
     /// <summary>Prepare a local image on a mounted page. Pass its display size in DIPs on the UI thread.</summary>
     public Task<bool> PreloadImageAsync(string path, double width, double height,

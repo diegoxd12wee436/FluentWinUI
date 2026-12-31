@@ -303,6 +303,8 @@ public sealed partial class RenderScene
 
     private ElementVisibility ResolveBaseVisibility(RenderNode node)
     {
+        if (node.TabPanelOwner?.Control is { } tab && tab.Value != 1)
+            return ElementVisibility.Collapsed;
         if (node.Layout.ResolveVisibility is not { } resolve)
             return node.Layout.Visibility;
         if (!_visibility.TryGetValue(node, out var visibility))

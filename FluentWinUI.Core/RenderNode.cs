@@ -32,9 +32,10 @@ public sealed partial class RenderNode
     public string DisplayText => Control?.SelectedLabel ?? Text;
     public string? AutomationName
     {
-        get => field ?? (IsVirtualTextRow && !IsActionable && !string.IsNullOrWhiteSpace(Text) ? Text : null);
+        get => field ?? ((IsSemanticText || IsVirtualTextRow) && !IsActionable && !string.IsNullOrWhiteSpace(Text) ? Text : null);
         internal init;
     }
+    internal bool IsSemanticText { get; init; }
     public string? TooltipText { get; internal init; }
     public string? BadgeText { get; internal init; }
     public bool IsButton { get; }
@@ -42,7 +43,7 @@ public sealed partial class RenderNode
     public bool IsActionable => IsButton ||
         (Click is not null && Control is null && ChoiceSelection is null && !IsScrollContainer);
     public bool IsCard { get; internal init; }
-    public ElementControl? Control { get; internal init; }
+    public ElementControl? Control { get; internal set; }
     public FluentTextBox? TextBox { get; internal init; }
     public UiColor? RippleColor { get; internal init; }
     internal ThemeColor? RippleToken { get; init; }
@@ -65,27 +66,46 @@ public sealed partial class RenderNode
     internal int TabIndex { get; init; }
     internal Func<int>? ResolveTabIndex { get; init; }
     internal Dictionary<FluentKey, Action>? KeyHandlers { get; init; }
-    internal ChoiceSelection? ChoiceSelection { get; init; }
+    internal ChoiceSelection? ChoiceSelection { get; set; }
     internal RenderNode[] Children { get; private set; }
     public FluentAction? AsyncAction => Click?.Target as FluentAction;
     internal ElementBindings? Bindings { get; }
     private readonly bool _hasMountedState;
 
-    // Mounted actions and sampled text must not be shared by separate scenes.
-    internal RenderNode CopyActions()
+    // Children captured by a builder are templates, not live nodes. Share the
+    // immutable design and callbacks, but give each mount its own control state.
+    internal RenderNode CopyForMount(ChoiceSelection? group = null)
     {
-        if (!_hasMountedState) return this;
-        RenderNode[]? copy = null;
-        for (int i = 0; i < Children.Length; i++)
-        {
-            var child = Children[i].CopyActions();
-            if (child != Children[i]) (copy ??= (RenderNode[])Children.Clone())[i] = child;
-        }
-        var action = AsyncAction;
-        if (copy is null && action is null && Bindings?.Text is null) return this;
         var result = (RenderNode)MemberwiseClone();
-        if (copy != null) result.Children = copy;
-        if (action != null) result.Click = action.Copy().Activate;
+        if (AsyncAction is { } action) result.Click = action.Copy().Activate;
+        if (ScrollPosition is { } position && !UsesSharedScrollPosition)
+            result.ScrollPosition = new ScrollPosition(position.Offset);
+        if (ChoiceSelection is { } owner)
+        {
+            group = owner.CopyEmpty();
+            result.ChoiceSelection = group;
+            group.Owner = result;
+        }
+        if (Control is { } control)
+        {
+            result.Control = control.Copy();
+            if (control.ChoiceSelection is not null && group is not null)
+            {
+                result.Control.JoinChoiceGroup(group, control.ChoiceIndex);
+                group.Options[control.ChoiceIndex] = result;
+            }
+        }
+        if (TabPanelOwner?.Control is { } tab && group?.TabPanels is { } panels)
+        {
+            result.TabPanelOwner = group.Options[tab.ChoiceIndex];
+            panels[tab.ChoiceIndex] = result;
+        }
+        if (Children.Length != 0)
+        {
+            result.Children = new RenderNode[Children.Length];
+            for (int i = 0; i < Children.Length; i++)
+                result.Children[i] = Children[i].CopyForMount(group);
+        }
         return result;
     }
 
@@ -98,7 +118,8 @@ public sealed partial class RenderNode
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
     internal ElementLayout Layout { get => _design.Layout; init => _design.Layout = value; }
     internal VirtualListDefinition? VirtualList { get; init; }
-    internal ScrollPosition? ScrollPosition { get; init; }
+    internal ScrollPosition? ScrollPosition { get; set; }
+    internal bool UsesSharedScrollPosition { get; init; }
     internal Delegate? Drawing { get; init; }
     internal Func<ElementPointerPosition, bool>? ContainsPoint { get; init; }
     internal Action<ElementPointerEvent>? PointerHandler { get; init; }
@@ -129,14 +150,40 @@ public sealed partial class RenderNode
         static Action BindClick(Action<int> click, int item) => () => click(item);
     }
 
+    // Small UI containers avoid a second collection. Large sibling sets get a
+    // lazy ordinal index; weak ownership follows the lifetime of the list.
+    private const int SiblingIndexThreshold = 32;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<List<RenderNode>, HashSet<string>>
+        SiblingIndices = new();
+
+    internal static void InvalidateChildIndex(List<RenderNode> siblings) => SiblingIndices.Remove(siblings);
+
     internal static void AddChild(List<RenderNode> siblings, RenderNode node)
     {
         node._id ??= string.Create(System.Globalization.CultureInfo.InvariantCulture, $"@auto:{siblings.Count}");
-        foreach (var sibling in siblings)
+        bool unique;
+        if (siblings.Count >= SiblingIndexThreshold)
         {
-            if (StringComparer.Ordinal.Equals(sibling.Id, node.Id))
-                throw new InvalidOperationException($"An element named '{node.Id}' already exists in this parent.");
+            if (!SiblingIndices.TryGetValue(siblings, out var index))
+            {
+                index = new HashSet<string>(siblings.Count, StringComparer.Ordinal);
+                foreach (var sibling in siblings) index.Add(sibling.Id);
+                SiblingIndices.Add(siblings, index);
+            }
+            unique = index.Add(node.Id);
         }
+        else
+        {
+            unique = true;
+            foreach (var sibling in siblings)
+                if (StringComparer.Ordinal.Equals(sibling.Id, node.Id))
+                {
+                    unique = false;
+                    break;
+                }
+        }
+        if (!unique)
+            throw new InvalidOperationException($"An element named '{node.Id}' already exists in this parent.");
 
         siblings.Add(node);
     }

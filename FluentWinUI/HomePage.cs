@@ -72,10 +72,10 @@ public sealed partial class HomePage : FluentPage
     private void SetCanSave(bool? value) => _canSave = value == true;
     private bool CanSave() => _canSave;
 
-    private void ShowNotification()
+    private async Task ShowNotification()
     {
         if (!FluentNotification.Show("FluentWinUI", "Pulsa para abrir la galería.", "open-gallery"))
-            ShowMessage("Notificación", "Windows no pudo mostrar la notificación.");
+            await ShowMessageAsync("Notificación", "Windows no pudo mostrar la notificación.");
     }
 
     private void OpenPopupExample() => ShowPopup(Panel("popup-example").Width(208).Padding(10).VStack(6)
@@ -144,14 +144,14 @@ public sealed partial class HomePage : FluentPage
 
     private static void ButtonStyle(FluentElement button) => button.Font(14, TextWeight.SemiBold).Ripple();
 
-    private void SaveExample() => ShowMessage("Guardar", "El botón sólido recibió el clic.");
-    private void ShowPreview() =>
-        ShowMessage("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible.");
+    private Task SaveExample() => ShowMessageAsync("Guardar", "El botón sólido recibió el clic.");
+    private Task ShowPreview() =>
+        ShowMessageAsync("Vista previa", "El fondo cambia al pasar el puntero, con el borde siempre visible.");
 
-    private void RestoreBackend()
+    private Task RestoreBackend()
     {
         RenderBackend = FluentRenderBackend.Auto;
-        ShowMessage("Restaurar", "Backend automático activado.");
+        return ShowMessageAsync("Restaurar", "Backend automático activado.");
     }
 
     private static FluentElement MaterialSample(string id, string title, float amount, bool acrylic)
@@ -213,7 +213,16 @@ public sealed partial class HomePage : FluentPage
 
     private static string RowLabel(int index) => $"Elemento {index + 1:D6}";
     private void SelectActivity(int index) =>
-        ShowMessage("Lista virtualizada", $"Seleccionaste el elemento {index + 1:D6}.");
+        _ = ObserveSelectionDialogAsync(index);
+
+    private async Task ObserveSelectionDialogAsync(int index)
+    {
+        // VirtualTextList's callback is synchronous. This bridge observes the
+        // task itself, instead of leaking an async-void exception to WinUI.
+        try { await ShowMessageAsync("Lista virtualizada", $"Seleccionaste el elemento {index + 1:D6}."); }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { System.Diagnostics.Trace.TraceError("Selection dialog failed: {0}", error); }
+    }
 
     private static FluentElement ActivityRow(ThemeColor color) =>
         Button("row").TextAlign(TextAlignment.Left).Font(14).BorderRadius(0)
@@ -254,6 +263,8 @@ public sealed partial class HomePage : FluentPage
             $"\nCaché de GPU de Skia: {GpuCacheBytes / 1048576d:F2} MiB";
         if (GpuInitializationError is string error)
             report += $"\nInicio de GPU: {error}";
+        if (LastRenderError is { } renderingError)
+            report += $"\nDibujo: {renderingError.Message}";
         if (GpuRendererName is string renderer)
             report += $"\nControlador: {renderer}";
         if (GpuSelectionDetail is string selection)
@@ -261,8 +272,6 @@ public sealed partial class HomePage : FluentPage
 
         return report;
     }
-
-    private async void ShowMessage(string title, string content) => await ShowMessageAsync(title, content);
 
     private async Task ShowMessageAsync(string title, string content)
     {

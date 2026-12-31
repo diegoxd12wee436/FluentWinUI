@@ -23,7 +23,7 @@ public partial class FluentElement
         return element;
     }
 
-    private RenderNode CreateTabs(FluentTab[] items, int selectedIndex, Action<int>? changed)
+    private RenderNode CreateTabs(FluentTab[] items, int selectedIndex, Action<int>? changed, bool asTemplate)
     {
         var panels = new RenderNode[items.Length];
         var selection = new ChoiceSelection(items.Length, selectedIndex, changed) { TabPanels = panels };
@@ -41,15 +41,15 @@ public partial class FluentElement
             stripParent.Add(tab);
 
             var panel = Panel($"tab-panel-{suffix}").VStack(0)
-                .Visibility(() => selection.SelectedIndex == index ? ElementVisibility.Visible : ElementVisibility.Collapsed)
-                .Child(items[index].Content).CreateNode();
+                .Child(items[index].Content).CreateNode(asTemplate);
             panel.TabPanelOwner = tab;
             panels[index] = panel;
         }
 
-        var children = new List<RenderNode> { strip.CreateNode() };
+        // The tab header nodes were freshly created and joined to this group.
+        var children = new List<RenderNode> { strip.CreateNode(selection.Options) };
         children.AddRange(panels);
-        AddExtraChildren(children);
+        AddExtraChildren(children, asTemplate);
         return selection.Owner = CreateNode(children.ToArray(), selection);
     }
 }

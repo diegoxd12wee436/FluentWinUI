@@ -209,6 +209,8 @@ public sealed class ElementControl
     internal ChoiceSelection? ChoiceSelection { get; private set; }
     internal int ChoiceIndex { get; private set; }
 
+    internal ElementControl Copy() => (ElementControl)MemberwiseClone();
+
     internal void JoinChoiceGroup(ChoiceSelection group, int index)
     {
         ChoiceSelection = group;
