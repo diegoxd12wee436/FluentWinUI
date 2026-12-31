@@ -78,6 +78,22 @@ internal static partial class Program
         int profileOpens = 0;
         CanteraLayout().Apply(scene);
 
+        foreach (var width in new[] { 413, 414, 415, 693, 694, 695 })
+        {
+            scene.Arrange(width + 156, 700, renderer);
+            Require(HasBox(scene, "expedition-status") == (width >= 414) &&
+                HasBox(scene, "pilot-card") == (width >= 694), "Cantera uses the inner width at each breakpoint.");
+        }
+        var alternatives = new RenderScene();
+        alternatives.Mount(FluentElement.Panel().VStack().Child(
+            FluentElement.Panel("compact").ShowBelow(400), FluentElement.Panel("full").ShowFrom(400)));
+        foreach (int width in new[] { 399, 400, 401, 399 })
+        {
+            alternatives.ArrangeBackground(width, 200, renderer);
+            Require(HasBox(alternatives, "compact") == (width < 400) &&
+                HasBox(alternatives, "full") == (width >= 400), "Complementary width rules must not overlap.");
+        }
+
         scene.Arrange(569, 700, renderer);
         Require(!HasBox(scene, "expedition-status") && !HasBox(scene, "pilot-card"),
             "Cantera's compact layout hides both secondary regions.");

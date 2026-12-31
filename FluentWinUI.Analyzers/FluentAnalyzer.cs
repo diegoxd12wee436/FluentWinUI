@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Linq;
+using FluentWinUI.Core;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -8,7 +9,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace FluentWinUI.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class FluentAnalyzer : DiagnosticAnalyzer
+public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
 {
     private static readonly DiagnosticDescriptor Range = new("FW0001", "Invalid Fluent value",
         "'{0}' must be {1}", "Safety", DiagnosticSeverity.Error, true);
@@ -24,7 +25,16 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Limits = new("FW0005", "Inverted size limits",
         "The maximum {0} must be at least the minimum", "Safety", DiagnosticSeverity.Error, true);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Range, Async, Drawing, Size, Limits];
+    private static readonly DiagnosticDescriptor DiscardedElement = new("FW0006", "Discarded Fluent element",
+        "The element created by '{0}' is discarded. Pass it to parent.Child(...), call .Apply(parent), or return it.",
+        "Safety", DiagnosticSeverity.Warning, true);
+
+    private static readonly DiagnosticDescriptor GridTemplate = new("FW0009", "Invalid grid template",
+        "Invalid Grid '{0}' at track {1}. Use comma-separated nonnegative sizes in DIPs, Auto, * or positive weights such as 2*.",
+        "Safety", DiagnosticSeverity.Error, true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
+        [Range, Async, Drawing, Size, Limits, DiscardedElement, LateChange, InvalidColor, GridTemplate, DuplicateSiblingId];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -34,8 +44,19 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
         {
             var element = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentElement");
             if (element == null) return;
+            var ui = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.UI");
+            start.RegisterOperationAction(ctx => CheckDiscardedElement(ctx, element, ui), OperationKind.ExpressionStatement);
+            RegisterSiblingIdChecks(start, element, ui);
             var responsive = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.ResponsiveLayout");
             var extensions = start.Compilation.GetTypeByMetadataName("FluentWinUI.Skia.SkiaDrawingExtensions");
+            RegisterColorChecks(start, element, extensions);
+            var editor = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentTextBox");
+            start.RegisterOperationAction(ctx =>
+            {
+                var walker = new CaptureWalker(ctx, element, editor, extensions);
+                foreach (var statement in ((IBlockOperation)ctx.Operation).Operations)
+                    walker.Visit(statement);
+            }, OperationKind.Block);
             var task = start.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
             var expensive = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
             foreach (string name in new[] { "SKPaint", "SKPath", "SKBitmap", "SKPictureRecorder", "SKFont" })
@@ -62,6 +83,8 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
                     return;
                 }
                 if (!IsOrDerivesFrom(type, element) && !Same(type, responsive)) return;
+                if (SingleLimit(method.Name) is { } limit)
+                    CheckChainedLimit(ctx, call, limit, element);
                 if (method.Name is "Width" or "Height" && call.Arguments.Length == 2 &&
                     call.Arguments.FirstOrDefault(a => a.Parameter?.Name == "min")?.Value.ConstantValue is
                         { HasValue: true, Value: double min } &&
@@ -90,6 +113,20 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
                         value = nullable.Operand;
                     if (!value.ConstantValue.HasValue) continue;
                     var constant = value.ConstantValue.Value;
+                    if (method.Name == "Grid" && argument.Parameter is { Name: "columns" or "rows",
+                        Type.SpecialType: SpecialType.System_String } trackParameter)
+                    {
+                        if (constant is null && trackParameter.Name == "rows") continue;
+                        var tracks = (constant as string ?? "").Split(',');
+                        for (int i = 0; i < tracks.Length; i++)
+                        {
+                            if (GridTrackSyntax.TryParse(tracks[i].Trim(), out _, out _)) continue;
+                            ctx.ReportDiagnostic(Diagnostic.Create(GridTemplate, value.Syntax.GetLocation(),
+                                trackParameter.Name, i + 1));
+                            break;
+                        }
+                        continue;
+                    }
                     if (constant is int integer && argument.Parameter?.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T })
                         constant = (double)integer;
                     string? expected = (method.Name, constant) switch
@@ -121,6 +158,44 @@ public sealed class FluentAnalyzer : DiagnosticAnalyzer
                     ctx.ReportDiagnostic(Diagnostic.Create(Size, syntax.GetLocation()));
             }, OperationKind.Invocation);
         });
+    }
+
+    private static void CheckDiscardedElement(OperationAnalysisContext context, INamedTypeSymbol element, INamedTypeSymbol? ui)
+    {
+        var expression = ((IExpressionStatementOperation)context.Operation).Operation;
+        if (expression is ISimpleAssignmentOperation { Target: IDiscardOperation } discard)
+            expression = discard.Value;
+
+        // Follow only the receiver. Arguments such as Text(...) in parent.Child(Text(...)) are consumed.
+        var current = expression;
+        while (true)
+        {
+            if (current is IConversionOperation { OperatorMethod: null } conversion)
+            {
+                current = conversion.Operand;
+                continue;
+            }
+            if (current.Type is not INamedTypeSymbol result || !IsOrDerivesFrom(result, element)) return;
+            if (current is IConditionalAccessOperation conditional)
+            {
+                current = conditional.Operation;
+                continue;
+            }
+            if (current is not IInvocationOperation call) return;
+
+            var method = call.TargetMethod;
+            if (method.IsStatic && (Same(method.ContainingType, element) || Same(method.ContainingType, ui)))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(DiscardedElement, expression.Syntax.GetLocation(), method.Name));
+                return;
+            }
+            if (call.Instance is { } receiver)
+                current = receiver;
+            else if (method.IsExtensionMethod && call.Arguments.Length > 0 && call.Arguments[0].IsImplicit)
+                current = call.Arguments[0].Value;
+            else
+                return;
+        }
     }
 
     private static void CheckHandler(OperationAnalysisContext context, IMethodSymbol method, IParameterSymbol parameter,

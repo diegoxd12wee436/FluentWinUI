@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../FluentWinUI.Core/FluentWinUI.Core.csproj" />
+    <ProjectReference Include="../../FluentWinUI.Skia/FluentWinUI.Skia.csproj" />
     <ProjectReference Include="../../FluentWinUI.Analyzers/FluentWinUI.Analyzers.csproj" />
     <ProjectReference Include="../../FluentWinUI.CodeFixes/FluentWinUI.CodeFixes.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />

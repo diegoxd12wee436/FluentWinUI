@@ -19,10 +19,10 @@ internal static class LauncherLayout
                 .Child(navigation, VStack("main",
                     Panel("header").Grid("*, Auto", gap: 0).Child(
                         brand,
-                        status.Width(187).Margin(left: Space.M).ShowAtWidth(w => w >= StatusMinimumWidth)),
+                        status.Width(187).Margin(left: Space.M).ShowFrom(StatusMinimumWidth)),
                     Panel("featured").Grid("*, Auto", gap: 0)
-                        .AtWidth(w => w < ProfileMinimumWidth, layout => layout.VStack())
-                        .Child(feature, profile.Margin(left: 13).ShowAtWidth(w => w >= ProfileMinimumWidth)),
+                        .StackBelow(ProfileMinimumWidth)
+                        .Child(feature, profile.Margin(left: 13).ShowFrom(ProfileMinimumWidth)),
                     journal,
                     sessionNote).Gap(13)));
 }

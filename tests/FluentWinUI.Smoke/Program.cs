@@ -33,6 +33,7 @@ internal static partial class Program
             CheckPointerAndRaster();
             CheckFluentApi();
             CheckModernApi();
+            CheckFluentDesign();
             CheckThemeColors();
             CheckDpiScales();
             CheckCustomDrawing();

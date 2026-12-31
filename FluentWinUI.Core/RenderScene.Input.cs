@@ -103,7 +103,8 @@ public sealed partial class RenderScene
             return null;
         if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null))
             return null;
-        return pressed.Control is null && !_hasEnabledRules ? pressed.Click : BindActivation(pressed);
+        return pressed.Control is null && pressed.AsyncAction is null && !_hasEnabledRules
+            ? pressed.Click : BindActivation(pressed);
     }
 
     private Action BindActivation(RenderNode node) => () => ActivateControl(node);

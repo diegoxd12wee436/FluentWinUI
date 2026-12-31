@@ -107,8 +107,8 @@ internal sealed partial class FluentSurface
         }
         if (_scene.Focused is { } node)
         {
-            if (args.Key is VirtualKey.Space or VirtualKey.Enter)
-                args.Handled = args.KeyStatus.WasKeyDown || _scene.Activate(node);
+            if (key is FluentKey.Space or FluentKey.Enter)
+                args.Handled = _scene.ActivateFocused(key.Value, args.KeyStatus.WasKeyDown);
             else if ((args.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.Home or VirtualKey.End) &&
                 _scene.MoveDropdownFocus(args.Key is VirtualKey.Up or VirtualKey.Home, args.Key is VirtualKey.Home or VirtualKey.End))
             {

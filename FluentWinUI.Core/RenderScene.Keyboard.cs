@@ -2,6 +2,10 @@ namespace FluentWinUI.Core;
 
 public sealed partial class RenderScene
 {
+    /// <summary>Handles Enter and Space after custom key handlers, suppressing automatic repeats.</summary>
+    public bool ActivateFocused(FluentKey key, bool repeat = false) =>
+        key is FluentKey.Enter or FluentKey.Space && Focused is { } node && (repeat || Activate(node));
+
     /// <summary>Runs the focused element's handler, if it registered the key.</summary>
     public bool HandleKey(FluentKey key, bool repeat = false)
     {

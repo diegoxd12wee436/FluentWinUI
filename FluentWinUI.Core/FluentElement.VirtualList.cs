@@ -37,6 +37,18 @@ public partial class FluentElement
         }, indices);
     }
 
+    /// <summary>Snapshots plain, read-only labels and virtualizes uniform rows by position.
+    /// Repeated labels are allowed. Each nonblank label supplies its accessible name.
+    /// Use List with a stable key when state must follow a reordered item.</summary>
+    public static FluentElement TextRows(string id, IEnumerable<string> items, double height)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var labels = items.ToArray();
+        if (Array.IndexOf(labels, null) >= 0)
+            throw new ArgumentException("Row labels cannot be null.", nameof(items));
+        return VirtualTextList(id, labels.Length, height, index => labels[index], UI.Text("", id));
+    }
+
     public static FluentElement TextList(string id, int count, double height, Func<int, string> label,
         FluentElement row, FluentElement? alternate = null, Action<int>? onClick = null) =>
         VirtualTextList(id, count, height, label, row, alternate, onClick);

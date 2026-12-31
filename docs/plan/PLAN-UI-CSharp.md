@@ -6,7 +6,7 @@
 
 ![Tarjeta Cantera Studio renderizada por FluentWinUI y Skia con una onda multicolor, un interruptor y un botón de borde cónico.](FluentWinUI-Muestra.png)
 
-La tarjeta se dibujó con el motor actual. El botón usa un gradiente cónico animado sobre un panel exterior y un botón interior. La onda es sintética. El clic cambia el texto a «Mezcla guardada» para comprobar el estado. Es una demostración visual sin captura ni escritura de audio.
+La imagen original usaba un panel exterior y un botón interior. Desde el Goal 4 la muestra ejecutable usa un único botón con `ConicBorder`. La onda es sintética. El clic cambia el texto a «Mezcla guardada» sin capturar ni escribir audio. Las secciones 1–6 describen la revisión inicial. Consulta el registro final para los resultados actuales.
 
 | Qué se comprobó | Qué cambia en la decisión |
 | --- | --- |
@@ -256,22 +256,71 @@ La muestra escribe `artifacts/ui-review/CanteraStudio.png`. El parámetro `--mea
 
 ## 7. Orden de trabajo recomendado
 
-Cada fila es una sesión independiente. Las referencias a pasos corresponden al [registro de trabajo](GOAL-FLUENTWINUI.md). Este documento no marca como terminadas esas tareas.
+Cada Goal agrupa dos objetivos consecutivos. El registro al final distingue los resultados medidos de las propuestas originales.
 
 | Turno | Entrega | Evidencia para cerrarla |
 | --- | --- | --- |
-| 1 · Paso 2 | Matriz de etiqueta e ID para `Button` y `Checkbox` antes de modificar sobrecargas. | Ambos imports, argumentos con nombre, iconos, duplicados, traducción y reordenación. Comparar texto, ID, foco y acción. |
-| 2 · Paso 3 | Notificación de fallos de acciones a nivel de página. | Una notificación por fallo y cancelación silenciosa. |
-| 3 · Paso 4 | Ruta de estado directo y dependencias condicionales. | Mostrar, ocultar y desmontar sin sondeo residual. Conservar campos normales y `Bind`. |
-| 4 · Paso 5 | Ensayo controlado XAML/C# con generación por IA. | Publicar intentos, tokens hasta que compile, semántica y capturas. Usar la sección 2 como referencia de sintaxis. |
-| 5 · Paso 7a, piloto | Conservar el tipo tras los modificadores que fallaron. | Compilar las 15 cadenas en el mismo orden y extender el banco a casillas, selección, editor y deslizador. |
-| 6 · API básica | Probar `ShowFrom`, `ShowBelow` y `StackBelow` en Cantera. | Vista adaptable sin lambdas en los puntos de quiebre, sin cambios de geometría. |
-| 7 · Listas | Prototipo de `TextRows` sobre virtualización existente. | Comparar altura, desplazamiento, accesibilidad, bytes y tokens con `List` y `TextList`. |
-| 8 · Pintura | Borde cónico animado. | Un solo botón accesible, capturas a distintas escalas, clic en el borde y reloj detenido fuera de pantalla. |
-| 9 · Estados visuales | Usar el interruptor día/noche como piloto de partes visuales. | Un único control, mismos eventos y ninguna capa decorativa en el orden de tabulación. |
-| 10 · Paso 8a | Guía corta y ejemplos progresivos. | Compilar y montar todos los fragmentos de uso básico sin lambdas. Distinguir propuestas de métodos disponibles. |
+| ✓ 1 · Paso 2 | Matriz de etiqueta e ID para `Button` y `Checkbox` antes de modificar sobrecargas. | Ambos imports, argumentos con nombre, iconos, duplicados, traducción y reordenación. Comparar texto, ID, foco y acción. |
+| ✓ 2 · Paso 3 | Notificación de fallos de acciones a nivel de página. | Una notificación por fallo y cancelación silenciosa. |
+| ✓ 3 · Paso 4 | Ruta de estado directo y dependencias condicionales. | Mostrar, ocultar y desmontar sin sondeo residual. Conservar campos normales y `Bind`. |
+| ✓ 4 · Paso 5 | Ensayo controlado XAML/C# con generación por IA. | Publicar intentos, tokens hasta que compile, semántica y capturas. Usar la sección 2 como referencia de sintaxis. |
+| ✓ 5 · Paso 7a, piloto | Conservar el tipo tras los modificadores que fallaron. | Compilar las 15 cadenas en el mismo orden y extender el banco a casillas, selección, editor y deslizador. |
+| ✓ 6 · API básica | Probar `ShowFrom`, `ShowBelow` y `StackBelow` en Cantera. | Vista adaptable sin lambdas en los puntos de quiebre, sin cambios de geometría. |
+| ✓ 7 · Listas | `TextRows` sobre virtualización existente. | Altura, desplazamiento, accesibilidad, bytes y tokens comparados con `List` y `TextList`. |
+| ✓ 8 · Pintura | Borde cónico animado. | Un botón, cuatro escalas, clic en el borde y reloj detenido fuera de pantalla. |
+| ✓ 9 · Estados visuales | Interruptor día/noche con partes personalizables. | Un único control, mismos eventos y ninguna capa decorativa en el orden de tabulación. |
+| ✓ 10 · Paso 8a | Guía corta y ejemplos progresivos. | Cinco vistas compiladas y montadas sin lambdas. |
 
 Las tareas 6a–6f de análisis estático se pueden intercalar cuando cada contrato sea estable. Mantener las pruebas del host y el trabajo de rendimiento en su itinerario independiente. Antes de distribuir, probar la aplicación desde un consumidor limpio.
 
 **Límites de la revisión.** Se revisaron la superficie pública, el código de composición, estado, entrada, renderizado, host, documentación, analizador y pruebas relevantes. Las comprobaciones originales del analizador figuran en el registro anterior. En esta revisión se usaron paquetes locales, sin auditoría en línea de NuGet. No se abrió una ventana de WinUI ni se automatizó Narrador, IME o hardware gráfico. El trabajo local previo de raster y GPU queda fuera de estas entregas.
+
+## Registro de ejecución · 30 de diciembre de 2026
+
+### Goal 1 · Etiquetas e identidad y errores de página
+
+Se probó primero el contrato heredado con ambos imports estáticos. Se conservan los IDs posicionales de `Button` y las casillas heredadas. Para indicar una etiqueta sin acción ya funcionan `Button(text: "Guardar")` y `UI.Button("Guardar", id: "save")`. Los IDs explícitos conservan el foco al traducir y reordenar. Los duplicados siguen siendo errores. Para `Checkbox` con estado inicial se probó `text:`.
+
+`FluentPage.ActionFailed` comunica el nodo y la excepción de una activación sin observador local. Las pruebas de escena comprobaron prioridad local, cancelación y fallo tras desmontar. Pasaron Smoke, la guía, las 35 ubicaciones de FW0002, 23 controles válidos, cuatro correcciones y la compilación x64 (0 errores y 0 advertencias).
+
+### Goal 2 · Estado condicional y comparación de generación
+
+Las lecturas de `State.Value` durante texto, visibilidad y carrusel registran dependencias por propiedad y por pasada de layout. Smoke comprobó cambio de rama, desconexión, visibilidad, `Bind` y campos ordinarios. Si la misma expresión combina campos normales y estados, usar `.PollBindings()` para observar también esos campos.
+
+[Ensayo](../../benchmarks/UI-GENERATION.md) con tres enunciados, seis fragmentos generados, 149 tokens de código C# y 230 XAML con o200k_base. Ambos proyectos compilaron al primer intento. Se comprobó la semántica en Core y se compiló WinUI sin abrir su ventana. Es un piloto en una sola sesión.
+
+### Goal 3 · Encadenamiento tipado y diseño adaptable
+
+Se conservaron las firmas del motor y se añadieron reenviadores tipados para todas las sobrecargas de los ocho modificadores afectados. El método de instancia sigue teniendo prioridad frente a una extensión. Se mantuvo el patrón actual en este piloto, sin añadir un generador. Roslyn compiló 75 cadenas (15 estilos × 5 controles) y se repitieron todas las pruebas de la guía y Smoke.
+
+Cantera usa `ShowFrom` y `StackBelow` en lugar de las cuatro lambdas. `ShowBelow` complementa `ShowFrom` sin solapamiento. Se comprobaron los anchos interiores 413/414/415 y 693/694/695 DIPs, vuelta al ancho compacto, geometría, identidad y foco.
+
+### Goal 4 · Listas y borde cónico
+
+[Smoke](../../tests/FluentWinUI.Smoke/Program.FluentDesign.cs) en Release, 10.000 cadenas ya creadas, 36 DIPs por fila y 144 de alto. Las tres variantes mantienen cuatro filas completas visibles y el foco del contenedor al saltar al centro, al final y de vuelta. Las etiquetas virtuales de lectura exponen su texto no vacío a la automatización salvo que tengan nombre explícito. Se comprobaron duplicados, captura de los datos, rechazo de nulos y vaciado.
+
+| Variante | Tokens | 16 construcciones (B) | Retención estimada de los 16 árboles (B) | 128 pasos de una fila (B) |
+| --- | ---: | ---: | ---: | ---: |
+| List | 41 | 7.111.168 | 7.064.864 | 316.632 |
+| TextList | 32 | 58.256 | 34.120 | 48.128 |
+| TextRows | 14 | 1.339.024 | 1.314.480 | 47.104 |
+
+Se midieron asignaciones del hilo con `GC.GetAllocatedBytesForCurrentThread` y la diferencia del montón administrado tras dos llamadas a `GC.GetTotalMemory(true)` manteniendo vivos los árboles. La retención es aproximada. El desplazamiento incluye `Arrange` tras 32 pasos de calentamiento. Se excluyen memoria nativa, GPU y RAM total. `TextList` consulta por índice y evita la copia de datos. `TextRows` copia referencias una vez y conserva posiciones. Para seguir la identidad al reordenar, usar `List` y claves estables.
+
+Recuento con `o200k_base`, LF sin salto final, datos e imports compartidos. Se usaron el bloque de lista de la sección 2, la expresión de `TextRows` de la sección 3 y estas dos líneas juntas para `TextList`.
+
+```csharp
+TextList("names", Names.Length, 36, Label, Text("")).Height(144)
+static string Label(int i) { return Names[i]; }
+```
+
+[Prueba del borde](../../tests/FluentWinUI.Smoke/Program.Gradients.cs) con `-- --capture` al final del comando de Smoke. `artifacts/ui-review/ConicBorder.png` agrupa 0°, 90°, 180°, 270° y foco por columnas y 100, 125, 150 y 200 % por filas. Se revisaron los píxeles y la captura. El foco se dibuja hacia dentro porque antes cubría el gradiente. Se comprobó un único botón nombrado, clic a 1 DIP del extremo, deshabilitación, radios distintos, recorte, movimiento reducido y salida del viewport. En la escena, la liberación del puntero, Intro y Espacio notificaron `ActionFailed` una vez por fallo. Se comprobó también la repetición de tecla, el observador local, la cancelación y el desmontaje. Se ejercitaron las rutas del motor sin inyectar eventos del sistema ni ejecutar Narrador.
+
+### Goal 5 · Interruptor día y noche y guía
+
+`Toggle("night").Text("Modo nocturno").DayNight()` usa el patrón Toggle del host. El valor activo representa la noche. `ToggleColors(on, off)` define los cielos, `ToggleSize` ajusta la geometría y `DayNight(sun, moon, clouds, stars)` permite personalizar cada adorno por nombre. Un color de indicador compartido en `ToggleColors` tiene prioridad sobre ambos discos. [Skia](../../FluentWinUI.Skia/SkiaRenderer.DayNight.cs) pinta fondo, halos, estrellas, nubes, indicador y contorno dentro de un único control. El foco se dibuja al final. Toda la transición usa el progreso del interruptor existente.
+
+Smoke verificó una caja, un nombre, una parada de tabulación, cambio por puntero, Espacio e Intro, inversión sin salto, un evento por cambio, deshabilitación y reposo. Se reprodujo y corrigió el reinicio de la onda y del indicador al activar con movimiento reducido. Se revisó `artifacts/ui-review/DayNight.png` generado con `-- --capture` en día, transición con foco y noche. Con cada una de las dos paletas se midieron 0 B administrados en el hilo en 200 fotogramas raster al 200 % tras 40 de calentamiento, avanzando 15 ms por cuadro y alternando cada diez. No se midieron recursos nativos, consumo en GPU ni Narrador.
+
+La [guía](../../CHEATSHEET.md) pasó de 1.831 a 1.143 tokens con `o200k_base`, LF sin salto final. [Check-FluentApi](../../tests/Check-FluentApi.ps1) compiló las cinco clases juntas y montó cada vista por separado. Comprobó texto, guardado, cambio de modo con teclado, diseño compacto, desplazamiento de la lista, carrusel, visibilidad y ausencia de sondeo. [AGENTS.md](../../AGENTS.md) remite a las cinco reglas iniciales.
 

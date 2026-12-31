@@ -3,6 +3,11 @@ namespace FluentWinUI.Core;
 /// <summary>Factories for static layouts. Pass a stable ID for items that can move.</summary>
 public static class UI
 {
+    /// <summary>Use Button(text: "Save") or UI.Button("Save") for a visible label without an action.
+    /// The by-value FluentElement.Button(id) remains preferred for positional legacy calls.</summary>
+    public static FluentElement Button(in string text, string? id = null) =>
+        FluentElement.Button(id ?? text).Text(text);
+
     /// <summary>Creates a checkbox with a visible label and uses the label as its ID.</summary>
     public static FluentCheckbox Checkbox(string text) => Checkbox(text, id: text);
 

@@ -121,6 +121,21 @@ public partial class FluentElement
         return this;
     }
 
+    /// <summary>Draws a centered conic border inside the element, clockwise from the right.</summary>
+    public FluentElement ConicBorder(double width, double angle, params ReadOnlySpan<GradientStop> stops) =>
+        SetConicBorder(width, new(GradientKind.Conic, (.5, .5), 1, angle, null, stops));
+
+    /// <summary>Animates the border angle using the scene clock without moving the control.</summary>
+    public FluentElement ConicBorder(double width, Motion angle, params ReadOnlySpan<GradientStop> stops) =>
+        SetConicBorder(width, new(GradientKind.Conic, (.5, .5), 1, 0, angle, stops));
+
+    private FluentElement SetConicBorder(double width, ElementGradient gradient)
+    {
+        _border = CreateBorder(default, width, BorderLineStyle.Solid) with { Gradient = gradient };
+        _borderToken = null;
+        return this;
+    }
+
     private static ElementBorder CreateBorder(UiColor color, double width, BorderLineStyle lineStyle)
     {
         if (!Enum.IsDefined(lineStyle))

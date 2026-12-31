@@ -46,9 +46,37 @@ static class GuideProbe
             throw new InvalidOperationException("Legacy checkbox IDs must not become visible labels.");
         compatibility.Unmount();
         var scene = new RenderScene();
-        scene.Mount(LibraryExample.Build(() => Task.CompletedTask));
         RenderNode Node(string id) => scene.Boxes.ToArray().Single(b => b.Node.Id == id).Node;
+        LayoutBox Box(string id) => scene.Boxes.ToArray().Single(b => b.Node.Id == id);
+        void Show(FluentElement view)
+        {
+            scene.Unmount();
+            scene.Mount(view);
+            scene.Arrange(800, 1800);
+            if (scene.NeedsBindingPoll) throw new InvalidOperationException("Unexpected polling in the guide.");
+        }
+        Show(new Inicio().Build());
+        if (Node("libro").Text != "Atlas") throw new InvalidOperationException("Missing initial book.");
+        Show(new Ficha().Build());
+        if (Node("estado").Text != "Pendiente" || !scene.Activate(Node("save")))
+            throw new InvalidOperationException("Missing save action.");
         scene.Arrange(800, 1800);
+        if (Node("estado").Text != "Guardado") throw new InvalidOperationException("Save did not update state.");
+        Show(new Lectura().Build());
+        if (Node("modo").Text != "Día" || Box("modo").Bounds.X < Box("night").Bounds.Right ||
+            !scene.MoveFocus(false) || !scene.ActivateFocused(FluentKey.Space))
+            throw new InvalidOperationException("Day/night keyboard activation failed.");
+        scene.Arrange(320, 600);
+        if (Node("modo").Text != "Noche" || Node("night").Control?.IsChecked != true ||
+            Box("modo").Bounds.Y < Box("night").Bounds.Bottom)
+            throw new InvalidOperationException("Compact day/night layout failed.");
+        Show(new Catalogo().Build());
+        if (Node("libros-0").Text != "Atlas" || !scene.ScrollTo(Node("libros"), 36))
+            throw new InvalidOperationException("The guide's catalog should scroll.");
+        scene.Arrange(800, 1800);
+        if (Node("libros-2").Text != "Cuaderno" || scene.ScrollViewports[0].Offset != 36)
+            throw new InvalidOperationException("Last catalog row missing.");
+        Show(new Biblioteca().Build());
         if (Node("current").Text != "Atlas" || Node("Acepto").Text != "Acepto" ||
             Node("progress").Control?.Value != 35 || !scene.Activate(Node("Siguiente")))
             throw new InvalidOperationException("Initial controls or navigation failed.");
@@ -56,7 +84,7 @@ static class GuideProbe
         if (Node("current").Text != "Bitácora" || !scene.Activate(Node("details")))
             throw new InvalidOperationException("Carousel navigation failed.");
         scene.Arrange(800, 1800);
-        if (scene.Boxes.ToArray().Any(b => b.Node.Id == "covers"))
+        if (scene.Boxes.ToArray().Any(b => b.Node.Id == "covers") || scene.NeedsBindingPoll)
             throw new InvalidOperationException("Visibility did not follow checkbox state.");
         scene.Unmount();
     }
@@ -67,19 +95,47 @@ $negative = @'
 static class InvalidExamples
 {
     static async void Unsafe() => await Task.Yield();
+    static void Use(FluentElement element) { }
     static void Build()
     {
-        Panel("grow").Grow(-1);
-        Panel("grid").AutoGrid(0);
-        Panel("padding").Padding(x: -1);
-        ValueSlider("step", 20, step: 0);
-        ValueSlider("value", double.NaN);
-        ValueSlider("range", 5, max: 3, min: 4);
-        Slider("legacy", 2, 2, 1, 2);
-        Panel("width").Width(min: 10, max: 5);
-        TextBox("input", "Name").Height(max: 4, min: 6);
-        Button("run").OnClick(Unsafe);
-        Button("unsafe", Unsafe);
+        Use(Panel("grow").Grow(-1));
+        Use(Panel("grid").AutoGrid(0));
+        Use(Panel("padding").Padding(x: -1));
+        Use(ValueSlider("step", 20, step: 0));
+        Use(ValueSlider("value", double.NaN));
+        Use(ValueSlider("range", 5, max: 3, min: 4));
+        Use(Slider("legacy", 2, 2, 1, 2));
+        Use(Panel("width").Width(min: 10, max: 5));
+        Use(TextBox("input", "Name").Height(max: 4, min: 6));
+        Use(Panel().MinWidth(200).MaxWidth(100));
+        Use(Toggle("bounds").MaxHeight(20).Padding(4).MinHeight(40));
+        Use(Panel().MaxWidth(40).MinWidth(40).MinHeight(80));
+        Use(Button("run").OnClick(Unsafe));
+        Use(Button("unsafe", Unsafe));
+        Text("forgotten");
+        Button("lost").Padding(8);
+        var parent = Panel("root");
+        parent.Width(10);
+        Text("attached").Apply(parent);
+        var label = Text("initial");
+        label.Font(14);
+        label.Apply(parent);
+        label.Text("too late");
+        var toggle = Toggle("mode");
+        parent.Child(toggle);
+        parent.Padding(4);
+        toggle.OnChange(value => { });
+        var colors = Panel("colors");
+        colors.Background("#FFF");
+        colors.Gradient(90, "#123456", "#GGGGGG");
+        colors.ConicBorder(2, 0, ("#80000000", 0), ("red", 1));
+        colors.Text("#FFF").Color("#aAbBcC").Hover(bg: null).Border(ThemeColor.Focus);
+        var grid = Panel("tracks");
+        grid.Grid("1fr, 200");
+        grid.Grid("Auto, 2*", rows: "0*");
+        grid.Grid("0, Auto, *, 2*", rows: "24, *");
+        Use(Panel("duplicates").Child(Button("duplicate"), TextBox("duplicate", "Name")));
+        Use(UI.VStack(UI.Text("One", id: "badge"), UI.Caption("Two", id: "badge")));
     }
 }
 #endif
@@ -92,7 +148,7 @@ if ($LASTEXITCODE -ne 0) { throw 'The cheat sheet failed at runtime.' }
 $errors = dotnet build $project -c Release --no-restore -p:NegativeTests=true -v:quiet 2>&1
 if ($LASTEXITCODE -eq 0) { throw 'The invalid examples compiled.' }
 $diagnostics = $errors | Select-String 'error [A-Z]+\d+' | ForEach-Object { $_.Line } | Sort-Object -Unique
-$expected = @{ FW0001 = 7; FW0002 = 2; FW0005 = 2 }
+$expected = @{ FW0001 = 7; FW0002 = 2; FW0005 = 4; FW0006 = 2; FW0007 = 2; FW0008 = 3; FW0009 = 2; FW0010 = 2 }
 foreach ($code in $expected.Keys) {
     if (@($diagnostics | Select-String "error $code").Count -ne $expected[$code]) {
         $diagnostics | Select-Object -First 12
@@ -103,4 +159,4 @@ $count = ($expected.Values | Measure-Object -Sum).Sum
 if ($diagnostics.Count -ne $count) { throw "Unexpected diagnostics: $diagnostics" }
 Write-Output "PASS. Compiled and exercised $($blocks.Count) C# blocks and verified $count analyzer diagnostics."
 dotnet run --project (Join-Path $PSScriptRoot 'FluentWinUI.AnalyzerTests/FluentWinUI.AnalyzerTests.csproj') -c Release
-if ($LASTEXITCODE -ne 0) { throw 'The event analyzer or its code fixes failed.' }
+if ($LASTEXITCODE -ne 0) { throw 'Analyzer diagnostics or code fixes failed.' }

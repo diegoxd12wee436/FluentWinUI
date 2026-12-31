@@ -57,14 +57,13 @@ sealed class Studio
 
     FluentElement SaveButton()
     {
-        return Panel().Size(184, 52).Overlay().Padding(2).BorderRadius(26)
-            .ConicGradient(Motion.Loop(0, 360, 3), (.5, .5),
+        return Button("Guardar mezcla", Save, id: "save").Text(label)
+            .Size(184, 52).BorderRadius(26).Background("#121A30")
+            .ConicBorder(2, Motion.Loop(0, 360, 3),
                 ("#64F9D5", 0), ("#34567D", .16), ("#9982FF", .46),
                 ("#DEACFF", .53), ("#393567", .74), ("#64F9D5", 1))
-            .Child(Button("Guardar mezcla", Save, id: "save").Text(label)
-                .Size(180, 48).BorderRadius(24).Background("#121A30")
-                .Color("#F3F6FF").Font(16, TextWeight.SemiBold)
-                .Hover("#233553").Pressed("#2C4267").Animate());
+            .Color("#F3F6FF").Font(16, TextWeight.SemiBold)
+            .Hover("#233553").Pressed("#2C4267").Animate();
     }
 
     static FluentElement Icon()

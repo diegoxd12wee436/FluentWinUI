@@ -1,7 +1,13 @@
 namespace FluentWinUI.Core;
 
-public enum ToggleVariant { Classic, Compact, Pill, Square, Outline, Soft, Bold, Minimal, Segmented, Contrast }
+public enum ToggleVariant { Classic, Compact, Pill, Square, Outline, Soft, Bold, Minimal, Segmented, Contrast, DayNight }
 public enum ControlKind { Toggle, Slider, Checkbox, Radio, Dropdown, Tab, ProgressBar, ProgressRing }
+
+internal sealed record DayNightParts(UiColor Sun, UiColor Moon, UiColor Clouds, UiColor Stars)
+{
+    internal static readonly DayNightParts Default = new(new(255, 201, 52), new(220, 229, 248),
+        new(255, 255, 255), new(247, 249, 255));
+}
 
 internal readonly record struct ToggleAppearance(UiColor? On, UiColor? Off, UiColor? Thumb,
     float? Width, float? Height, float? Radius, float? ThumbInset)
@@ -25,7 +31,11 @@ public partial class FluentElement
         var element = new FluentToggle(id);
         element.AsButton();
         element._controlFactory = () => new(ControlKind.Toggle, element._variant, 0, 1, 1,
-            isOn ? 1 : 0, element._valueChanged) { ToggleAppearance = element._toggleAppearance };
+            isOn ? 1 : 0, element._valueChanged)
+        {
+            ToggleAppearance = element._toggleAppearance,
+            DayNight = element.Parts
+        };
         return element;
     }
 
@@ -180,6 +190,7 @@ public sealed class ElementControl
     public string? GetDropdownLabel(int index) => DropdownItems?[index];
     internal Func<double?>? ProgressSource { get; init; }
     internal ToggleAppearance ToggleAppearance { get; init; }
+    internal DayNightParts? DayNight { get; init; }
     internal (float Width, float Height, float Radius, float Inset, bool Outlined) ToggleMetrics => Variant switch
     {
         ToggleVariant.Compact => (31, 16, 8, 2, false),
@@ -191,6 +202,7 @@ public sealed class ElementControl
         ToggleVariant.Minimal => (34, 12, 6, 1, true),
         ToggleVariant.Segmented => (50, 20, 5, 2, true),
         ToggleVariant.Contrast => (48, 25, 12, 4, true),
+        ToggleVariant.DayNight => (72, 32, 16, 3, false),
         _ => (44, 22, 11, 3, false)
     };
     internal string[]? DropdownItems { get; init; }

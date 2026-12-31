@@ -62,8 +62,98 @@ internal static partial class Program
         catch (ArgumentException) { }
 
         CheckAnimatedGradient(renderer);
+        CheckConicBorder(renderer);
         CheckGradientScrollOcclusion(renderer);
         Console.WriteLine("Multipoint linear, radial and conic gradients passed at 100% and 200% DPI.");
+    }
+
+    private static void CheckConicBorder(SkiaRenderer renderer)
+    {
+        GradientStop[] stops = [("#FF0000", 0), ("#FF0000", .25), ("#00FF00", .25),
+            ("#00FF00", .5), ("#0000FF", .5), ("#0000FF", .75), ("#FFFF00", .75), ("#FFFF00", 1)];
+        SKColor[] colors = [SKColors.Red, SKColors.Yellow, SKColors.Blue, SKColors.Lime];
+        int calls = 0;
+        FluentElement Ring() => FluentElement.Button("ring").AutomationName("Guardar").OnClick(() => calls++)
+            .Size(112, 48).Background("#121A30").BorderRadius(20, 4, 14, 8)
+            .ConicBorder(2, Motion.Loop(0, 360, 4), stops);
+        using var sheet = new SKBitmap(1500, 540);
+        using var output = new SKCanvas(sheet);
+        output.Clear(new SKColor(42, 48, 66));
+        int row = 0;
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+        {
+            var clock = new TestClock();
+            var scene = new RenderScene(clock);
+            scene.Mount(Ring());
+            scene.Arrange(160, 96, renderer);
+            var box = FindBox(scene, "ring");
+            var b = box.Bounds;
+            using var bitmap = new SKBitmap((int)(160 * scale), (int)(96 * scale));
+            using var canvas = new SKCanvas(bitmap);
+            canvas.Scale(scale);
+            void Draw()
+            {
+                canvas.Clear(SKColors.Transparent);
+                renderer.Draw(canvas, scene);
+            }
+            SKColor Pixel(float x, float y) => bitmap.GetPixel((int)((b.X + x) * scale), (int)((b.Y + y) * scale));
+            for (int quarter = 0; quarter < 4; quarter++)
+            {
+                Draw();
+                Require(scene.HasActiveAnimations && Pixel(111, 30) == colors[quarter] &&
+                    Pixel(56, 24) == new SKColor(18, 26, 48) && Pixel(0, 0).Alpha == 0 &&
+                    Pixel(108, 4).Alpha == 255 && Pixel(109, 30) == new SKColor(18, 26, 48),
+                    $"Animated inner border, quarter {quarter}, scale {scale}, edge {Pixel(111, 30)}.");
+                output.DrawBitmap(bitmap, quarter * 300 + 150 - (b.X + 56) * scale,
+                    row * 135 + 67 - (b.Y + 24) * scale, SKSamplingOptions.Default);
+                clock.Advance(1000);
+            }
+            row++;
+            scene.PaintMotionEnabled = false;
+            Draw();
+            Require(!scene.HasActiveAnimations && Pixel(111, 30) == colors[0], "Reduced motion uses angle zero.");
+            float x = b.X + 1, y = b.Y + 24;
+            Require(scene.Boxes.Length == 1 && box.Node.AutomationName == "Guardar" &&
+                scene.PressPointer(x, y) && scene.Focused == box.Node, "The outer two DIPs belong to the same button.");
+            scene.ReleasePointer(x, y)?.Invoke();
+            Require(calls == row && !scene.MoveFocus(false), "One activation and one tab stop.");
+            Draw();
+            Require(Pixel(111, 30) == colors[0] && Pixel(108, 30) != new SKColor(18, 26, 48),
+                "The focus outline remains distinct from the animated ring.");
+            output.DrawBitmap(bitmap, 1350 - (b.X + 56) * scale, (row - 1) * 135 + 67 - (b.Y + 24) * scale,
+                SKSamplingOptions.Default);
+            scene.Unmount();
+            scene.PaintMotionEnabled = true;
+            scene.Mount(Ring().Enabled(false));
+            scene.Arrange(160, 96, renderer);
+            Require(!scene.MoveFocus(false) && !scene.PressPointer(x, y) &&
+                !scene.Activate(FindBox(scene, "ring").Node), "Disabled rings cannot be activated.");
+            scene.Unmount();
+            scene.Mount(FluentElement.Panel("clip").Size(112, 16).Child(Ring()));
+            scene.Arrange(160, 96, renderer);
+            Draw();
+            Require(scene.HasActiveAnimations && Pixel(1, 24).Alpha == 0, "Parent clips the lower border.");
+            scene.Arrange(160, 8, renderer);
+            Draw();
+            Require(!scene.HasActiveAnimations, "Leaving the viewport releases the border clock.");
+            scene.Unmount();
+        }
+        SaveReview(sheet, "ConicBorder");
+        foreach (Action invalid in new Action[] {
+            () => Ring().ConicBorder(-1, 0, stops), () => Ring().ConicBorder(1, double.NaN, stops),
+            () => Ring().ConicBorder(1, 0, ("#FFFFFF", .8), ("#000000", .2)) })
+        {
+            try { invalid(); throw new InvalidOperationException("Invalid conic border accepted."); }
+            catch (ArgumentException) { }
+        }
+    }
+
+    private static void SaveReview(SKBitmap sheet, string name)
+    {
+        if (!Environment.GetCommandLineArgs().Contains("--capture")) return;
+        Directory.CreateDirectory("artifacts/ui-review");
+        using var file = File.Create($"artifacts/ui-review/{name}.png");
+        Require(sheet.Encode(file, SKEncodedImageFormat.Png, 100), "Save the render review.");
     }
 
     private static void CheckAnimatedGradient(SkiaRenderer renderer)

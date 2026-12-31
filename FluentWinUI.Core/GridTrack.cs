@@ -1,8 +1,4 @@
-using System.Globalization;
-
 namespace FluentWinUI.Core;
-
-internal enum GridTrackKind { Fixed, Auto, Star }
 
 internal readonly record struct GridCell(int Row, int Column, int RowSpan, int ColumnSpan)
 {
@@ -22,20 +18,9 @@ internal readonly record struct GridTrack(GridTrackKind Kind, double Value)
         for (int i = 0; i < tokens.Length; i++)
         {
             string token = tokens[i];
-            if (token.Equals("Auto", StringComparison.OrdinalIgnoreCase))
-            {
-                tracks[i] = new(GridTrackKind.Auto, 0);
-                continue;
-            }
-
-            bool star = token.EndsWith('*');
-            string number = star ? token[..^1] : token;
-            if (token == "*")
-                number = "1";
-            if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ||
-                !double.IsFinite(value) || value > float.MaxValue || value < 0 || (star && value < float.Epsilon))
+            if (!GridTrackSyntax.TryParse(token, out var kind, out double value))
                 throw new ArgumentException($"Invalid grid track '{token}'. Use a size in DIPs, Auto, * or a positive star weight.", parameterName);
-            tracks[i] = new(star ? GridTrackKind.Star : GridTrackKind.Fixed, value);
+            tracks[i] = new(kind, value);
         }
         return tracks;
     }

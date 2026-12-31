@@ -25,7 +25,9 @@ public sealed class FluentAction
 
     /// <summary>Returns false for duplicate, detached, canceled or failed invocations.
     /// Check Error or observe state changes to handle failures.</summary>
-    public async Task<bool> InvokeAsync()
+    public Task<bool> InvokeAsync() => InvokeAsync(null, null);
+
+    internal async Task<bool> InvokeAsync(RenderNode? source, RenderScene? scene)
     {
         if (_detached || _current != null) return false;
         using var run = new CancellationTokenSource();
@@ -53,7 +55,8 @@ public sealed class FluentAction
         _current = null;
         Error = failure;
         Status = outcome;
-        if (failure != null && _changed is null) Trace.TraceError("Fluent action failed: {0}", failure);
+        if (failure != null && _changed is null && (source is null || scene?.ReportActionFailure(source, failure) != true))
+            Trace.TraceError("Fluent action failed: {0}", failure);
         Notify();
         return outcome == ActivationStatus.Succeeded;
     }

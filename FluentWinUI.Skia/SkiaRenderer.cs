@@ -205,7 +205,17 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         if (labelBounds.Width > 0 && labelBounds.Height > 0)
             DrawLabel(canvas, box, labelBounds, style);
         if (scene.Focused == box.Node)
-            DrawBorder(canvas, rect, style.Corners, new ElementBorder(style.FocusColor ?? scene.Palette[ThemeColor.Focus], 2));
+        {
+            var corners = style.Corners;
+            if (style.Border is { IsVisible: true, Gradient.Kind: GradientKind.Conic } border)
+            {
+                // Leave a DIP between decoration and focus when there is room for both.
+                float inset = Math.Clamp(border.Width + 1, 0, Math.Max(0, Math.Min(rect.Width, rect.Height) / 2 - 2));
+                corners = InsetCorners(rect, corners, inset);
+                rect.Inflate(-inset, -inset);
+            }
+            DrawBorder(canvas, rect, corners, new ElementBorder(style.FocusColor ?? scene.Palette[ThemeColor.Focus], 2));
+        }
         if (scaled)
             canvas.Restore();
         return scaled ? scale : 1;

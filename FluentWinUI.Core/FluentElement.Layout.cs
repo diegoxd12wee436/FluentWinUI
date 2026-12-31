@@ -321,6 +321,27 @@ public partial class FluentElement
         return this;
     }
 
+    /// <summary>Show when the parent's available content width in DIPs is at least width.</summary>
+    public FluentElement ShowFrom(double width)
+    {
+        FluentNumber.NonNegative(width, nameof(width));
+        return ShowAtWidth(available => available >= width);
+    }
+
+    /// <summary>Show strictly below the given content width in DIPs.</summary>
+    public FluentElement ShowBelow(double width)
+    {
+        FluentNumber.NonNegative(width, nameof(width));
+        return ShowAtWidth(available => available < width);
+    }
+
+    /// <summary>Use a vertical stack strictly below the given content width in DIPs.</summary>
+    public FluentElement StackBelow(double width)
+    {
+        FluentNumber.NonNegative(width, nameof(width));
+        return AtWidth(available => available < width, static layout => layout.VStack());
+    }
+
     /// <summary>Shows this element only when its parent's available content width in DIPs matches.</summary>
     public FluentElement ShowAtWidth(Func<double, bool> condition) => VisibleWhen(condition);
 

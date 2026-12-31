@@ -169,6 +169,21 @@ public sealed partial class RenderScene
             DismissTooltip();
     }
 
+    /// <summary>Raised for a failed scene activation without a local status observer.</summary>
+    public event Action<RenderNode, Exception>? ActionFailed;
+
+    internal bool ReportActionFailure(RenderNode source, Exception failure)
+    {
+        // Resolve observers at completion. Views can subscribe or leave while work is in flight.
+        if (ActionFailed is not { } observers) return false;
+        foreach (var observer in Delegate.EnumerateInvocationList(observers))
+        {
+            try { observer(source, failure); }
+            catch (Exception error) { System.Diagnostics.Trace.TraceError("ActionFailed observer failed: {0}", error); }
+        }
+        return true;
+    }
+
     public bool Activate(RenderNode node)
     {
         if (!TryGetInteractiveBox(node, out var box))
@@ -200,7 +215,7 @@ public sealed partial class RenderScene
 
     private void StartRipple(RenderNode node, float x, float y)
     {
-        if (node.RippleColor is not null || node.RippleToken is not null)
+        if (_paintMotionEnabled && (node.RippleColor is not null || node.RippleToken is not null))
             _ripple = (node, x, y, _clock.GetTimestamp());
     }
 
@@ -228,7 +243,8 @@ public sealed partial class RenderScene
                     break;
             }
         }
-        node.Click?.Invoke();
+        if (node.AsyncAction is { } action) _ = action.InvokeAsync(node, this);
+        else node.Click?.Invoke();
     }
 
     private bool SetValue(RenderNode node, ElementControl control, double value)
@@ -254,7 +270,7 @@ public sealed partial class RenderScene
         double current = control.Value;
         ControlValueChanged?.Invoke(node, previous, current);
         control.NotifyValueChanged(current);
-        if (control.Kind == ControlKind.Toggle)
+        if (_paintMotionEnabled && control.Kind == ControlKind.Toggle)
             _toggleAnimations[node] = (from, now);
         return true;
     }

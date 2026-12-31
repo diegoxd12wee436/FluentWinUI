@@ -12,6 +12,12 @@ namespace FluentWinUI.Hosting;
 internal sealed partial class FluentSurface : Grid, IFluentParent
 {
     private readonly RenderScene _scene = new();
+    internal event Action<RenderNode, Exception> ActionFailed
+    {
+        add => _scene.ActionFailed += value;
+        remove => _scene.ActionFailed -= value;
+    }
+
     private FluentRenderBackend _renderBackend;
     private XamlRoot? _observedXamlRoot;
     private double _rasterizationScale;

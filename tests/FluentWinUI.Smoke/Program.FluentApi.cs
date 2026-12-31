@@ -107,9 +107,101 @@ internal static partial class Program
         RequireNear(FindBox(scene, "format").Bounds.Y - title.Bounds.Bottom, 8, "Default vertical stack gap");
     }
 
+    private static void CheckTypedModifiers(SkiaRenderer renderer)
+    {
+        int toggles = 0;
+        void Changed(bool _) => toggles++;
+        static void Checked(bool? _) { }
+        static void Selected(int _) { }
+        static void Slide(double _) { }
+        static (double X, double Y) Offset() => (2, 3);
+
+        var original = Toggle("typedToggle");
+        FluentToggle toggle = original.Cursor(CursorKind.Hand).Gap(2).Rotate(12).Italic().WrapText()
+            .Gradient("#112233", "#445566").Translate(x: 8, y: -2).Pivot(x: .25, y: .75).OnChange(Changed);
+        FluentCheckbox checkbox = UI.Checkbox("Avisos").Translate(Offset).OnChange(Checked);
+        FluentRadio radio = Radio("typedRadio").LineHeight(null).OnChange(Changed);
+        FluentSlider slider = ValueSlider("typedSlider", 25).LetterSpacing(.75).OnChange(Slide);
+        FluentSelection options = Dropdown("typedOptions", ["A", "B"]).TextAlign(TextAlignment.Right).OnSelect(Selected);
+        FluentTextBox field = TextBox("typedField", "Nombre").FontFile("sample.ttf", size: 14, faceIndex: 1)
+            .Font("sans-serif").LineHeight(21).BorderRadius(6).Placeholder("Ana");
+
+        var scene = new RenderScene();
+        VStack(toggle, checkbox, radio, slider, options, field).Apply(scene);
+        scene.Arrange(400, 600, renderer);
+        var node = FindBox(scene, "typedToggle").Node;
+        Require(ReferenceEquals(original, toggle) && node.Transform is
+            { TranslationX: 8, TranslationY: -2, PivotX: .25f, PivotY: .75f, Rotation: 12 } &&
+            scene.Activate(node) && toggles == 1, "Transforms keep the same control and dispatch its typed event.");
+        Require(FindBox(scene, "typedSlider").Node.Style.Typography.LetterSpacing == .75f &&
+            FindBox(scene, "typedOptions").Node.Style.TextAlignment == TextAlignment.Right &&
+            FindBox(scene, "typedField").Node.Style.Typography.LineHeight == 21 && field.PlaceholderText == "Ana",
+            "Typography reaches the mounted controls without losing their individual APIs.");
+    }
+
+    private static void CheckCanonicalNames(SkiaRenderer renderer)
+    {
+        const string ink = "#203040", background = "#AABBCC";
+        int saves = 0;
+        Task SaveAsync()
+        {
+            saves++;
+            return Task.CompletedTask;
+        }
+
+        var pending = new TaskCompletionSource();
+        CancellationToken observedToken = default;
+        ActivationStatus lastStatus = ActivationStatus.Idle;
+        Task SaveCancelableAsync(CancellationToken token)
+        {
+            observedToken = token;
+            return pending.Task;
+        }
+        void Observe(FluentAction action) => lastStatus = action.Status;
+
+        var scene = new RenderScene();
+        VStack(
+            Panel("canonical").Text("Texto").Background(background).Color(ink)
+                .BorderRadius(3, 4, 5, 6).Bold().Font(16).Wrap().Ellipsis(),
+            Design("legacy-names").Text("Texto").Bg(background).TextColor(ink)
+                .Round(3, 4, 5, 6).Bold().FontSize(16).WrapText().TextEllipsis(),
+            Button("accent-new").Accent(),
+            Button("accent-old").UseButtonTheme(FluentButtonVariant.Accent),
+            Button("save-new").OnClick(SaveAsync),
+            Button("save-old").OnClickAsync(SaveAsync),
+            Button("save-cancel").OnClickAsync(SaveCancelableAsync, Observe)
+        ).Apply(scene);
+        scene.Arrange(500, 500, renderer);
+
+        RenderNode Node(string id) => FindBox(scene, id).Node;
+        var canonical = Node("canonical").Style;
+        Require(canonical == Node("legacy-names").Style &&
+            canonical.Typography is { Size: 16, Weight: TextWeight.Bold, Wrap: true, Ellipsis: true } &&
+            canonical.Corners == new ElementCornerRadii(3, 4, 5, 6),
+            "Canonical names and retained aliases give the same mounted style.");
+        Require(Node("accent-new").Style == Node("accent-old").Style,
+            "Accent is equivalent to the corresponding button theme.");
+        Require(scene.Activate(Node("save-new")) && scene.Activate(Node("save-old")) && saves == 2 &&
+            Node("save-new").AsyncAction?.Status == ActivationStatus.Succeeded &&
+            Node("save-old").AsyncAction?.Status == ActivationStatus.Succeeded,
+            "Both Task click names invoke and observe the same named handler.");
+
+        var cancel = Node("save-cancel").AsyncAction!;
+        Task<bool> result = cancel.InvokeAsync();
+        Require(lastStatus == ActivationStatus.Running && observedToken.CanBeCanceled,
+            "The cancelable overload exposes a token and reports the running state.");
+        cancel.Cancel();
+        Require(observedToken.IsCancellationRequested, "Cancel reaches the named handler.");
+        pending.SetResult();
+        Require(!result.GetAwaiter().GetResult() && lastStatus == ActivationStatus.Canceled,
+            "The cancelable overload reports canceled rather than success.");
+    }
+
     private static void CheckFluentApi()
     {
         using var renderer = new SkiaRenderer();
+        CheckTypedModifiers(renderer);
+        CheckCanonicalNames(renderer);
         CheckElementFactories(renderer);
         CheckStaticFactories(renderer);
         CheckStackFactories(renderer);

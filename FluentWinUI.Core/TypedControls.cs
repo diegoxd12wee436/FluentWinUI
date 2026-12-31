@@ -104,6 +104,40 @@ public abstract class FluentControl<T> : FluentElement where T : FluentControl<T
     public new T Visibility(Func<ElementVisibility> visibility) { base.Visibility(visibility); return (T)this; }
     public new T VisibleWhen(Func<double, bool> condition) { base.VisibleWhen(condition); return (T)this; }
     public new T ShowAtWidth(Func<double, bool> condition) { base.ShowAtWidth(condition); return (T)this; }
+    public new T Cursor(CursorKind? kind) { base.Cursor(kind); return (T)this; }
+    public new T Gap(double gap) { base.Gap(gap); return (T)this; }
+    public new T Rotate(double degrees) { base.Rotate(degrees); return (T)this; }
+    public new T Rotate(Func<double> degrees) { base.Rotate(degrees); return (T)this; }
+    public new T Rotate(Motion motion) { base.Rotate(motion); return (T)this; }
+    public new T Translate(double x, double y) { base.Translate(x, y); return (T)this; }
+    public new T Translate(Func<(double X, double Y)> offset) { base.Translate(offset); return (T)this; }
+    public new T Pivot(double x, double y) { base.Pivot(x, y); return (T)this; }
+    public new T Scale(double factor) { base.Scale(factor); return (T)this; }
+    public new T Scale(double x, double y) { base.Scale(x, y); return (T)this; }
+    public new T Scale(Func<double> factor) { base.Scale(factor); return (T)this; }
+    public new T Scale(Motion motion) { base.Scale(motion); return (T)this; }
+    public new T Gradient(string from, string to, double angle = 0) { base.Gradient(from, to, angle); return (T)this; }
+    public new T Gradient(double degrees, string from, string to) { base.Gradient(degrees, from, to); return (T)this; }
+    public new T Gradient(ThemeColor from, ThemeColor to, double angle = 0) { base.Gradient(from, to, angle); return (T)this; }
+    public new T Gradient(double degrees, ThemeColor from, ThemeColor to) { base.Gradient(degrees, from, to); return (T)this; }
+    public new T Gradient(double angle, params ReadOnlySpan<GradientStop> stops) { base.Gradient(angle, stops); return (T)this; }
+    public new T Gradient(Motion angle, params ReadOnlySpan<GradientStop> stops) { base.Gradient(angle, stops); return (T)this; }
+    public new T ConicBorder(double width, double angle, params ReadOnlySpan<GradientStop> stops) { base.ConicBorder(width, angle, stops); return (T)this; }
+    public new T ConicBorder(double width, Motion angle, params ReadOnlySpan<GradientStop> stops) { base.ConicBorder(width, angle, stops); return (T)this; }
+    public new T FontFile(string path, double? size = null, int faceIndex = 0)
+    {
+        base.FontFile(path, size, faceIndex);
+        return (T)this;
+    }
+    public new T LineHeight(double? height) { base.LineHeight(height); return (T)this; }
+    public new T LetterSpacing(double spacing) { base.LetterSpacing(spacing); return (T)this; }
+    public new T TextAlign(TextAlignment alignment) { base.TextAlign(alignment); return (T)this; }
+    public new T Italic(bool enabled = true) { base.Italic(enabled); return (T)this; }
+    public new T WrapText(bool enabled = true) { base.WrapText(enabled); return (T)this; }
+    public new T TextEllipsis(bool enabled = true) { base.TextEllipsis(enabled); return (T)this; }
+    public new T ShowFrom(double width) { base.ShowFrom(width); return (T)this; }
+    public new T ShowBelow(double width) { base.ShowBelow(width); return (T)this; }
+    public new T StackBelow(double width) { base.StackBelow(width); return (T)this; }
     public new T AtWidth(Func<double, bool> condition, Action<ResponsiveLayout> configure)
     {
         base.AtWidth(condition, configure);
@@ -145,6 +179,21 @@ public abstract class FluentControl<T> : FluentElement where T : FluentControl<T
 public sealed class FluentToggle : FluentControl<FluentToggle>
 {
     internal FluentToggle(string id) : base(id) { }
+    internal DayNightParts? Parts { get; private set; }
+
+    /// <summary>Shows the moon when on and the sun when off. ToggleColors sets the night/day skies.
+    /// An explicit shared thumb color overrides both disks. Use #AARRGGBB to fade or hide details.</summary>
+    public FluentToggle DayNight(string? sun = null, string? moon = null, string? clouds = null, string? stars = null)
+    {
+        var defaults = DayNightParts.Default;
+        Parts = sun is null && moon is null && clouds is null && stars is null ? defaults : new(
+            sun is null ? defaults.Sun : UiColor.Parse(sun),
+            moon is null ? defaults.Moon : UiColor.Parse(moon),
+            clouds is null ? defaults.Clouds : UiColor.Parse(clouds),
+            stars is null ? defaults.Stars : UiColor.Parse(stars));
+        return Variant(ToggleVariant.DayNight);
+    }
+
     public FluentToggle OnChange(Action<bool> handler) { OnToggled(handler); return this; }
     public new FluentToggle Variant(ToggleVariant variant) { base.Variant(variant); return this; }
     public new FluentToggle ToggleColors(string on, string off, string? thumb = null)

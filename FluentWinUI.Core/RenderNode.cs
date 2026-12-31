@@ -30,7 +30,11 @@ public sealed partial class RenderNode
     internal void SetRowKey(string key) => _id = key;
     public string Text { get; internal set; }
     public string DisplayText => Control?.SelectedLabel ?? Text;
-    public string? AutomationName { get; internal init; }
+    public string? AutomationName
+    {
+        get => field ?? (IsVirtualTextRow && !IsActionable && !string.IsNullOrWhiteSpace(Text) ? Text : null);
+        internal init;
+    }
     public string? TooltipText { get; internal init; }
     public string? BadgeText { get; internal init; }
     public bool IsButton { get; }

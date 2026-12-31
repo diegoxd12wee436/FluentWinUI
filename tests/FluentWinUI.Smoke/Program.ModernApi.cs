@@ -158,6 +158,19 @@ internal static partial class Program
         Require(calls == 1 && Node("submit").AsyncAction?.Status == ActivationStatus.Running,
             "Async OnClick uses the existing single-flight action.");
         pending.SetResult();
+        var faults = new RenderScene();
+        var deferred = new TaskCompletionSource();
+        int former = 0, current = 0;
+        void FormerObserver(RenderNode node, Exception error) => former++;
+        faults.ActionFailed += FormerObserver;
+        faults.Mount(Button("deferred", () => deferred.Task));
+        faults.Arrange(280, 130, renderer);
+        Require(faults.Activate(FindBox(faults, "deferred").Node), "The deferred action starts.");
+        faults.ActionFailed -= FormerObserver;
+        faults.ActionFailed += (_, _) => current++;
+        deferred.SetException(new InvalidOperationException("deferred fault"));
+        Require(former == 0 && current == 1, "Only listeners attached at completion receive a pending fault.");
+        faults.Unmount();
         using var image = new SKBitmap(640, 1000);
         using var canvas = new SKCanvas(image);
         renderer.Draw(canvas, scene);

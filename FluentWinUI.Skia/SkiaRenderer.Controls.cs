@@ -36,6 +36,13 @@ public sealed partial class SkiaRenderer
                 return;
             var track = SKRect.Create(rect.Right - width - 9, rect.MidY - height / 2, width, height);
             float t = scene.GetTogglePosition(node);
+            if (toggle.Variant == ToggleVariant.DayNight)
+            {
+                DrawDayNight(canvas, track, appearance.Radius ?? height / 2, inset, t,
+                    toggle.DayNight ?? DayNightParts.Default, appearance, scene.Palette);
+                label.Right = track.Left - 6;
+                return;
+            }
             bool isOn = t > .5f;
             var palette = scene.Palette;
             var trackColor = isOn ? appearance.On ?? palette[appearance.OnToken ?? ThemeColor.AccentButton]

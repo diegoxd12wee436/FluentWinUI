@@ -41,8 +41,33 @@ public sealed partial class SkiaRenderer
 
         DrawImage(canvas, rect, imageDeviceBounds, style, state.Press);
         DrawInsetShadows(canvas, rect, style);
-        if (style.Border.IsVisible)
+        if (!style.Border.IsVisible) return;
+        if (style.Border.Gradient is { Kind: GradientKind.Conic } fillBorder)
+            DrawConicBorder(canvas, rect, corners, style.Border.Width, fillBorder, elapsed);
+        else
             DrawBorder(canvas, rect, corners, style.Border);
+    }
+
+    private void DrawConicBorder(SKCanvas canvas, SKRect rect, ElementCornerRadii corners,
+        float width, ElementGradient gradient, TimeSpan elapsed)
+    {
+        int saved = canvas.Save();
+        try
+        {
+            var inner = rect;
+            inner.Inflate(-width, -width);
+            if (inner.Width > 0 && inner.Height > 0)
+            {
+                var radii = InsetCorners(rect, corners, width);
+                canvas.ClipRoundRect(SetRoundRect(inner, radii), SKClipOperation.Difference, antialias: true);
+            }
+            // Reuse the fill shader and rotate the canvas, never the cache key.
+            DrawGradientFill(canvas, rect, corners, gradient, elapsed);
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
+        }
     }
 
     public void DrawPageBackdrop(SKCanvas canvas, float width, float height, BackdropMaterial material)

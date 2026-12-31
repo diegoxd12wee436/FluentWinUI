@@ -16,6 +16,13 @@ public abstract partial class FluentPage : Page, IFluentParent
 
     protected abstract void Compose();
 
+    /// <summary>Reports failed button actions without a local observer. Cancellations are silent.</summary>
+    public event Action<RenderNode, Exception> ActionFailed
+    {
+        add => _surface.ActionFailed += value;
+        remove => _surface.ActionFailed -= value;
+    }
+
     /// <summary>Selects the page theme on its UI thread. System follows the Windows app color mode.</summary>
     public FluentTheme Theme
     {

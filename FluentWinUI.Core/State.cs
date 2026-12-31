@@ -7,7 +7,11 @@ public sealed class State<T>(T initialValue) : StateSource
 
     public T Value
     {
-        get => _value;
+        get
+        {
+            RecordRead();
+            return _value;
+        }
         set
         {
             if (EqualityComparer<T>.Default.Equals(_value, value)) return;
@@ -19,13 +23,46 @@ public sealed class State<T>(T initialValue) : StateSource
 
 public abstract class StateSource
 {
+    // Bindings are evaluated synchronously on their owning UI thread.
+    [ThreadStatic] private static HashSet<StateSource>? _reading;
+    [ThreadStatic] private static bool _read;
+
+    private protected void RecordRead()
+    {
+        if (_reading is null) return;
+        _read = true;
+        _reading.Add(this);
+    }
+
+    internal static T Evaluate<T>(Func<T>? value, T fallback, HashSet<StateSource>? sources, ref bool poll)
+    {
+        if (value == null) return fallback;
+        if (sources == null && _reading == null) return value();
+        var previous = _reading;
+        bool previousRead = _read;
+        _reading = sources;
+        _read = false;
+        try
+        {
+            T result = value();
+            // Decide per property. Observable text must not mask a plain visibility delegate.
+            if (sources != null && !_read) poll = true;
+            return result;
+        }
+        finally
+        {
+            _reading = previous;
+            _read = previousRead;
+        }
+    }
+
     private protected StateSource() { }
     internal event Action? Changed;
     private protected void Notify() => Changed?.Invoke();
 }
 
 internal sealed record ElementBindings(StateSource[] Sources, Func<string>? Text, Func<bool>? Visible,
-    bool Carousel, bool Poll);
+    bool Carousel, bool Detect, bool ForcePoll);
 
 public partial class FluentElement
 {
@@ -37,6 +74,14 @@ public partial class FluentElement
     private Func<string>? _dynamicText;
     private Func<bool>? _visible;
     private bool _carousel;
+    private bool _forcePoll;
+
+    /// <summary>Also sample expressions combining observable state and ordinary mutable fields.</summary>
+    public FluentElement PollBindings()
+    {
+        _forcePoll = true;
+        return this;
+    }
 
     /// <summary>Requests layout and painting when this state changes. Chain for multiple dependencies.</summary>
     public FluentElement Bind<T>(State<T> state)
@@ -120,20 +165,20 @@ public partial class FluentElement
     {
         if (_sources is null && _dynamicText is null && _visible is null && !_carousel) return null;
         // Explicit Bind covers the element's delegates. Implicit sources cover only their own property.
-        bool poll = _sources is null && ((_dynamicText is not null && _textSource is null) ||
+        bool detect = _sources is null && ((_dynamicText is not null && _textSource is null) ||
             (_visible is not null && _visibleSource is null) || (_carousel && _selectionSource is null));
         var sources = new List<StateSource>(_sources ?? []);
         if (_textSource is not null) sources.Add(_textSource);
         if (_visibleSource is not null) sources.Add(_visibleSource);
         if (_selectionSource is not null) sources.Add(_selectionSource);
         if (_offsetSource is not null) sources.Add(_offsetSource);
-        return new(sources.ToArray(), _dynamicText, _visible, _carousel, poll);
+        return new(sources.ToArray(), _dynamicText, _visible, _carousel, detect, _forcePoll);
     }
 }
 
 public sealed partial class RenderScene
 {
-    private readonly record struct BindingSample(string? Text, bool Visible, int Index, double Offset);
+    private readonly record struct BindingSample(string? Text, bool Visible, int Index, double Offset, bool Poll);
     private Dictionary<RenderNode, BindingSample>? _samples;
     private HashSet<StateSource>? _observed, _current;
     private bool _bindingsDetached;
@@ -143,12 +188,15 @@ public sealed partial class RenderScene
 
     private void RequestLayout() => LayoutInvalidated?.Invoke();
 
-    private static BindingSample ReadSample(RenderNode node, ElementBindings bindings)
+    private static BindingSample ReadSample(RenderNode node, ElementBindings bindings, HashSet<StateSource>? sources)
     {
         var carousel = bindings.Carousel && node.Layout.Mode == LayoutMode.CenteredStrip;
-        return new(bindings.Text?.Invoke() ?? (bindings.Text is null ? null : ""),
-            bindings.Visible?.Invoke() ?? true, carousel ? node.Layout.Strip.Selection() : 0,
-            carousel ? node.Layout.Strip.Offset?.Invoke() ?? 0 : 0);
+        bool poll = bindings.ForcePoll || (bindings.Detect && sources == null);
+        string? text = bindings.Text == null ? null : StateSource.Evaluate(bindings.Text, "", sources, ref poll) ?? "";
+        bool visible = StateSource.Evaluate(bindings.Visible, true, sources, ref poll);
+        int selection = carousel ? StateSource.Evaluate(node.Layout.Strip.Selection, 0, sources, ref poll) : 0;
+        double offset = carousel ? StateSource.Evaluate(node.Layout.Strip.Offset, 0d, sources, ref poll) : 0;
+        return new(text, visible, selection, offset, poll);
     }
 
     /// <summary>Hosts call this only for plain delegates without an observable source.</summary>
@@ -158,7 +206,7 @@ public sealed partial class RenderScene
         foreach (var (node, previous) in _samples)
         {
             var bindings = node.Bindings!;
-            if (bindings.Poll && previous != ReadSample(node, bindings))
+            if (previous.Poll && previous != ReadSample(node, bindings, null))
             {
                 RequestLayout();
                 return true;
@@ -171,12 +219,13 @@ public sealed partial class RenderScene
     {
         _samples ??= [];
         if (_samples.TryGetValue(node, out var sample)) return sample.Visible;
-        sample = ReadSample(node, bindings);
+        var sources = bindings.Detect && !_bindingsDetached ? _current ??= [] : null;
+        sample = ReadSample(node, bindings, sources);
         _samples.Add(node, sample);
         if (sample.Text is not null) node.Text = sample.Text;
         if (!_bindingsDetached)
         {
-            if (bindings.Poll) NeedsBindingPoll = true;
+            if (sample.Poll) NeedsBindingPoll = true;
             foreach (var source in bindings.Sources)
                 (_current ??= []).Add(source);
         }

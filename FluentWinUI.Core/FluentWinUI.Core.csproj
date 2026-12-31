@@ -4,6 +4,26 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <Description>API C# y escena de FluentWinUI, con diagnósticos de compilación.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackFluentAnalyzer</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../docs/plan/DISTRIBUCION.md" Pack="true" PackagePath="README.md" />
+    <!-- Build the analyzer without making it a runtime reference or a NuGet dependency. -->
+    <ProjectReference Include="../FluentWinUI.Analyzers/FluentWinUI.Analyzers.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="FluentAnalyzerPackageOutput"
+                      PrivateAssets="all"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishTrimmed;PublishReadyToRun" />
+  </ItemGroup>
+
+  <Target Name="PackFluentAnalyzer" DependsOnTargets="ResolveProjectReferences">
+    <Error Condition="'@(FluentAnalyzerPackageOutput)' == ''"
+           Text="Could not resolve the FluentWinUI analyzer for packaging." />
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(FluentAnalyzerPackageOutput)" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+  </Target>
 
 </Project>
