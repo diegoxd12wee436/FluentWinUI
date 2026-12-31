@@ -2,6 +2,8 @@ namespace FluentWinUI.Core;
 
 internal readonly record struct GridCell(int Row, int Column, int RowSpan, int ColumnSpan)
 {
+    // Explicit/sparse-looking coordinates still allocate dense tracks.
+    internal const int MaximumTracks = GridTrackSyntax.MaximumCellTracks;
     public int RowEnd => Row + RowSpan;
     public int ColumnEnd => Column + ColumnSpan;
 
@@ -14,6 +16,8 @@ internal readonly record struct GridTrack(GridTrackKind Kind, double Value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(template, parameterName);
         var tokens = template.Split(',', StringSplitOptions.TrimEntries);
+        if (tokens.Length > GridCell.MaximumTracks)
+            throw new ArgumentOutOfRangeException(parameterName, $"A grid supports at most {GridCell.MaximumTracks} tracks per axis.");
         var tracks = new GridTrack[tokens.Length];
         for (int i = 0; i < tokens.Length; i++)
         {

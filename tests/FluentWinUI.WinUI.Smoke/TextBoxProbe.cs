@@ -38,7 +38,9 @@ internal static class TextBoxProbe
         var carouselVisible = new State<bool>(true);
         var carousel = FluentElement.Panel("carousel").Carousel(() => selection).Visible(carouselVisible).Height(28)
             .Child(UI.Text("Primero", "slide-a"), UI.Text("Segundo", "slide-b"));
-        FluentElement.Panel("form").Opacity(() => formOpacity).Child(name, notes, actions, carousel).Apply(window);
+        var status = new State<string>("");
+        FluentElement.Panel("form").Opacity(() => formOpacity).Child(name, notes, actions, carousel,
+            UI.Text(status, "status").AutomationName("Estado").Height(20)).Apply(window);
         window.Activate();
         _ = VerifyAsync();
         return window;
@@ -70,6 +72,13 @@ internal static class TextBoxProbe
                 editor.Text = "Expedición 🧭\rملاحظات";
                 await WaitForAsync(() => notes.Text == editor.Text && edits == 2);
                 var peers = FrameworkElementAutomationPeer.CreatePeerForElement(surface)!.GetChildren();
+                var statusPeer = peers.Single(peer => peer.GetAutomationId() == "status");
+                Require(statusPeer.GetName() == "Estado" && statusPeer.GetAutomationControlType() == AutomationControlType.Text,
+                    "An explicitly named semantic text retains its Text automation role when empty.");
+                status.Value = "Listo";
+                await WaitForAsync(() => Box("status").Node.Text == "Listo");
+                Require(statusPeer.GetAutomationControlType() == AutomationControlType.Text,
+                    "Updating the text must not change its automation role.");
                 var editorPeer = peers.Single(peer => peer.GetAutomationId() == "notes");
                 string editorName = editorPeer.GetName();
                 var editorRole = editorPeer.GetAutomationControlType();
@@ -138,6 +147,28 @@ internal static class TextBoxProbe
                 Require(ReferenceEquals(again.Single(p => p.GetAutomationId() == "notes"), editorPeer) &&
                     ReferenceEquals(again.Single(p => p.GetAutomationId() == "save"), peers.Single(p => p.GetAutomationId() == "save")),
                     "Native and scene peers must survive layout and focus changes");
+#if DEBUG
+                if (!inspect)
+                {
+                    bool failReload = false;
+                    bool newer = false;
+                    surface.SetComposition(() =>
+                    {
+                        surface.Mount(UI.Text(newer ? "New" : "Old", "reload"));
+                        if (newer) surface.ShowPopup(UI.Text("Popup", "reload-popup"), false);
+                        if (failReload) throw new InvalidOperationException("Intentional Hot Reload failure.");
+                    });
+                    await WaitForAsync(() => surface.ProbeScene.Boxes.ToArray().Any(b => b.Node.Id == "reload"));
+                    newer = failReload = true;
+                    surface.RecomposeForTest();
+                    Require(Box("reload").Node.Text == "Old" && !surface.ProbeScene.IsPopupOpen,
+                        "A failed recomposition retains old UI and must not open a staged popup.");
+                    failReload = false;
+                    surface.RecomposeForTest();
+                    await WaitForAsync(() => surface.ProbeScene.Boxes.ToArray().Any(b => b.Node.Id == "reload" && b.Node.Text == "New") &&
+                        surface.ProbeScene.IsPopupOpen);
+                }
+#endif
                 report = $"PASS. Reactive text, carousel, native paint, corners, selection, enabled state, focus and peers. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
             }
             catch (Exception error)

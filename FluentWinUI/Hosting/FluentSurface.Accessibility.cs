@@ -376,7 +376,8 @@ internal sealed partial class FluentSurface
             _ when node.IsRadioGroup => AutomationControlType.Group,
             _ when node.IsTabGroup => AutomationControlType.Tab,
             _ when node.TabPanelOwner is not null => AutomationControlType.Pane,
-            _ when IsNamedContent(node) => string.IsNullOrWhiteSpace(node.Text) ? AutomationControlType.Image : AutomationControlType.Text,
+            _ when IsNamedContent(node) => node.IsSemanticText || node.IsVirtualTextRow || !string.IsNullOrWhiteSpace(node.Text)
+                ? AutomationControlType.Text : AutomationControlType.Image,
             _ => node.IsScrollContainer ? AutomationControlType.Pane : AutomationControlType.Button
         };
         protected override bool IsControlElementCore() => true;

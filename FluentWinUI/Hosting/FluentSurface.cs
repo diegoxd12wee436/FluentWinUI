@@ -26,6 +26,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
     private Action? _compose;
     private RenderScene? _pendingComposition;
     private (RenderScene Scene, BackdropMaterial Material)? _pendingBackground;
+    private List<(RenderNode Content, bool AnchorToFocus)>? _pendingPopups;
     private int _reloadQueued;
 #endif
 
@@ -249,6 +250,10 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
             Volatile.Write(ref _reloadQueued, 0);
     }
 
+#if FLUENT_WINUI_TEST_HOST
+    internal void RecomposeForTest() => Recompose();
+#endif
+
     private void Recompose()
     {
         Volatile.Write(ref _reloadQueued, 0);
@@ -263,6 +268,12 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
             _scene.ReplaceComposition(composition);
             if (_pendingBackground is { } background)
                 SetBackgroundScene(background.Scene, background.Material);
+            var popups = _pendingPopups;
+            _pendingComposition = null;
+            _pendingPopups = null;
+            if (popups is not null)
+                foreach (var popup in popups)
+                    _scene.ShowPopupSnapshot(popup.Content, popup.AnchorToFocus ? _scene.Focused : null);
         }
         catch (Exception error)
         {
@@ -273,6 +284,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         {
             _pendingComposition = null;
             _pendingBackground = null;
+            _pendingPopups = null;
         }
 
         _popupFocusDirty = XamlRoot is { } root &&
@@ -288,10 +300,31 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
     }
 #endif
 
-    internal void ShowPopup(FluentElement content, bool anchorToFocus) =>
+    internal void ShowPopup(FluentElement content, bool anchorToFocus)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+#if DEBUG
+        if (_pendingComposition is not null)
+        {
+            (_pendingPopups ??= []).Add((content.CreateNode(), anchorToFocus));
+            return;
+        }
+#endif
         _scene.ShowPopup(content, anchorToFocus ? _scene.Focused : null);
+    }
 
-    internal bool DismissPopup() => _scene.DismissPopup();
+    internal bool DismissPopup()
+    {
+#if DEBUG
+        if (_pendingComposition is not null)
+        {
+            if (_pendingPopups is not { Count: > 0 } popups) return false;
+            popups.RemoveAt(popups.Count - 1);
+            return true;
+        }
+#endif
+        return _scene.DismissPopup();
+    }
 
     internal RenderNode? FocusedElement => _scene.Focused;
 

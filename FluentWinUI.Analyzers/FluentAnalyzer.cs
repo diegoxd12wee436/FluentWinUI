@@ -51,9 +51,12 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
             var extensions = start.Compilation.GetTypeByMetadataName("FluentWinUI.Skia.SkiaDrawingExtensions");
             RegisterColorChecks(start, element, extensions);
             var editor = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentTextBox");
+            var scene = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.RenderScene");
+            var page = start.Compilation.GetTypeByMetadataName("FluentWinUI.Hosting.FluentPage");
+            var window = start.Compilation.GetTypeByMetadataName("FluentWinUI.Hosting.FluentWindow");
             start.RegisterOperationAction(ctx =>
             {
-                var walker = new CaptureWalker(ctx, element, editor, extensions);
+                var walker = new CaptureWalker(ctx, element, editor, extensions, ui, scene, page, window);
                 foreach (var statement in ((IBlockOperation)ctx.Operation).Operations)
                     walker.Visit(statement);
             }, OperationKind.Block);
@@ -99,14 +102,31 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
                     (!(high > low) || double.IsInfinity(high - low)))
                     ctx.ReportDiagnostic(Diagnostic.Create(Range, call.Syntax.GetLocation(), method.Name,
                         "a finite range with maximum greater than minimum"));
+                if (method.Name == "Cell")
+                {
+                    CheckCellEnd("row", "rowSpan");
+                    CheckCellEnd("column", "columnSpan");
+                }
+                void CheckCellEnd(string indexName, string spanName)
+                {
+                    var indexArg = call.Arguments.FirstOrDefault(a => a.Parameter?.Name == indexName);
+                    var spanArg = call.Arguments.FirstOrDefault(a => a.Parameter?.Name == spanName);
+                    if (indexArg?.Value.ConstantValue is { HasValue: true, Value: int index } &&
+                        spanArg?.Value.ConstantValue is { HasValue: true, Value: int span } &&
+                        index >= 0 && index < GridTrackSyntax.MaximumCellTracks && span > 0 &&
+                        span <= GridTrackSyntax.MaximumCellTracks && span > GridTrackSyntax.MaximumCellTracks - index)
+                        ctx.ReportDiagnostic(Diagnostic.Create(Range, spanArg.IsImplicit ? indexArg.Value.Syntax.GetLocation() :
+                            spanArg.Value.Syntax.GetLocation(), spanName, "within the maximum grid track count"));
+                }
                 foreach (var argument in call.Arguments)
                 {
                     if (argument.IsImplicit) continue;
                     var value = argument.Value;
-                    if (value is IDelegateCreationOperation handler &&
-                        argument.Parameter is { Type: INamedTypeSymbol { DelegateInvokeMethod.ReturnsVoid: true } } parameter)
+                    if (argument.Parameter is { Type: INamedTypeSymbol { DelegateInvokeMethod: { } invoke } } parameter &&
+                        (invoke.ReturnsVoid || task != null && invoke.ReturnType is INamedTypeSymbol result &&
+                            IsOrDerivesFrom(result, task)))
                     {
-                        CheckHandler(ctx, method, parameter, handler.Target, task);
+                        CheckHandler(ctx, method, parameter, value, task, invoke.ReturnsVoid);
                         continue;
                     }
                     if (value is IConversionOperation { Type: INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } } nullable)
@@ -141,6 +161,14 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
                         ("Size" or "Width" or "Height" or "MinWidth" or "MinHeight" or "MaxWidth" or "MaxHeight" or
                             "Grow" or "FlowGrow" or "Padding" or "Margin" or "Gap" or "AutoGrid" or "Grid",
                             double v) when !(v >= 0 && v <= float.MaxValue) => "a finite nonnegative layout dimension",
+                        ("BorderRadius" or "Round", double v) when !(v >= 0 && v <= float.MaxValue) =>
+                            "a finite nonnegative radius",
+                        ("Font" or "FontSize" or "Scale", double v) when !((float)v > 0 && v <= float.MaxValue) =>
+                            "a positive finite value",
+                        ("Cell", int i) when argument.Parameter?.Name is "row" or "column" &&
+                            (i < 0 || i >= GridTrackSyntax.MaximumCellTracks) => "a valid nonnegative grid index",
+                        ("Cell", int i) when argument.Parameter?.Name is "rowSpan" or "columnSpan" &&
+                            (i <= 0 || i > GridTrackSyntax.MaximumCellTracks) => "a positive bounded grid span",
                         ("TabIndex", int i) when i < -1 => "at least -1",
                         ("Animate", int i) when i < 0 => "a nonnegative duration",
                         _ => null
@@ -199,17 +227,62 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
     }
 
     private static void CheckHandler(OperationAnalysisContext context, IMethodSymbol method, IParameterSymbol parameter,
-        IOperation target, INamedTypeSymbol? task)
+        IOperation value, INamedTypeSymbol? task, bool returnsVoid)
     {
-        if (target is IMethodReferenceOperation { Method: { IsAsync: true, ReturnsVoid: true } } or
-            IAnonymousFunctionOperation { Symbol.IsAsync: true })
+        var argument = value;
+        IOperation target = HandlerTarget(value);
+        bool indirect = false;
+        var model = context.Operation.SemanticModel;
+
+        // Resolve a stable local delegate initializer in the same method. If
+        // any assignment, ref/out or capture changes the delegate, do not guess.
+        if (target is ILocalReferenceOperation local && model != null &&
+            local.Local.DeclaringSyntaxReferences.Length == 1 &&
+            local.Local.DeclaringSyntaxReferences[0].SyntaxTree == model.SyntaxTree &&
+            model.GetOperation(local.Local.DeclaringSyntaxReferences[0].GetSyntax(context.CancellationToken),
+                context.CancellationToken) is IVariableDeclaratorOperation { Initializer: { } initializer } declaration)
         {
-            Report(target, "an async void handler");
-            return;
+            IOperation scope = declaration;
+            while (scope.Parent != null && scope is not IBlockOperation) scope = scope.Parent;
+            bool mutable = scope.Descendants().Any(op =>
+                op is IAssignmentOperation { Target: ILocalReferenceOperation written } &&
+                    Same(written.Local, local.Local) ||
+                op is IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out,
+                    Value: ILocalReferenceOperation passed } && Same(passed.Local, local.Local));
+            if (!mutable)
+            {
+                target = HandlerTarget(initializer.Value);
+                indirect = true;
+            }
         }
 
-        if (target is not IAnonymousFunctionOperation lambda || task == null) return;
-        foreach (var statement in lambda.Body.Descendants().OfType<IExpressionStatementOperation>())
+        if (returnsVoid && (target is IMethodReferenceOperation { Method: { IsAsync: true, ReturnsVoid: true } } ||
+            target is IAnonymousFunctionOperation { Symbol.IsAsync: true }))
+        {
+            Report(indirect ? argument : target, "an async void handler");
+            return;
+        }
+        if (task == null) return;
+
+        IOperation? body = (target as IAnonymousFunctionOperation)?.Body;
+        if (target is IMethodReferenceOperation named && model != null &&
+            named.Method.DeclaringSyntaxReferences.Length == 1 &&
+            named.Method.DeclaringSyntaxReferences[0].SyntaxTree == model.SyntaxTree)
+        {
+            // Deliberately bounded to the named handler body in this syntax
+            // tree. No recursive call-graph or cross-assembly speculation.
+            var methodDeclaration = model.GetOperation(named.Method.DeclaringSyntaxReferences[0].GetSyntax(context.CancellationToken),
+                context.CancellationToken);
+            body = methodDeclaration switch
+            {
+                ILocalFunctionOperation localFunction => localFunction.Body,
+                IMethodBodyOperation methodBody => (IOperation?)methodBody.BlockBody ?? methodBody.ExpressionBody,
+                _ => null
+            };
+            indirect = body != null;
+        }
+        if (body == null) return;
+        foreach (var statement in body.Descendants().OfType<IExpressionStatementOperation>())
         {
             var expression = statement.Operation;
             if (expression is IAssignmentOperation assignment)
@@ -217,18 +290,42 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
                 if (assignment.Target is not IDiscardOperation) continue;
                 expression = assignment.Value;
             }
-            if (expression.Type is INamedTypeSymbol result && IsOrDerivesFrom(result, task) && IsDirect(statement, lambda))
-                Report(expression, "a discarded task");
+            if (expression.Type is INamedTypeSymbol result && IsOrDerivesFrom(result, task) && InDirectBody(statement, body))
+            {
+                Report(indirect ? argument : expression, "a discarded task");
+                if (indirect) break; // One diagnostic per handler reference.
+            }
         }
 
         void Report(IOperation operation, string problem)
         {
-            string advice = method.Name is "Button" or "OnClick" && parameter.Name == "click"
-                ? "Return the task using the Func<Task> overload"
-                : "Use a synchronous handler and move async work to a separate operation that handles its own errors";
+            string advice = !returnsVoid ? "Await or return each task so failures are observed" :
+                method.Name is "Button" or "OnClick" && parameter.Name == "click"
+                    ? "Return the task using the Func<Task> overload"
+                    : "Use a synchronous handler and move async work to a separate operation that handles its own errors";
             context.ReportDiagnostic(Diagnostic.Create(Async, operation.Syntax.GetLocation(),
                 method.Name, problem, parameter.Name, advice));
         }
+    }
+
+    private static IOperation HandlerTarget(IOperation value)
+    {
+        while (true)
+        {
+            if (value is IDelegateCreationOperation creation) value = creation.Target;
+            else if (value is IConversionOperation { OperatorMethod: null } conversion) value = conversion.Operand;
+            else return value;
+        }
+    }
+
+    private static bool InDirectBody(IOperation operation, IOperation body)
+    {
+        for (var current = operation.Parent; current != null; current = current.Parent)
+        {
+            if (current == body) return true;
+            if (current is IAnonymousFunctionOperation or ILocalFunctionOperation) return false;
+        }
+        return false;
     }
 
     private static bool IsOrDerivesFrom(INamedTypeSymbol type, INamedTypeSymbol expected)

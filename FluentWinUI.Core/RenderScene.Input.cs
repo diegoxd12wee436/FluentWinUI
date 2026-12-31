@@ -33,6 +33,7 @@ public sealed partial class RenderScene
 
     public bool MovePointer(float x, float y, bool supportsTooltips)
     {
+        if (!float.IsFinite(x) || !float.IsFinite(y)) return false;
         RememberPointer(x, y);
         _pointerSupportsTooltips = supportsTooltips;
         bool sliding = false;
@@ -68,6 +69,7 @@ public sealed partial class RenderScene
 
     public bool PressPointer(float x, float y)
     {
+        if (!float.IsFinite(x) || !float.IsFinite(y)) return false;
         RememberPointer(x, y);
         DismissTooltip();
         if (IsPopupOpen && _viewport.Contains(x, y) && !ContainsActivePopup(x, y))
@@ -81,6 +83,7 @@ public sealed partial class RenderScene
         if (hit is { } target)
         {
             FocusNode(target.Node);
+            if (!IsAvailable(target.Node) || !IsEnabled(target.Node) || !IsInPopupScope(target)) return false;
             StartRipple(target.Node, x, y);
             AdjustPointerSlider(target.Node, x);
             NotifyPointer(_customCapture, ElementPointerEventKind.Pressed, true);
@@ -90,6 +93,11 @@ public sealed partial class RenderScene
 
     public Action? ReleasePointer(float x, float y)
     {
+        if (!float.IsFinite(x) || !float.IsFinite(y))
+        {
+            CancelPointer();
+            return null;
+        }
         RememberPointer(x, y);
         var hit = HitTest(x, y);
         var pressed = _pressed;
@@ -99,15 +107,30 @@ public sealed partial class RenderScene
         _pointerGesture = default;
         UpdatePointerTargets(hit, null);
         NotifyPointer(capture, ElementPointerEventKind.Released, capture?.Node == hit?.Node);
-        if (capture is { } box && gesture.Active && gesture.Release(x, y, LocalPoint(box.Bounds, x, y)))
+        if (capture is { } box && gesture.Active)
+        {
+            if (!TryGetVisibleBox(box.Node, out _) || !IsEnabled(box.Node))
+            {
+                gesture.Cancel();
+                return null;
+            }
+            if (gesture.Release(this, x, y, LocalPoint(box.Bounds, x, y))) return null;
+        }
+        if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null) ||
+            !TryGetInteractiveBox(pressed, out _))
             return null;
-        if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null))
-            return null;
-        return pressed.Control is null && pressed.AsyncAction is null && !_hasEnabledRules
-            ? pressed.Click : BindActivation(pressed);
+        return BindActivation(pressed);
     }
 
-    private Action BindActivation(RenderNode node) => () => ActivateControl(node);
+    private System.Runtime.CompilerServices.ConditionalWeakTable<RenderNode, Action>? _activationBindings;
+    private Action BindActivation(RenderNode node)
+    {
+        _activationBindings ??= new();
+        if (_activationBindings.TryGetValue(node, out var existing)) return existing;
+        Action activation = () => ActivateControl(node);
+        _activationBindings.Add(node, activation);
+        return activation;
+    }
 
     public bool CancelPointer()
     {
@@ -281,5 +304,5 @@ public sealed partial class RenderScene
     }
 
     private static ElementPointerPosition LocalPoint(UiRect bounds, float x, float y) =>
-        new(x - bounds.X, y - bounds.Y, bounds.Width, bounds.Height);
+        new(Position((double)x - bounds.X), Position((double)y - bounds.Y), bounds.Width, bounds.Height);
 }

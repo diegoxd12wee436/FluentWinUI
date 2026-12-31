@@ -3,6 +3,7 @@ namespace FluentWinUI.Core;
 internal readonly record struct VirtualListDefinition(int ItemCount, float ItemHeight, Func<int, RenderNode> CreateRow)
 {
     internal Dictionary<string, int>? Indices { get; init; }
+    internal bool ValidateRowIds { get; init; }
     internal double Extent => (double)ItemCount * ItemHeight;
 }
 
@@ -54,7 +55,8 @@ public partial class FluentElement
         VirtualTextList(id, count, height, label, row, alternate, onClick);
 
     /// <summary>Creates a vertical list of uniform rows and builds items as they approach the viewport.</summary>
-    /// <remarks>Give each row an explicit ID. Rows are retained by index. Use List for reorderable data.</remarks>
+    /// <remarks>Give each row a unique explicit ID within the list. Realized rows are checked for
+    /// duplicates. Rows are retained by index. Use List for reorderable data.</remarks>
     public static FluentElement VirtualList(string id, int itemCount, double itemHeight,
         Func<int, FluentElement> createItem)
     {
@@ -66,7 +68,7 @@ public partial class FluentElement
             if (element._id is null)
                 throw new InvalidOperationException($"Row {index} in '{id}' needs an explicit ID. Use List for keyed rows.");
             return element.CreateNode();
-        });
+        }, validateRowIds: true);
     }
 
     /// <summary>Captures one or two plain row designs once. IDs use the template ID plus "-index".
@@ -97,7 +99,7 @@ public partial class FluentElement
     }
 
     private static FluentElement CreateVirtualList(string id, int itemCount, double itemHeight,
-        Func<int, RenderNode> createRow, Dictionary<string, int>? indices = null)
+        Func<int, RenderNode> createRow, Dictionary<string, int>? indices = null, bool validateRowIds = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(itemCount);
         // A list smaller than one DIP per row could materialize millions of subpixel items at once.
@@ -106,7 +108,7 @@ public partial class FluentElement
         float rowHeight = FluentNumber.Finite(itemHeight, nameof(itemHeight));
         return new FluentElement(id)
         {
-            _virtualList = new VirtualListDefinition(itemCount, rowHeight, createRow) { Indices = indices }
+            _virtualList = new VirtualListDefinition(itemCount, rowHeight, createRow) { Indices = indices, ValidateRowIds = validateRowIds }
         };
     }
 }

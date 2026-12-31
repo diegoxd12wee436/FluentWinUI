@@ -109,6 +109,13 @@ public sealed partial class RenderNode
         return result;
     }
 
+    internal void CollectActions(ref List<FluentAction>? actions)
+    {
+        if (!_hasMountedState) return;
+        if (AsyncAction is { } action) (actions ??= []).Add(action);
+        foreach (var child in Children) child.CollectActions(ref actions);
+    }
+
     internal void SetActionsAttached(bool attached)
     {
         if (!_hasMountedState) return;

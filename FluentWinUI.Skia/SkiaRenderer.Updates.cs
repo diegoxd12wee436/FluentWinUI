@@ -9,6 +9,7 @@ public sealed partial class SkiaRenderer
     private SKImageInfo _retainedInfo;
     private RenderScene? _retainedScene;
     private long _retainedVersion;
+    private long _retainedEnabledVersion;
     private SKColor _retainedClear;
     private FluentPalette? _retainedPalette;
     private SKMatrix _retainedMatrix;
@@ -91,6 +92,7 @@ public sealed partial class SkiaRenderer
                 return false;
         }
         bool reset = _retainedScene != scene || _retainedVersion != scene.LayoutVersion ||
+            _retainedEnabledVersion != scene.EnabledVersion ||
             (_retainedFocus != scene.Focused && !scene.CanRedrawFocus) ||
             _retainedClear != clear || _retainedPalette != scene.Palette || _retainedMatrix != matrix;
         _retainedScene = null;
@@ -107,7 +109,8 @@ public sealed partial class SkiaRenderer
                 _rounded.Clear();
                 var boxes = scene.Boxes;
                 for (int i = 0; i < boxes.Length; i++)
-                    if (boxes[i].Node.Style.Radius != 0 || boxes[i].Node.Style.CornerRadii is not null)
+                    if (boxes[i].Node.Style.Radius != 0 || boxes[i].Node.Style.CornerRadii is not null ||
+                        boxes[i].Node.Style.Border.IsVisible || boxes[i].LayerOpacity != 1)
                         _rounded.Add(i);
                 canvas.Clear(clear);
             }
@@ -131,7 +134,7 @@ public sealed partial class SkiaRenderer
                 canvas.ResetMatrix();
                 if (!area.IsEmpty) area.Inflate(1, 1);
                 if (!area.IsEmpty && _rounded.Count > 0)
-                    area = IncludeRoundedEdges(scene, matrix, area);
+                    area = IncludeRoundedEdges(scene, matrix, area, canvas.DeviceClipBounds);
                 canvas.ClipRect(new SKRect(MathF.Floor(area.Left), MathF.Floor(area.Top),
                     MathF.Ceiling(area.Right), MathF.Ceiling(area.Bottom)));
                 canvas.SetMatrix(matrix);
@@ -149,6 +152,7 @@ public sealed partial class SkiaRenderer
         _retainedScene = scene;
         _retainedFocus = scene.Focused;
         _retainedVersion = scene.LayoutVersion;
+        _retainedEnabledVersion = scene.EnabledVersion;
         _retainedClear = clear;
         _retainedPalette = scene.Palette;
         _retainedMatrix = matrix;
@@ -168,17 +172,26 @@ public sealed partial class SkiaRenderer
 
     private static SKRect Union(SKRect a, SKRect b) => a.IsEmpty ? b : b.IsEmpty ? a : SKRect.Union(a, b);
 
-    // Skia can rasterize a clipped round rect differently at its antialiased edges.
-    private SKRect IncludeRoundedEdges(RenderScene scene, SKMatrix matrix, SKRect area)
+    // Skia can rasterize clipped outlines differently at antialiased
+    // edges. Include the full outline and a device-pixel guard; newly
+    // included outlines can intersect other shapes earlier in paint order.
+    // Baked *shadow extents* need replay, not expansion: expanding them
+    // transitively would repaint an entire gallery of neighbouring shadows.
+    private SKRect IncludeRoundedEdges(RenderScene scene, SKMatrix matrix, SKRect area, SKRectI full)
     {
-        foreach (int index in _rounded)
+        for (int pass = 0; pass < 8; pass++)
         {
-            var b = scene.Boxes[index].Bounds;
-            var bounds = matrix.MapRect(SKRect.Create(b.X, b.Y, b.Width, b.Height));
-            if (bounds.IntersectsWith(area))
-                area = Union(area, bounds);
+            var before = area;
+            foreach (int index in _rounded)
+            {
+                var b = scene.Boxes[index].Bounds;
+                var outline = matrix.MapRect(SKRect.Create(b.X, b.Y, b.Width, b.Height));
+                outline.Inflate(2, 2);
+                if (outline.IntersectsWith(area)) area = Union(area, outline);
+            }
+            if (area == before) return area;
         }
-        return area;
+        return new(full.Left, full.Top, full.Right, full.Bottom);
     }
 
     private SKRect SamplePaint(SKCanvas canvas, RenderScene scene)
@@ -253,12 +266,12 @@ public sealed partial class SkiaRenderer
             }
             float opacity = sampled ? sample.Opacity : box.LayerOpacity;
             if (box.IsHidden || opacity <= 0) continue;
-            bool keepOrigin = !all && opacity < 1 && box.Node.Style.Image is not null;
+            bool keepOrigin = !all && opacity < 1;
             if (opacity < 1)
             {
                 _opacityPaint.Color = SKColors.White.WithAlpha((byte)Math.Round(opacity * 255));
                 // Clipping before SaveLayer shifts its origin. Fractionally scaled
-                // images can then round differently from an unclipped full draw.
+                // images and antialiased shapes can round differently from an unclipped full draw.
                 if (keepOrigin)
                 {
                     canvas.Restore();

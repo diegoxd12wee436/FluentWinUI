@@ -3,19 +3,31 @@ namespace FluentWinUI.Core;
 public sealed partial class RenderScene
 {
     /// <summary>Replaces the composition while retaining state for compatible nodes with the same sibling ID.</summary>
-    /// <remarks>Call Arrange after replacement. Open popups and active pointer gestures are dismissed.</remarks>
+    /// <remarks>Copies the supplied roots, leaving the source scene reusable. Explicitly shared State,
+    /// editor and scroll objects remain shared. Call Arrange after replacement. Open popups and
+    /// active pointer gestures are dismissed; reentrant composition requests run after the transaction.</remarks>
     public void ReplaceComposition(RenderScene composition)
     {
         ArgumentNullException.ThrowIfNull(composition);
         if (ReferenceEquals(this, composition))
             return;
 
+        // The source is reusable, even if it already has an arranged view.
+        // Copy mutable mounted state without cloning immutable styles or explicit
+        // user-owned State/editor/scroll handles.
+        var roots = new List<RenderNode>(composition._roots.Count);
+        foreach (var node in composition._roots) roots.Add(node.CopyForMount());
+        ChangeComposition(() => ReplaceCompositionCore(roots));
+    }
+
+    private void ReplaceCompositionCore(List<RenderNode> roots)
+    {
         var focus = _popups.Count == 0 ? Focused : _popups[0].PreviousFocus;
         RenderNode? nextFocus = null;
         Dictionary<RenderNode, VirtualListState>? nextVirtualLists = null;
-        MatchChildren(_roots, composition._roots);
+        MatchChildren(_roots, roots);
         bool wasAttached = !_bindingsDetached;
-        SetActionsAttached(false);
+        SetActionsAttachedCore(false);
 
         bool pointerInScene = _pointerInScene && _pressed is null && _customCapture is null;
         CancelPointer();
@@ -31,8 +43,8 @@ public sealed partial class RenderScene
                 _virtualLists.Add(node, state);
         RenderNode.InvalidateChildIndex(_roots);
         _roots.Clear();
-        _roots.AddRange(composition._roots);
-        SetActionsAttached(wasAttached);
+        _roots.AddRange(roots);
+        SetActionsAttachedCore(wasAttached);
         InvalidateInputGeometry();
         _boxes.Clear();
         _scrollViewports.Clear();
@@ -115,7 +127,7 @@ public sealed partial class RenderScene
                     if (index >= list.ItemCount)
                         continue;
                     var row = list.CreateRow(index);
-                    state.Rows.Add(index, row);
+                    state.AddRow(index, row, list.ValidateRowIds);
                     MatchNode(oldRow, row);
                 }
                 (nextVirtualLists ??= []).Add(node, state);

@@ -57,6 +57,7 @@ await CheckColors();
 await CheckGridTemplates();
 await CheckSizeLimits();
 await CheckSiblingIds();
+await CheckAdversarialAnalyzer();
 
 foreach (var control in new[] { "Toggle(\"t\")", "UI.Checkbox(\"c\")", "Radio(\"r\")",
     "ValueSlider(\"s\", 10)", "TextBox(\"name\", \"Name\")" })
@@ -83,6 +84,7 @@ await Check("""Panel("p").OnKey(FluentKey.Enter, (Action)([|async () => await sa
 await Check("""Panel("p").OnDrag(_ => { }, onCancel: [|Unsafe|])""", "OnDrag");
 await Check("""Button("b").OnClickAsync(ct => save(), changed: [|async _ => await save()|])""", "OnClickAsync");
 await Check("""Button("b").OnClick(() => { [|save()|]; })""", "OnClick", fix: true);
+await Check("""Toggle("b").Blur(3).OnClick(() => { [|save()|]; })""", "OnClick", fix: true);
 await Check("""Button(click: () => { [|save()|]; }, text: "b")""", "Button", fix: true);
 await Check("""Button("b").OnClick((Action)([|async () => await save()|]))""", "OnClick", fix: true);
 await Check("""Button("b", (Action)([|async () => await save()|]))""", "Button", fix: true);
@@ -541,11 +543,11 @@ async Task CheckSiblingIds()
                     Panel("collection").Child([Button("action", Save, id: "action"), Panel([|"action"|])]),
                     Panel("third").Child(Panel("same"), Panel([|"same"|]), Panel([|"same"|])),
                     Panel("typed").Child(Toggle("t").Padding(4), TextBox(label: "Name", id: [|"t"|])),
-                    Panel("safe").Child(UI.Text("dup"), UI.Text("dup"), UI.Button("Ignore"), UI.Button("Ignore"),
-                        UI.Checkbox("Ignore"), Panel(dynamicId), Dynamic("dup"), alias,
+                    Panel("safe").Child(UI.Text("dup"), UI.Text("dup"), UI.Button("Ignore"), UI.Button([|"Ignore"|]),
+                        UI.Checkbox([|"Ignore"|]), Panel(dynamicId), Dynamic("dup"), alias,
                         choose ? Panel("dup") : Panel("different"), Panel("dup")),
                     Panel("other-parent").Child(Panel("dup")),
-                    Panel("ordinary").Child(Panel("branch")).Padding(1).Child(Panel("branch")),
+                    Panel("ordinary").Child(Panel("branch")).Padding(1).Child(Panel([|"branch"|])),
                     new Unrelated().Child(Panel("foreign"), Panel("foreign")));
             }
             private sealed class Unrelated
@@ -555,7 +557,7 @@ async Task CheckSiblingIds()
         }
         """;
     await CheckDiagnostics(marked, "FW0010", "sibling", "distinct explicit ID",
-        captures: ["\"dup\"", "\"badge\"", "\"link\"", "\"stack\"", "\"action\"", "\"same\"", "\"same\"", "\"t\""],
+        captures: ["\"dup\"", "\"badge\"", "\"link\"", "\"stack\"", "\"action\"", "\"same\"", "\"same\"", "\"t\"", "\"Ignore\"", "\"Ignore\"", "\"branch\""],
         severity: DiagnosticSeverity.Error);
 }
 
@@ -678,4 +680,81 @@ async Task Check(string expression, string? name = null, bool fix = false)
         throw new InvalidOperationException($"{expression}: fixed handler did not complete successfully.");
     scene.Unmount();
     fixes++;
+}
+
+async Task CheckAdversarialAnalyzer()
+{
+    const string front="""
+using System;
+using System.Threading.Tasks;
+using FluentWinUI.Core;
+using static FluentWinUI.Core.FluentElement;
+using static FluentWinUI.Core.UI;
+static class Test {
+static void Handler<T>(T v){}
+static void Click(){}
+static Task AsyncClick()=>Task.CompletedTask;
+static void Pointer(ElementPointerEvent e){}
+static bool Hit(ElementPointerPosition e)=>true;
+static void Drag(DragGesture e){}
+static void Build(RenderScene s) {
+""";
+    const string back="""
+}
+}
+""";
+        var cases=new (string Name,string Body,string Code,bool Expect)[]{
+            ("A01 mount snapshots builder","var x=Text(\"old\",id:\"x\"); s.Mount(x); x.Text(\"new\");","FW0007",true),
+            ("A02 VStack snapshots builder","var x=Text(\"old\",id:\"x\"); s.Mount(VStack(x)); x.Text(\"new\");","FW0007",true),
+            ("A03 HStack snapshots builder","var x=Text(\"old\",id:\"x\"); var root=HStack(x); x.Text(\"new\"); s.Mount(root);","FW0007",true),
+            ("A04 explicit Apply capture control","var x=Text(\"old\",id:\"x\"); x.Apply(s); x.Text(\"new\");","FW0007",true),
+            ("A05 async void variable","Action act=async ()=>await Task.Yield(); s.Mount(Button(\"x\").OnClick(act));","FW0002",true),
+            ("A06 Task discarded in named sync method","void Handle(){ _=Task.Delay(1); } s.Mount(Button(\"x\").OnClick(Handle));","FW0002",true),
+            ("A07 direct async void cast control","s.Mount(Button(\"x\").OnClick((Action)(async ()=>await Task.Yield())));","FW0002",true),
+            ("A08 correct Task callback","Task Work()=>Task.CompletedTask; s.Mount(Button(\"x\").OnClick(Work));","FW0002",false),
+            ("A09 duplicate Child separated by style","s.Mount(Panel().Child(Text(\"x\",id:\"id\")).Gap(1).Child(Text(\"y\",id:\"id\")));","FW0010",true),
+            ("A10 duplicate implied label ids","void Save(){} s.Mount(VStack(Button(\"Save\",Save),Button(\"Save\",Save)));","FW0010",true),
+            ("A11 duplicate inline control","s.Mount(VStack(Text(\"x\",id:\"id\"),Text(\"y\",id:\"id\")));","FW0010",true),
+            ("A12 IDs distinct in different scopes","s.Mount(VStack(Panel(\"a\").Child(Text(\"x\",id:\"id\")),Panel(\"b\").Child(Text(\"y\",id:\"id\"))));","FW0010",false),
+            ("A13 literal invalid radius","s.Mount(Panel().BorderRadius(-1));","FW0001",true),
+            ("A14 literal invalid cell","s.Mount(Panel().Grid(\"*\").Child(Panel(\"x\").Cell(-1,0)));","FW0001",true),
+            ("A15 literal invalid font","s.Mount(Text(\"x\").Font(-1));","FW0001",true),
+            ("A16 literal invalid scale","s.Mount(Panel().Scale(0));","FW0001",true),
+            ("A17 literal invalid width control","s.Mount(Panel().Width(-1));","FW0001",true),
+            ("A18 named dimensions intentionally excluded","s.Mount(Panel().Width(width:20).Height(height:30));","FW0004",false),
+            ("A19 mixed tabs and duplicate labels explicit options","s.Mount(Tabs(\"tabs\",[new(\"same\",Text(\"a\",\"a\")),new(\"same\",Text(\"b\",\"b\"))]));","FW0010",false),
+            ("A20 sync handler no dropped task","void Save(){} s.Mount(Button(\"x\").OnClick(Save));","FW0002",false),
+            ("A21 simple contradictory limits","s.Mount(Panel().MinWidth(10).Width(100).MaxWidth(5));","FW0005",true),
+            ("A22 valid pair limits reset","s.Mount(Panel().MinWidth(20).Width(min:1,max:10));","FW0005",false),
+            ("A23 State source replacement no warning","var a=new State<string>(\"a\"); var t=Text(a); t.Apply(s); a.Value=\"b\";","FW0007",false),
+            ("A24 Task discarded in Task-returning action","Task Good()=>Task.CompletedTask; s.Mount(Button(\"x\").OnClick(()=>{ _=Good(); return Task.CompletedTask; }));","FW0002",true),
+            ("A25 reassigned delegate is conservative","Action action=async()=>await Task.Yield(); action=Click; s.Mount(Button(\"x\").OnClick(action));","FW0002",false),
+            ("A26 named callback observes task","Task Work()=>Task.Delay(1); s.Mount(Button(\"x\").OnClick(Work));","FW0002",false),
+            ("A27 explicit IDs distinguish equal labels","s.Mount(VStack(Button(\"Save\",Click,id:\"a\"),Button(\"Save\",Click,id:\"b\")));","FW0010",false),
+            ("A28 typed handler first","s.Mount(Toggle(\"t\").Blur(3).OnClick((Action)(async()=>await Task.Yield())));","FW0002",true)
+        };
+    foreach (var c in cases)
+    {
+        var compilation = (await template.WithText(SourceText.From(front + c.Body + "\n" + back)).Project.GetCompilationAsync())!;
+        var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        if (errors.Length != 0) throw new InvalidOperationException(c.Name + ": " + string.Join("; ", errors.AsEnumerable()));
+        var diagnostics = await compilation.WithAnalyzers([analyzer]).GetAnalyzerDiagnosticsAsync();
+        if (c.Expect ? diagnostics.Length != 1 || diagnostics[0].Id != c.Code : diagnostics.Length != 0)
+            throw new InvalidOperationException(c.Name + ": " + string.Join("; ", diagnostics));
+    }
+        string[] controls=["Toggle(\"t\")","UI.Checkbox(\"c\")","Radio(\"r\")","ValueSlider(\"v\",20)","Dropdown(\"d\",[\"x\"])"];
+        string[] modifiers=["Accent()","Danger()","PressedColor(ThemeColor.Focus)","HoverElevation(2)","Blur(3)","Acrylic()","Glass()",
+            "RadialGradient((.5,.5),.6,(\"#FFFFFF\",0),(\"#112233\",1))","ConicGradient((.5,.5),0,(\"#FFFFFF\",0),(\"#112233\",1))",
+            "GradientBorder(1,0,(\"#FFFFFF\",0),(\"#112233\",1))","ImageFile(\"image.svg\")","FlowGrow(1)",
+            "OnPointer(Pointer)","HitTest(Hit)","OnDrag(Drag)","OnSwipe(SwipeDirection.Left,Click)","OnClick(Click)","OnClickAsync(AsyncClick)",
+            "Icon(\"icon.svg\")","Cell(0,1)","PollBindings()"];
+    var chains = from control in controls from modifier in modifiers from styleFirst in new[] { true, false }
+                 let handler = control.StartsWith("Dropdown") ? "OnSelect(Handler)" : "OnChange(Handler)"
+                 select styleFirst ? $"s.Mount({control}.{modifier}.{handler});" : $"s.Mount({control}.{handler}.{modifier});";
+    var matrixCompilation = (await template.WithText(SourceText.From(front + string.Join("\n", chains) + "\n" + back))
+        .Project.GetCompilationAsync())!;
+    var matrixErrors = (await matrixCompilation.WithAnalyzers([analyzer]).GetAllDiagnosticsAsync())
+        .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning).ToArray();
+    if (matrixErrors.Length != 0) throw new InvalidOperationException(string.Join("\n", matrixErrors.AsEnumerable()));
+    Console.WriteLine($"PASS. {cases.Length} adversarial analyzer cases and {controls.Length * modifiers.Length * 2} typed chains.");
 }

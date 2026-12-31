@@ -113,7 +113,7 @@ internal static partial class Program
     {
         var scene = new RenderScene();
         var overlay = FluentElement.Panel("overlay").Overlay().Size(180, 100);
-        FluentElement.VirtualList("underlay", 100, 25, _ => FluentElement.Panel("row"))
+        FluentElement.VirtualList("underlay", 100, 25, i => FluentElement.Panel($"row-{i}"))
             .Height(100).Apply(overlay);
         FluentElement.Panel("cover").Size(180, 100).Background("#FF0000").Apply(overlay);
         overlay.Apply(scene);

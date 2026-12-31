@@ -14,7 +14,7 @@ internal static partial class Program
         var overlay = FluentElement.Panel("overlay").Overlay();
         int clicks = 0;
         FluentElement.Button("behind").Size(60, 48).Background("#000000").BorderRadius(0).Apply(overlay);
-        FluentElement.Design("shape").AsButton().Size(40, 40).Background("#00000000")
+        FluentElement.Design("shape").AsButton().Size(40, 40).Background("#00000000").BorderRadius(0)
             .Cursor(CursorKind.ResizeEW)
             .Draw(context =>
             {

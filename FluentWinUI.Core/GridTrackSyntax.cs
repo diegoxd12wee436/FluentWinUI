@@ -8,6 +8,7 @@ internal enum GridTrackKind { Fixed, Auto, Star }
 // Linked into the analyzer so the compiler and layout engine accept the same trimmed tracks.
 internal static class GridTrackSyntax
 {
+    internal const int MaximumCellTracks = 32768;
     internal static bool TryParse(string token, out GridTrackKind kind, out double value)
     {
         if (token.Equals("Auto", StringComparison.OrdinalIgnoreCase))

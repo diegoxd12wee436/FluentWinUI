@@ -118,15 +118,18 @@ public partial class FluentElement
     }
 
     /// <summary>Places this child in its parent's grid using zero-based indices and positive spans.</summary>
-    /// <remarks>Explicit cells can overlap and extend the grid. Other children fill free cells in row-major order.</remarks>
+    /// <remarks>Explicit cells can overlap and extend the grid up to 32768 tracks per axis.
+    /// Other children fill free cells in row-major order.</remarks>
     public FluentElement Cell(int row, int column, int rowSpan = 1, int columnSpan = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfNegative(column);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rowSpan);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columnSpan);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(rowSpan, int.MaxValue - row);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(columnSpan, int.MaxValue - column);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(row, GridCell.MaximumTracks - 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(column, GridCell.MaximumTracks - 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rowSpan, GridCell.MaximumTracks - row);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(columnSpan, GridCell.MaximumTracks - column);
         _layout = _layout with { Cell = new(row, column, rowSpan, columnSpan) };
         return this;
     }

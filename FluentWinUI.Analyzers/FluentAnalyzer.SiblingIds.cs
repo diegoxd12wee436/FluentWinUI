@@ -19,14 +19,17 @@ public sealed partial class FluentAnalyzer
             var call = (IInvocationOperation)context.Operation;
             if (!AddsInlineChildren(call, element, ui)) return;
 
-            // Consecutive Child calls share one parent; do not infer identity through locals or other calls.
+            // Instance modifiers of our own builder preserve its identity.
+            // Walk across them while collecting its Child calls; never infer identity through other code.
             var groups = new Stack<IInvocationOperation>();
             groups.Push(call);
             var receiver = call.Instance;
-            while (receiver is not null && UnwrapReference(receiver) is IInvocationOperation previous &&
-                AddsInlineChildren(previous, element, ui))
+            while (receiver is not null && UnwrapReference(receiver) is IInvocationOperation previous)
             {
-                groups.Push(previous);
+                if (AddsInlineChildren(previous, element, ui))
+                    groups.Push(previous);
+                else if (!RetainsParent(previous, element))
+                    break;
                 receiver = previous.Instance;
             }
 
@@ -57,8 +60,14 @@ public sealed partial class FluentAnalyzer
         }, OperationKind.Invocation);
 
     private static bool AddsInlineChildren(IInvocationOperation call, INamedTypeSymbol element, INamedTypeSymbol? ui) =>
-        call.TargetMethod is { Name: "Child", IsStatic: false } && Same(call.TargetMethod.ContainingType, element) ||
+        call.TargetMethod is { Name: "Child", IsStatic: false } && RetainsParent(call, element) ||
         call.TargetMethod is { Name: "HStack" or "VStack", IsStatic: true } && Same(call.TargetMethod.ContainingType, ui);
+
+    private static bool RetainsParent(IInvocationOperation call, INamedTypeSymbol element) =>
+        !call.TargetMethod.IsStatic && call.Instance is not null &&
+        IsOrDerivesFrom(call.TargetMethod.ContainingType, element) &&
+        Same(call.TargetMethod.ContainingType.ContainingAssembly, element.ContainingAssembly) &&
+        call.Type is INamedTypeSymbol result && IsOrDerivesFrom(result, element);
 
     private static bool TryGetExplicitId(IOperation current, INamedTypeSymbol element, INamedTypeSymbol? ui,
         out string id, out Location location)
@@ -81,6 +90,25 @@ public sealed partial class FluentAnalyzer
                         return true;
                     }
                 }
+                // These specific factories fall back to their text. Never
+                // infer an ID from arbitrary text factories or dynamic IDs.
+                bool labelId = (Same(method.ContainingType, ui) && method.Name is "Button" or "Checkbox") ||
+                    (Same(method.ContainingType, element) && method.Name == "Button");
+                bool dynamicId = false;
+                foreach (var argument in call.Arguments)
+                    if (argument.Parameter?.Name == "id" &&
+                        (!argument.Value.ConstantValue.HasValue || argument.Value.ConstantValue.Value is not null))
+                        dynamicId = true;
+                if (labelId && !dynamicId)
+                    foreach (var argument in call.Arguments)
+                        if (argument.Parameter?.Name == "text" &&
+                            argument.Value.ConstantValue is { HasValue: true, Value: string label } &&
+                            !string.IsNullOrWhiteSpace(label))
+                        {
+                            id = label;
+                            location = argument.Value.Syntax.GetLocation();
+                            return true;
+                        }
                 break;
             }
 

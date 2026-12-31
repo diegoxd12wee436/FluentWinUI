@@ -14,7 +14,8 @@ public sealed partial class FluentAnalyzer
     // Each block is analyzed independently. Track identities, not names, so reassigning
     // one local does not discard the capture of a different local pointing to the same builder.
     private sealed partial class CaptureWalker(OperationAnalysisContext context, INamedTypeSymbol element,
-        INamedTypeSymbol? editor, INamedTypeSymbol? extensions) : OperationWalker
+        INamedTypeSymbol? editor, INamedTypeSymbol? extensions, INamedTypeSymbol? ui,
+        INamedTypeSymbol? scene, INamedTypeSymbol? page, INamedTypeSymbol? window) : OperationWalker
     {
         private sealed class Builder
         {
@@ -97,6 +98,14 @@ public sealed partial class FluentAnalyzer
                 CheckChange(call.Arguments[0].Value, call);
                 if (Variable(call.Instance, followChain: true) is { } source)
                     Track(source).Capture = call;
+            }
+            else if ((method.Name == "Mount" && (Same(method.ContainingType, scene) ||
+                         Same(method.ContainingType, page) || Same(method.ContainingType, window))) ||
+                     (method.Name is "VStack" or "HStack" && method.IsStatic && Same(method.ContainingType, ui)))
+            {
+                foreach (var argument in call.Arguments)
+                    if (argument.Parameter?.Name is "root" or "children")
+                        CaptureChildren(argument.Value, call);
             }
             else if (Receiver(call) is { } receiver)
             {

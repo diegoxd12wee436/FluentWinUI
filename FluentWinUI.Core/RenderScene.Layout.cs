@@ -88,6 +88,7 @@ public sealed partial class RenderScene
         _visibility.Clear();
         _widthVisibility.Clear();
         _responsiveLayouts.Clear();
+        _scrollGeometryGeneration++;
         _scrollViewports.Clear();
         _scrollbarPaintOrder.Clear();
         BeginBindings();
@@ -310,6 +311,8 @@ public sealed partial class RenderScene
         if (!_visibility.TryGetValue(node, out var visibility))
         {
             visibility = resolve();
+            if (!Enum.IsDefined(visibility))
+                throw new ArgumentOutOfRangeException(nameof(visibility), visibility, "Visibility must be a defined ElementVisibility.");
             _visibility.Add(node, visibility);
         }
         return visibility;

@@ -48,6 +48,7 @@ public sealed partial class RenderScene
         var plan = GetGridPlan(nodes, columnCount);
         columnCount = plan.ColumnCount;
         int rowCount = Math.Max(plan.RowCount, layout.Rows?.Length ?? 0);
+        ValidateGridTracks(rowCount, columnCount);
         double columnGap = GridGap(layout.Gap, columnCount, area.Width);
         double rowGap = GridGap(layout.Gap, rowCount, availableHeight);
         int length = checked(columnCount + rowCount + 2);
@@ -102,6 +103,7 @@ public sealed partial class RenderScene
 
     private static GridCell[] PlaceGridCells(RenderNode[] nodes, ref int columnCount, out int rowCount)
     {
+        ValidateGridTracks(0, columnCount);
         var cells = new GridCell[nodes.Length];
         var reserved = new List<GridCell>();
         rowCount = 0;
@@ -128,6 +130,7 @@ public sealed partial class RenderScene
                 {
                     column = 0;
                     row = checked(row + 1);
+                    ValidateGridTracks(row + 1, columnCount);
                 }
 
                 int nextColumn = column;
@@ -143,8 +146,15 @@ public sealed partial class RenderScene
 
             cells[index] = new(row, column++, 1, 1);
             rowCount = Math.Max(rowCount, checked(row + 1));
+            ValidateGridTracks(rowCount, columnCount);
         }
         return cells;
+    }
+
+    private static void ValidateGridTracks(int rowCount, int columnCount)
+    {
+        if (rowCount > GridCell.MaximumTracks || columnCount > GridCell.MaximumTracks)
+            throw new ArgumentOutOfRangeException(nameof(rowCount), $"A cell grid supports at most {GridCell.MaximumTracks} tracks per axis.");
     }
 
     private static double GridGap(float gap, int count, float? available) => count <= 1 ? 0

@@ -155,7 +155,8 @@ public sealed partial class RenderScene
             var option = group.Options[index];
             if (FocusNode(option))
             {
-                SetValue(option, option.Control!, 1);
+                if (Focused == option && TryGetInteractiveBox(option, out _))
+                    SetValue(option, option.Control!, 1);
                 break;
             }
         }
@@ -221,7 +222,7 @@ public sealed partial class RenderScene
 
     private void ActivateControl(RenderNode node)
     {
-        if (!IsEnabled(node))
+        if (!TryGetInteractiveBox(node, out _))
             return;
         if (node.Control is { } control)
         {
@@ -243,12 +244,16 @@ public sealed partial class RenderScene
                     break;
             }
         }
+        if (!TryGetInteractiveBox(node, out _) &&
+            !(ActiveDropdown?.Owner == node && IsEnabled(node) && IsAvailable(node)))
+            return;
         if (node.AsyncAction is { } action) _ = action.InvokeAsync(node, this);
         else node.Click?.Invoke();
     }
 
     private bool SetValue(RenderNode node, ElementControl control, double value)
     {
+        if (!double.IsFinite(value)) return false;
         if (control.ChoiceSelection is { } group)
         {
             if (value <= .5 || group.SelectedIndex == control.ChoiceIndex)
@@ -257,8 +262,12 @@ public sealed partial class RenderScene
             var previousOption = group.Selected;
             group.Select(control.ChoiceIndex);
             ControlValueChanged?.Invoke(previousOption, 1, 0);
-            ControlValueChanged?.Invoke(node, 0, 1);
-            group.NotifyChanged(control.ChoiceIndex);
+            if (IsAvailable(node) && IsEnabled(node))
+            {
+                ControlValueChanged?.Invoke(node, 0, 1);
+                if (IsAvailable(node) && IsEnabled(node))
+                    group.NotifyChanged(control.ChoiceIndex);
+            }
             return true;
         }
 
@@ -269,8 +278,10 @@ public sealed partial class RenderScene
             return false;
         double current = control.Value;
         ControlValueChanged?.Invoke(node, previous, current);
+        if (!IsAvailable(node) || !IsEnabled(node))
+            return true;
         control.NotifyValueChanged(current);
-        if (_paintMotionEnabled && control.Kind == ControlKind.Toggle)
+        if (_paintMotionEnabled && control.Kind == ControlKind.Toggle && IsAvailable(node) && IsEnabled(node))
             _toggleAnimations[node] = (from, now);
         return true;
     }
@@ -279,7 +290,7 @@ public sealed partial class RenderScene
     {
         if (node.Control is not { Kind: ControlKind.Slider } slider || !TryGetInteractiveBox(node, out var box))
             return;
-        double fraction = Math.Clamp((x - box.Bounds.X - 12) / Math.Max(1, box.Bounds.Width - 24), 0, 1);
+        double fraction = Math.Clamp(((double)x - box.Bounds.X - 12) / Math.Max(1, (double)box.Bounds.Width - 24), 0, 1);
         SetValue(node, slider, slider.Minimum + fraction * (slider.Maximum - slider.Minimum));
     }
 

@@ -80,7 +80,9 @@ sealed class Studio
 
     static FluentElement Wave()
     {
-        return WaveFrame(Panel()).DrawShapes(DrawWave);
+        // The bars lie inside the rounded frame. Use a rectangular drawing
+        // child so Skia's rounded AA clip does not change their reference pixels.
+        return WaveFrame(Panel()).Child(Panel().Size(600, 116).DrawShapes(DrawWave));
     }
 
     static void DrawWave(ShapeDrawingContext canvas)

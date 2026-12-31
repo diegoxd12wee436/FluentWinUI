@@ -5,6 +5,7 @@ public sealed partial class RenderScene
     private HashSet<RenderNode> _disabledNodes = [];
     private HashSet<RenderNode> _nextDisabledNodes = [];
     private bool _hasEnabledRules;
+    internal long EnabledVersion { get; private set; }
 
     /// <summary>Signals a change in the effective enabled state of the arranged elements.</summary>
     public event EventHandler? EnabledStateChanged;
@@ -42,6 +43,7 @@ public sealed partial class RenderScene
         }
 
         bool changed = !_disabledNodes.SetEquals(_nextDisabledNodes);
+        if (changed) EnabledVersion++;
         (_disabledNodes, _nextDisabledNodes) = (_nextDisabledNodes, _disabledNodes);
         _nextDisabledNodes.Clear();
         return changed;

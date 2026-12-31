@@ -190,35 +190,37 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         var imageDeviceBounds = style.Image is null ? default : canvas.TotalMatrix.MapRect(rect);
         float scale = style.InteractionScale(state);
         bool scaled = float.IsFinite(scale) && scale > 0 && scale != 1;
-        if (scaled)
+        int saved = scaled ? canvas.Save() : canvas.SaveCount;
+        try
         {
-            canvas.Save();
-            canvas.Scale(scale, scale, rect.MidX, rect.MidY);
-        }
+            if (scaled) canvas.Scale(scale, scale, rect.MidX, rect.MidY);
 
-        DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed);
-        if (box.Node.Drawing is Action<SkiaDrawingContext> draw)
-            DrawCustom(canvas, rect, box.Node, scene, style, draw);
-        var content = box.ContentBounds;
-        var labelBounds = SKRect.Create(content.X, content.Y, content.Width, content.Height);
-        DrawControl(canvas, rect, box.Node, scene, elapsed, ref labelBounds);
-        if (labelBounds.Width > 0 && labelBounds.Height > 0)
-            DrawLabel(canvas, box, labelBounds, style);
-        if (scene.Focused == box.Node)
-        {
-            var corners = style.Corners;
-            if (style.Border is { IsVisible: true, Gradient.Kind: GradientKind.Conic } border)
+            DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed);
+            if (box.Node.Drawing is Action<SkiaDrawingContext> draw)
+                DrawCustom(canvas, rect, box.Node, scene, style, draw);
+            var content = box.ContentBounds;
+            var labelBounds = SKRect.Create(content.X, content.Y, content.Width, content.Height);
+            DrawControl(canvas, rect, box.Node, scene, elapsed, ref labelBounds);
+            if (labelBounds.Width > 0 && labelBounds.Height > 0)
+                DrawLabel(canvas, box, labelBounds, style);
+            if (scene.Focused == box.Node)
             {
-                // Leave a DIP between decoration and focus when there is room for both.
-                float inset = Math.Clamp(border.Width + 1, 0, Math.Max(0, Math.Min(rect.Width, rect.Height) / 2 - 2));
-                corners = InsetCorners(rect, corners, inset);
-                rect.Inflate(-inset, -inset);
+                var corners = style.Corners;
+                if (style.Border is { IsVisible: true, Gradient.Kind: GradientKind.Conic } border)
+                {
+                    // Leave a DIP between decoration and focus when there is room for both.
+                    float inset = Math.Clamp(border.Width + 1, 0, Math.Max(0, Math.Min(rect.Width, rect.Height) / 2 - 2));
+                    corners = InsetCorners(rect, corners, inset);
+                    rect.Inflate(-inset, -inset);
+                }
+                DrawBorder(canvas, rect, corners, new ElementBorder(style.FocusColor ?? scene.Palette[ThemeColor.Focus], 2));
             }
-            DrawBorder(canvas, rect, corners, new ElementBorder(style.FocusColor ?? scene.Palette[ThemeColor.Focus], 2));
+            return scaled ? scale : 1;
         }
-        if (scaled)
-            canvas.Restore();
-        return scaled ? scale : 1;
+        finally
+        {
+            if (scaled) canvas.RestoreToCount(saved);
+        }
     }
 
     private void DrawCustom(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene, ElementStyle style,
@@ -227,10 +229,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         int saved = canvas.Save();
         try
         {
-            if (style.CornerRadii is { } corners)
-                ClipOutline(canvas, rect, corners);
-            else
-                canvas.ClipRect(rect);
+            ClipOutline(canvas, rect, style.Corners);
             canvas.Translate(rect.Left, rect.Top);
             draw(new SkiaDrawingContext(canvas, rect.Width, rect.Height,
                 scene.Hovered == node, scene.Pressed == node, scene.Focused == node)

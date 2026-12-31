@@ -177,6 +177,47 @@ public abstract class FluentControl<T> : FluentElement where T : FluentControl<T
     public new T Hover(ThemeColor color, double? scale = null, double? elevation = null) { base.Hover(color, scale, elevation); return (T)this; }
     public new T Pressed(string color, double scale = 1) { base.Pressed(color, scale); return (T)this; }
     public new T Pressed(ThemeColor color, double scale = 1) { base.Pressed(color, scale); return (T)this; }
+
+    // Styling and input modifiers preserve the typed event API in either order.
+    public new T Accent() { base.Accent(); return (T)this; }
+    public new T Danger() { base.Danger(); return (T)this; }
+    public new T Outline() { base.Outline(); return (T)this; }
+    public new T Subtle() { base.Subtle(); return (T)this; }
+    public new T UseButtonTheme(FluentButtonVariant variant = FluentButtonVariant.Standard) { base.UseButtonTheme(variant); return (T)this; }
+    public new T PressedColor(ThemeColor color) { base.PressedColor(color); return (T)this; }
+    public new T HoverElevation(double level) { base.HoverElevation(level); return (T)this; }
+    public new T Blur(double amount) { base.Blur(amount); return (T)this; }
+    public new T Acrylic(double blurAmount = 16, string tint = "#66232A36") { base.Acrylic(blurAmount, tint); return (T)this; }
+    public new T Glass(double blurAmount = 16, string tint = "#662C4354") { base.Glass(blurAmount, tint); return (T)this; }
+    public new T RadialGradient((double X, double Y) center, double radius, params ReadOnlySpan<GradientStop> stops)
+    { base.RadialGradient(center, radius, stops); return (T)this; }
+    public new T ConicGradient(double degrees, (double X, double Y) center, params ReadOnlySpan<GradientStop> stops)
+    { base.ConicGradient(degrees, center, stops); return (T)this; }
+    public new T ConicGradient(Motion angle, (double X, double Y) center, params ReadOnlySpan<GradientStop> stops)
+    { base.ConicGradient(angle, center, stops); return (T)this; }
+    public new T ConicGradient((double X, double Y) center, double startAngle, params ReadOnlySpan<GradientStop> stops)
+    { base.ConicGradient(center, startAngle, stops); return (T)this; }
+    public new T ConicGradient((double X, double Y) center, Motion startAngle, params ReadOnlySpan<GradientStop> stops)
+    { base.ConicGradient(center, startAngle, stops); return (T)this; }
+    public new T GradientBorder(double width, double angle, params ReadOnlySpan<GradientStop> stops)
+    { base.GradientBorder(width, angle, stops); return (T)this; }
+    public new T GradientBorder(double width, double angle, BorderLineStyle lineStyle, params ReadOnlySpan<GradientStop> stops)
+    { base.GradientBorder(width, angle, lineStyle, stops); return (T)this; }
+    public new T Image(string path, ImageFit fit = ImageFit.Cover) { base.Image(path, fit); return (T)this; }
+    public new T ImageFile(string path, ImageFit fit = ImageFit.Cover) { base.ImageFile(path, fit); return (T)this; }
+    public new T FlowGrow(double weight = 1) { base.FlowGrow(weight); return (T)this; }
+    public new T OnPointer(Action<ElementPointerEvent> handler) { base.OnPointer(handler); return (T)this; }
+    public new T HitTest(Func<ElementPointerPosition, bool> containsPoint) { base.HitTest(containsPoint); return (T)this; }
+    public new T OnDrag(Action<DragGesture> onMove, Action<DragGesture>? onEnd = null,
+        Action? onCancel = null, DragAxis axis = DragAxis.Any, float threshold = 8)
+    { base.OnDrag(onMove, onEnd, onCancel, axis, threshold); return (T)this; }
+    public new T OnSwipe(SwipeDirection direction, Action action, float minimumDistance = 32)
+    { base.OnSwipe(direction, action, minimumDistance); return (T)this; }
+    public new T OnClick(Action click) { base.OnClick(click); return (T)this; }
+    public new T OnClick(Func<Task> click) { base.OnClick(click); return (T)this; }
+    public new T OnClickAsync(Func<Task> click) { base.OnClickAsync(click); return (T)this; }
+    public new T OnClickAsync(Func<CancellationToken, Task> click, Action<FluentAction>? changed = null)
+    { base.OnClickAsync(click, changed); return (T)this; }
 }
 
 public sealed class FluentToggle : FluentControl<FluentToggle>

@@ -16,8 +16,13 @@ public sealed partial class RenderScene
     public void ShowPopup(FluentElement content, RenderNode? anchor = null)
     {
         ArgumentNullException.ThrowIfNull(content);
-        PushPopup(new(content.CreateNode(), anchor, Focused));
+        ShowPopupSnapshot(content.CreateNode(), anchor);
     }
+
+    // The debug host captures popup content during Compose, then commits it
+    // only after the replacement composition succeeds.
+    internal void ShowPopupSnapshot(RenderNode content, RenderNode? anchor) =>
+        PushPopup(new(content, anchor, Focused));
 
     private void PushPopup(PopupEntry entry)
     {
@@ -36,6 +41,7 @@ public sealed partial class RenderScene
 
         var dismissed = _popups[^1];
         _popups.RemoveAt(_popups.Count - 1);
+        TrimDismissedPopupGeometry(dismissed.Content);
         DetachSubtree(dismissed.Content);
         ClearFocus();
         if (dismissed.PreviousFocus is { } previous)
@@ -43,6 +49,26 @@ public sealed partial class RenderScene
         CancelPointer();
         PopupChanged?.Invoke(this, EventArgs.Empty);
         return true;
+    }
+
+    private void TrimDismissedPopupGeometry(RenderNode content)
+    {
+        int start = _boxes.FindIndex(box => box.PopupRoot == content);
+        if (start < 0) return;
+        // Topmost popup and its tooltip are the tail of paint order. No root
+        // or earlier popup shifts, so surviving viewport/descendant indices stay valid.
+        for (int i = start; i < _boxes.Count; i++)
+        {
+            _disabledNodes.Remove(_boxes[i].Node);
+            _nextDisabledNodes.Remove(_boxes[i].Node);
+        }
+        _boxes.RemoveRange(start, _boxes.Count - start);
+        _scrollViewports.RemoveAll(viewport => viewport.OwnerBoxIndex >= start);
+        _scrollbarPaintOrder.RemoveAll(viewport => viewport.OwnerBoxIndex >= start);
+        _lastTextIndex = -1;
+        _regionSafe = null;
+        LayoutVersion++;
+        InvalidateInputGeometry();
     }
 
     private bool IsInPopupScope(in LayoutBox box) => box.PopupRoot == ActivePopup;

@@ -35,7 +35,7 @@ public sealed class FluentCodeFix : CodeFixProvider
             var updated = call.ReplaceNode(argument.Expression, replacement);
             if (model == null || model.GetSpeculativeSymbolInfo(call.SpanStart, updated, SpeculativeBindingOption.BindAsExpression)
                 .Symbol is not IMethodSymbol { Name: "OnClick" or "Button" } method ||
-                !SymbolEqualityComparer.Default.Equals(method.ContainingType,
+                !IsFluentBuilder(method.ContainingType,
                     model.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentElement"))) return;
             var task = model.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
             if (method.Parameters.Any(p => p.Name == "click" && p.Type is INamedTypeSymbol { DelegateInvokeMethod: { } invoke } &&
@@ -55,6 +55,15 @@ public sealed class FluentCodeFix : CodeFixProvider
             context.RegisterCodeFix(CodeAction.Create(title, _ =>
                 Task.FromResult(context.Document.WithSyntaxRoot(root.ReplaceNode(original, replacement))),
                 diagnostic.Id), diagnostic);
+    }
+
+    private static bool IsFluentBuilder(INamedTypeSymbol type, INamedTypeSymbol? element)
+    {
+        if (element == null || !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, element.ContainingAssembly))
+            return false;
+        for (INamedTypeSymbol? current = type; current != null; current = current.BaseType)
+            if (SymbolEqualityComparer.Default.Equals(current, element)) return true;
+        return false;
     }
 
     private static ExpressionSyntax? ReturnTask(ExpressionSyntax handler, SyntaxNode node)

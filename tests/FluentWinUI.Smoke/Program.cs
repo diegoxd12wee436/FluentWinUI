@@ -33,9 +33,11 @@ internal static partial class Program
             if (args.Contains("--audit-regressions", StringComparer.Ordinal))
             {
                 CheckAuditRegressions();
+                CheckAdversarialRegressions();
                 return 0;
             }
             CheckAuditRegressions();
+            CheckAdversarialRegressions();
             CheckPointerAndRaster();
             CheckFluentApi();
             CheckModernApi();

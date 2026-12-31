@@ -34,8 +34,8 @@ public sealed partial class RenderScene
 
         public bool AcceptsMotion(float x, float y)
         {
-            float dx = x - _startX;
-            float dy = y - _startY;
+            float dx = Position((double)x - _startX);
+            float dy = Position((double)y - _startY);
             return _dragging || _swiping || MatchesDragAxis(dx, dy) || FindSwipe(dx, dy) is not null;
         }
 
@@ -49,12 +49,13 @@ public sealed partial class RenderScene
             return true;
         }
 
-        public bool Release(float x, float y, ElementPointerPosition position)
+        public bool Release(RenderScene scene, float x, float y, ElementPointerPosition position)
         {
             var motion = Track(x, y, position);
             if (_dragging)
                 _node.Drag!.End?.Invoke(motion);
-            if (FindSwipe(motion.DeltaX, motion.DeltaY) is { } swipe &&
+            if (scene.TryGetVisibleBox(_node, out _) && scene.IsEnabled(_node) &&
+                FindSwipe(motion.DeltaX, motion.DeltaY) is { } swipe &&
                 Distance(motion.DeltaX, motion.DeltaY) >= swipe.MinimumDistance)
             {
                 swipe.Action();
@@ -70,8 +71,8 @@ public sealed partial class RenderScene
 
         private DragGesture Track(float x, float y, ElementPointerPosition position)
         {
-            float dx = x - _startX;
-            float dy = y - _startY;
+            float dx = Position((double)x - _startX);
+            float dy = Position((double)y - _startY);
             float distance = Distance(dx, dy);
             _dragging |= _node.Drag is { } drag && distance >= drag.Threshold && MatchesDragAxis(dx, dy);
             _swiping |= FindSwipe(dx, dy) is { } swipe && distance >= Math.Min(8, swipe.MinimumDistance);
@@ -84,8 +85,8 @@ public sealed partial class RenderScene
             {
                 if (elapsed <= VelocityWindow)
                 {
-                    _velocityX = (x - _sampleX) / (float)elapsed.TotalSeconds;
-                    _velocityY = (y - _sampleY) / (float)elapsed.TotalSeconds;
+                    _velocityX = Position(((double)x - _sampleX) / elapsed.TotalSeconds);
+                    _velocityY = Position(((double)y - _sampleY) / elapsed.TotalSeconds);
                 }
                 _sampleX = x;
                 _sampleY = y;

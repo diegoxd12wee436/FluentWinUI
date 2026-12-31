@@ -6,6 +6,7 @@ public readonly record struct VirtualScrollViewport(RenderNode Node, UiRect Boun
 {
     public int OwnerBoxIndex { get; init; }
     public int PaintAfterBoxIndex { get; init; }
+    internal long GeometryGeneration { get; init; }
     public UiRect TrackBounds
     {
         get
@@ -34,6 +35,7 @@ public readonly record struct VirtualScrollViewport(RenderNode Node, UiRect Boun
 public sealed partial class RenderScene
 {
     private const int OverscanRows = 1;
+    private long _scrollGeometryGeneration;
     private readonly Dictionary<RenderNode, VirtualListState> _virtualLists = [];
     private readonly List<VirtualScrollViewport> _scrollViewports = [];
     private readonly List<VirtualScrollViewport> _scrollbarPaintOrder = [];
@@ -141,9 +143,15 @@ public sealed partial class RenderScene
         return false;
     }
 
+    /// <summary>Tests an arranged scroll viewport. A snapshot from a previous layout is no longer current.</summary>
     public bool CanScrollAt(VirtualScrollViewport viewport, float x, float y)
     {
-        if (!viewport.Bounds.Contains(x, y) || !IsEnabled(viewport.Node) || !IsAvailable(viewport.Node) ||
+        if (viewport.GeometryGeneration != _scrollGeometryGeneration ||
+            (uint)viewport.OwnerBoxIndex >= (uint)_boxes.Count ||
+            (uint)viewport.PaintAfterBoxIndex >= (uint)_boxes.Count ||
+            viewport.PaintAfterBoxIndex < viewport.OwnerBoxIndex ||
+            _boxes[viewport.OwnerBoxIndex].Node != viewport.Node ||
+            !viewport.Bounds.Contains(x, y) || !IsEnabled(viewport.Node) || !IsAvailable(viewport.Node) ||
             !IsInPopupScope(_boxes[viewport.OwnerBoxIndex]))
             return false;
 
@@ -152,7 +160,7 @@ public sealed partial class RenderScene
             var box = _boxes[i];
             if (!box.IsPassiveTopLayer && !box.IsHidden && box.Bounds.Contains(x, y) &&
                 (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
-                (box.Node.Click is not null || CoversScrollViewport(box.Node.Style)))
+                (box.Node.Click is not null || box.EffectiveOpacity > 0 && CoversScrollViewport(box.Node.Style)))
                 return false;
         }
         return true;
@@ -219,8 +227,8 @@ public sealed partial class RenderScene
             if (!state.Rows.TryGetValue(i, out var row))
             {
                 row = definition.CreateRow(i);
+                state.AddRow(i, row, definition.ValidateRowIds);
                 row.SetActionsAttached(!_bindingsDetached);
-                state.Rows.Add(i, row);
             }
 
             float y = Position((double)area.Y + (double)i * definition.ItemHeight - position.Offset);
@@ -268,6 +276,7 @@ public sealed partial class RenderScene
 
     private void RegisterScrollViewport(int index, VirtualScrollViewport viewport)
     {
+        viewport = viewport with { GeometryGeneration = _scrollGeometryGeneration };
         _scrollViewports[index] = viewport;
         _scrollbarPaintOrder.Add(viewport);
     }
@@ -280,6 +289,7 @@ public sealed partial class RenderScene
                 continue;
 
             state.Rows.Remove(index);
+            state.RowIds?.Remove(row.Id);
             state.Measures?.Remove(index);
             DetachSubtree(row);
         }
@@ -321,6 +331,14 @@ public sealed partial class RenderScene
         internal readonly record struct Measure(string Text, float Width, float Height, ITextMeasurer? Measurer, long Version);
         internal Dictionary<int, Measure>? Measures;
         internal readonly Dictionary<int, RenderNode> Rows = [];
+        internal HashSet<string>? RowIds;
         internal readonly ScrollPosition Position = new();
+
+        internal void AddRow(int index, RenderNode row, bool validateIds)
+        {
+            if (validateIds && !(RowIds ??= new(StringComparer.Ordinal)).Add(row.Id))
+                throw new InvalidOperationException($"A virtual row named '{row.Id}' already exists in this list. Give each row a unique ID.");
+            Rows.Add(index, row);
+        }
     }
 }
