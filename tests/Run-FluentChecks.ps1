@@ -25,7 +25,8 @@ try {
         'FluentWinUI.TextPresets.Tests/FluentWinUI.TextPresets.Tests.csproj',
         'FluentWinUI.Presets.Tests/CrossStage/CrossStage.csproj',
         'FluentWinUI.AnimationTicks.Tests/FluentWinUI.AnimationTicks.Tests.csproj',
-        'FluentWinUI.BlurSharing.Tests/FluentWinUI.BlurSharing.Tests.csproj'
+        'FluentWinUI.BlurSharing.Tests/FluentWinUI.BlurSharing.Tests.csproj',
+        'FluentWinUI.GradientCache.Tests/FluentWinUI.GradientCache.Tests.csproj'
     )
     foreach ($suite in $additionalSuites) {
         dotnet run --project (Join-Path $PSScriptRoot $suite) -c Release

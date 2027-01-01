@@ -108,6 +108,9 @@ public sealed partial class SkiaRenderer
 
     private void DrawGradient(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, LinearGradient gradient)
     {
+        // Match multipoint gradients: a completely clipped fill needs no shader.
+        if (canvas.QuickReject(rect))
+            return;
         var shader = GetOrCreate(_gradients, gradient, CreateGradient);
         if (shader is null)
             return;

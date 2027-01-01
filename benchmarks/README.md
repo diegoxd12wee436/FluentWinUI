@@ -58,3 +58,7 @@ No se capturan eventos de presentación de DXGI, energía, ocupación de GPU ni 
 `--global-properties` compara 320 árboles pequeños generados por dos semillas y 1920 renderizados entre actualización retenida y montaje limpio, con DPI 100/125/150/200 y cuatro cambios de texto. Los errores incluyen semilla, caso y geometría reproducible. No es una prueba exhaustiva.
 
 La sonda de fallback textual mide dos ventanas consecutivas de 128 frames después de un calentamiento fijo de 8192 frames; reporta también bytes y tiempo del calentamiento. Se conserva el umbral original de 1024 bytes por ventana. La inicialización tiered del runtime puede asignar una vez; esto no implica que la preparación fría ni todas las operaciones sean zero-allocation.
+
+## Siguiente revisión local R8
+
+[Baseline pareada y gradientes recortados](R8-GRADIENTES.md): medición XAML/Raster/GPU y una mejora incremental con paridad de píxeles.
