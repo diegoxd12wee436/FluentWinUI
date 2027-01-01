@@ -110,6 +110,11 @@ internal static class MotionProbe
         try
         {
             await WaitForAsync(() => window.RenderedFrameCount > 0, "The first frame was not rendered.");
+            if (window.RenderProfile != FluentRenderProfile.Performance)
+                throw new InvalidOperationException("New FluentWindow must default to Performance.");
+            window.RenderProfile = FluentRenderProfile.Auto;
+            if (window.RenderProfile != FluentRenderProfile.Performance)
+                throw new InvalidOperationException("Legacy Auto must normalize to Performance.");
             if (!new UISettings().AnimationsEnabled)
             {
                 await RequireIdleAsync(window, "reduced motion");
@@ -146,15 +151,26 @@ internal static class MotionProbe
                 await Task.Delay(500);
                 double elapsedMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                 long batteryFrames = window.RenderedFrameCount - initial;
-                if (batteryFrames == 0 || batteryFrames > elapsedMs / 32 + 2)
+                if (batteryFrames == 0 || batteryFrames > elapsedMs * 30 / 1000 + 2)
                     throw new InvalidOperationException($"BatterySaver drew {batteryFrames} frames in {elapsedMs:F0} ms.");
 
                 window.SetIndicatorVisible(false);
                 await RequireIdleAsync(window, "collapsed");
                 initial = window.RenderedFrameCount;
-                window.SetIndicatorVisible(true);
+                // Automation input must still trigger a fresh paint with no animation subscription.
+                var surface = (FluentSurface)window.Content;
+                var root = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(surface)
+                    ?? throw new InvalidOperationException("Missing automation root.");
+                var toggle = root.GetChildren().Single(peer => peer.GetAutomationId() == "toggle-motion");
+                var invoke = (Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)toggle.GetPattern(
+                    Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke);
+                invoke.Invoke();
+                await WaitForAsync(() => window.RenderedFrameCount > initial, "BatterySaver ignored automation input on an idle screen.");
                 await WaitForAsync(() => window.RenderedFrameCount > initial + 4, "Showing the ring did not restart the loop.");
-                report = $"PASS. Running and resumed. Inactive, minimized and collapsed: zero new frames. BatterySaver: {batteryFrames} frames in {elapsedMs:F0} ms.";
+                window.RenderProfile = FluentRenderProfile.Performance;
+                initial = window.RenderedFrameCount;
+                await WaitForAsync(() => window.RenderedFrameCount > initial + 4, "Performance did not resume after changing profile.");
+                report = $"PASS. Performance default, legacy Auto normalized, active profile switch and idle automation. Inactive, minimized and collapsed: zero new frames. BatterySaver: {batteryFrames} frames in {elapsedMs:F0} ms.";
             }
         }
         catch (Exception error)

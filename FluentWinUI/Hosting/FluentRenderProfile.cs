@@ -1,14 +1,15 @@
 namespace FluentWinUI.Hosting;
 
-/// <summary>Controls rendering work, resource budgets and performance adapter selection.</summary>
+/// <summary>Controls animation cadence and power budgets independently of rendering backend.</summary>
 public enum FluentRenderProfile
 {
-    /// <summary>Renders on demand and follows Windows Energy Saver.</summary>
-    Auto,
+    /// <summary>Legacy value; normalized to Performance. Kept for binary/source compatibility.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    Auto = 0,
 
-    /// <summary>Tries discrete then integrated graphics, even for simple scenes when the backend is Auto.</summary>
-    Performance,
+    /// <summary>Paint at compositor cadence while an animation is active; render on demand otherwise.</summary>
+    Performance = 1,
 
-    /// <summary>Reduces the GPU cache budget and limits animation repaints.</summary>
-    BatterySaver
+    /// <summary>Target 30 animation frames per second and a smaller GPU budget without reducing resolution.</summary>
+    BatterySaver = 2
 }

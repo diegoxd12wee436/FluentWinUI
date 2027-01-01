@@ -24,6 +24,7 @@ public sealed partial class SkiaRenderer
         public SKImage? Image;
         public bool Valid;
         public int RetryAfter;
+        public int StableHits;
 
         public void Dispose()
         {
@@ -89,14 +90,27 @@ public sealed partial class SkiaRenderer
             return false;
         }
         var source = slot.Input ??= new SKBitmap(input.Width, input.Height, pixels.ColorType, SKAlphaType.Premul);
-        var result = slot.Output ??= new SKBitmap(output.Width, output.Height, pixels.ColorType, SKAlphaType.Premul);
         if (slot.Valid && Matches(pixels, input, source))
         {
             int saved = canvas.Save();
             try
             {
                 canvas.ResetMatrix();
-                slot.Image ??= SKImage.FromBitmap(result);
+                // Preserve the reusable scratch bitmap while the background is changing.
+                // Only a stable backdrop promotes its output to a shared immutable image.
+                var outputPixels = slot.Output!;
+                if (slot.Image is null)
+                {
+                    slot.Image = SKImage.FromBitmap(outputPixels);
+                    slot.StableHits = 1;
+                }
+                else if (!outputPixels.IsImmutable && ++slot.StableHits >= 4)
+                {
+                    outputPixels.SetImmutable();
+                    var shared = SKImage.FromBitmap(outputPixels);
+                    slot.Image.Dispose();
+                    slot.Image = shared;
+                }
                 canvas.DrawImage(slot.Image, output.Left, output.Top, new SKSamplingOptions(), _replaceBackdrop);
             }
             finally
@@ -112,6 +126,11 @@ public sealed partial class SkiaRenderer
             slot.Valid = false;
             slot.Image?.Dispose();
             slot.Image = null;
+            if (slot.Output?.IsImmutable == true)
+            {
+                slot.Output.Dispose();
+                slot.Output = null;
+            }
             if (moving)
             {
                 slot.RetryAfter = 3;
@@ -120,6 +139,7 @@ public sealed partial class SkiaRenderer
         }
         if (!pixels.ReadPixels(source.Info, source.GetPixels(), source.RowBytes, input.Left, input.Top))
             return false;
+        var result = slot.Output ??= new SKBitmap(output.Width, output.Height, pixels.ColorType, SKAlphaType.Premul);
         DrawBlur(canvas, rect, corners, filter);
         if (surface.PeekPixels(pixels) &&
             pixels.ReadPixels(result.Info, result.GetPixels(), result.RowBytes, output.Left, output.Top))

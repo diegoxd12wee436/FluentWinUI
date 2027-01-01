@@ -148,7 +148,6 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         if (_renderer is null)
         {
             _renderer = new SkiaRenderer();
-            ObserveEnergySaver(_renderProfile == FluentRenderProfile.Auto);
             ObserveMotionPreference(true);
         }
         ApplyPowerProfile();
@@ -173,7 +172,6 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         ObserveXamlRoot(null);
         if (_renderer is not null)
         {
-            ObserveEnergySaver(false);
             ObserveMotionPreference(false);
         }
         _activePointer = null;

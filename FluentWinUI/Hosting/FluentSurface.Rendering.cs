@@ -19,7 +19,7 @@ internal sealed partial class FluentSurface
     private SKXamlCanvas? _rasterTarget;
     private GRContext? _gpuContext;
     private long _activeGpuCacheLimit;
-    private long _lastAnimationFrame;
+    private readonly FramePacer _framePacer = new();
     private float _layoutWidth;
     private float _layoutHeight;
     private bool _layoutDirty = true;
@@ -196,9 +196,7 @@ internal sealed partial class FluentSurface
         }
 
         bool useGpu = GpuInitializationError is null &&
-            (_renderBackend == FluentRenderBackend.Gpu ||
-             (_renderBackend == FluentRenderBackend.Auto &&
-                (_renderProfile == FluentRenderProfile.Performance || _hasVisibleBlur || _hasVisibleCards)));
+            RenderBackendPolicy.UseGpu(_renderBackend, _hasVisibleBlur, _hasVisibleCards);
         if (useGpu)
         {
             if (_renderProfile == FluentRenderProfile.Performance && DrawSelectedGpuFrame())
@@ -485,7 +483,7 @@ internal sealed partial class FluentSurface
         else
         {
             CompositionTarget.Rendering -= OnAnimationFrame;
-            _lastAnimationFrame = 0;
+            _framePacer.Reset();
         }
 
         _listeningForFrames = listen;
@@ -493,15 +491,16 @@ internal sealed partial class FluentSurface
 
     private void OnAnimationFrame(object? sender, object args)
     {
-        if (IsBatterySaving)
-        {
-            long now = Stopwatch.GetTimestamp();
-            if (Stopwatch.GetElapsedTime(_lastAnimationFrame, now) < TimeSpan.FromMilliseconds(32))
-                return;
-            _lastAnimationFrame = now;
-        }
+        if (!_listeningForFrames || !_paintVisible || _motionClock.Paused || _renderer is null)
+            return;
 
-        RequestPaintFrame();
+        // Use actual compositor opportunities, not a guessed 60 Hz timer or nominal display mode.
+        // RenderingTime can repeat and the compositor can change its cadence after a monitor move.
+        bool compositionClock = args is RenderingEventArgs;
+        long ticks = args is RenderingEventArgs frame ? frame.RenderingTime.Ticks
+            : Stopwatch.GetElapsedTime(0).Ticks;
+        if (_framePacer.ShouldRender(ticks, IsBatterySaving, compositionClock))
+            RequestPaintFrame();
     }
 
     private void UpdateBindingTimer()

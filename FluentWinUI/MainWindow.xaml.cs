@@ -15,7 +15,7 @@ namespace FluentWinUI
     {
         private readonly HomePage _page;
 
-        public MainWindow() : this(FluentRenderBackend.Auto, FluentRenderProfile.Auto) { }
+        public MainWindow() : this(FluentRenderBackend.Auto, FluentRenderProfile.Performance) { }
 
         internal MainWindow(FluentRenderBackend backend, FluentRenderProfile profile)
         {

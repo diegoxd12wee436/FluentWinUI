@@ -58,7 +58,6 @@ public sealed partial class HomePage : FluentPage
         Button("toast").Text("Notificación").Badge("3").Margin(right: 18).Ripple().OnClick(ShowNotification));
 
     private FluentElement BuildDiagnostics() => Panel("diagnostics").HStack(Space.S).Child(
-        DiagnosticButton("profile-auto", "Auto").OnClick(SelectAuto),
         DiagnosticButton("profile-performance", "Rendimiento").OnClick(SelectPerformance),
         DiagnosticButton("profile-saving", "Ahorro").OnClick(SelectBatterySaver),
         DiagnosticButton("backend-raster", "Raster").OnClick(UseRaster),
@@ -118,7 +117,6 @@ public sealed partial class HomePage : FluentPage
         RenderBackend = FluentRenderBackend.Auto;
     }
 
-    private void SelectAuto() => SelectProfile(FluentRenderProfile.Auto);
     private void SelectPerformance() => SelectProfile(FluentRenderProfile.Performance);
     private void SelectBatterySaver() => SelectProfile(FluentRenderProfile.BatterySaver);
     private void UseRaster() => RenderBackend = FluentRenderBackend.Raster;

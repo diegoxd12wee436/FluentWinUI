@@ -109,7 +109,7 @@ namespace FluentWinUI
             }
 #endif
             var profile = options.Contains("--battery-saver") ? FluentRenderProfile.BatterySaver :
-                options.Contains("--performance") ? FluentRenderProfile.Performance : FluentRenderProfile.Auto;
+                FluentRenderProfile.Performance;
             var window = new MainWindow(backend, profile);
             _window = window;
             window.Activate();
