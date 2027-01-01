@@ -148,6 +148,7 @@ public sealed partial class SkiaRenderer
         }
         finally
         {
+            _pendingFocus = null;
             canvas.RestoreToCount(saved);
             scene.EndPaintMotionFrame();
         }
@@ -264,11 +265,16 @@ public sealed partial class SkiaRenderer
                 {
                     if (box.ClipsDescendants && _samples.Count == 0)
                         i = box.LastDescendantIndex;
+                    CompleteFocus(canvas, scene, i);
                     continue;
                 }
             }
             float opacity = sampled ? sample.Opacity : box.LayerOpacity;
-            if (box.IsHidden || !box.Node.IsPlaneVisible || opacity <= 0) continue;
+            if (box.IsHidden || !box.Node.IsPlaneVisible || opacity <= 0)
+            {
+                CompleteFocus(canvas, scene, i);
+                continue;
+            }
             bool keepOrigin = !all && opacity < 1;
             if (opacity < 1)
             {
@@ -286,6 +292,7 @@ public sealed partial class SkiaRenderer
             DrawClippedBox(canvas, scene, box, sample.Elapsed, i, sampled ? sample.Transform : null);
             if (opacity < 1) canvas.Restore();
             if (keepOrigin) ApplyDamageClip();
+            CompleteFocus(canvas, scene, i);
             painted++;
         }
         return painted;

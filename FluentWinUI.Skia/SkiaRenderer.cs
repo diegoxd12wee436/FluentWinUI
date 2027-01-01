@@ -80,6 +80,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         {
             scene.EndPaintMotionFrame();
             _badges.Clear();
+            _pendingFocus = null;
             while (_opacityLayers.TryPop(out var layer))
                 if (layer.Saved)
                     canvas.Restore();
@@ -123,7 +124,11 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                         Foreground = scene.Palette[ThemeColor.TextDisabled],
                         Background = box.Node.IsButton ? scene.Palette[ThemeColor.Button] : style.Background
                     };
-                float scale = DrawBox(canvas, box, scene, style, elapsed);
+                // A focusable container owns its ring, even when opaque children fill it.
+                bool deferFocus = box.LastDescendantIndex > index && scene.VisibleFocus == box.Node;
+                float scale = DrawBox(canvas, box, scene, style, elapsed, deferFocus);
+                if (deferFocus)
+                    _pendingFocus = new(index, box.LastDescendantIndex, transform, scale, style);
                 if (box.Node.BadgeText is not null)
                     _badges.Push(new(index, box.LastDescendantIndex, transform, scale));
                 if (box.Node.TextBox is not null && (box.Node.HasPaintForeground || style.HasCustomForeground))
@@ -185,7 +190,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DrawFill(canvas, indicator, 2.5f, new SKColor(140, 164, 184, 200));
     }
 
-    private float DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene, ElementStyle style, TimeSpan elapsed)
+    private float DrawBox(SKCanvas canvas, in LayoutBox box, RenderScene scene, ElementStyle style, TimeSpan elapsed, bool deferFocus = false)
     {
         var state = box.IsEnabled ? scene.GetVisualState(box.Node) : default;
         var bounds = box.Bounds;
@@ -206,18 +211,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             DrawControl(canvas, rect, box.Node, scene, elapsed, ref labelBounds);
             if (labelBounds.Width > 0 && labelBounds.Height > 0)
                 DrawLabel(canvas, box, labelBounds, style);
-            if (scene.VisibleFocus == box.Node)
-            {
-                var corners = style.Corners;
-                if (style.Border is { IsVisible: true, Gradient.Kind: GradientKind.Conic } border)
-                {
-                    // Leave a DIP between decoration and focus when there is room for both.
-                    float inset = Math.Clamp(border.Width + 1, 0, Math.Max(0, Math.Min(rect.Width, rect.Height) / 2 - 2));
-                    corners = InsetCorners(rect, corners, inset);
-                    rect.Inflate(-inset, -inset);
-                }
-                DrawBorder(canvas, rect, corners, new ElementBorder(style.FocusColor ?? scene.Palette[ThemeColor.Focus], 2));
-            }
+            if (!deferFocus && scene.VisibleFocus == box.Node)
+                DrawFocus(canvas, rect, style, scene.Palette);
             return scaled ? scale : 1;
         }
         finally

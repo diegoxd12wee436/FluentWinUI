@@ -40,6 +40,7 @@ internal static partial class Program
             if (args.Contains("--compact-text", StringComparer.Ordinal)) return 0;
             CheckRootClient();
             CheckFocusVisibleModality();
+            CheckContainerFocusOverlay();
             CheckReviewOcclusion();
             if (args.Contains("--review-occlusion", StringComparer.Ordinal)) return 0;
             CheckPlanes();
