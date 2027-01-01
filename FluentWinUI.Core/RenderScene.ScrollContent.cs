@@ -89,13 +89,21 @@ public sealed partial class RenderScene
             if (wasMeasuring)
                 return viewportHeight;
 
-            position.MaximumOffset = Math.Max(0, (double)extent - viewportHeight);
-            position.Offset = Math.Min(position.Offset, position.MaximumOffset);
             var viewport = area with { Height = viewportHeight };
+            float localBottom = viewport.Bottom;
             if (!node.InPlaneGroup)
                 viewport = viewport.Intersect(ancestorClip ?? _viewport).Intersect(_viewport);
             int viewportIndex = _scrollViewports.Count;
             bool visible = viewport.Width > 0 && viewport.Height > 0;
+            // Match uniform VirtualList: a viewport clipped at the bottom must
+            // still be able to bring its final content into the visible area.
+            // Top-only clipping does not extend the logical end. Preserve the
+            // local plane viewport and the original limit while fully hidden.
+            double viewportEnd = visible && viewport.Bottom < localBottom
+                ? Math.Clamp((double)viewport.Bottom - area.Y, 0, viewportHeight)
+                : viewportHeight;
+            position.MaximumOffset = Math.Max(0, (double)extent - viewportEnd);
+            position.Offset = Math.Min(position.Offset, position.MaximumOffset);
             if (visible)
                 _scrollViewports.Add(default);
             var shifted = area with { Y = Position((double)area.Y - position.Offset) };
