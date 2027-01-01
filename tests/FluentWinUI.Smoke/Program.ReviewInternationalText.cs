@@ -8,6 +8,14 @@ namespace FluentWinUI.Smoke;
 
 internal static partial class Program
 {
+    private static string FindNirmalaPath(string fonts)
+    {
+        // Windows 11 may install Nirmala UI as a font collection. Both
+        // Skia and HarfBuzz select face index 0 in these fixture checks.
+        string single = Path.Combine(fonts, "Nirmala.ttf");
+        return File.Exists(single) ? single : Path.Combine(fonts, "Nirmala.ttc");
+    }
+
     private static void CheckReviewInternationalText()
     {
         CheckFittedShaping();
@@ -19,7 +27,7 @@ internal static partial class Program
         string[] linux = ["/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
             "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
             "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"];
-        string[] windows = [Path.Combine(system, "arial.ttf"), Path.Combine(system, "Nirmala.ttf"),
+        string[] windows = [Path.Combine(system, "arial.ttf"), FindNirmalaPath(system),
             Path.Combine(system, "seguiemj.ttf")];
         int comparisons=0;
         using var renderer = new SkiaRenderer();
@@ -104,7 +112,7 @@ internal static partial class Program
         string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         string root = "/usr/share/fonts/truetype/noto/";
         string[] paths = OperatingSystem.IsWindows()
-            ? [Path.Combine(fonts,"arial.ttf"),Path.Combine(fonts,"Nirmala.ttf"),Path.Combine(fonts,"seguiemj.ttf")]
+            ? [Path.Combine(fonts,"arial.ttf"),FindNirmalaPath(fonts),Path.Combine(fonts,"seguiemj.ttf")]
             : [root+"NotoSansArabic-Regular.ttf",root+"NotoSansDevanagari-Regular.ttf",root+"NotoColorEmoji.ttf"];
         string[] words = ["السلام", "क्षि", "👩‍💻"];
         int cases=0;

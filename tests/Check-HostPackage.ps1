@@ -19,7 +19,18 @@ try {
     $project = Join-Path $consumer 'FluentWinUI.PackageConsumer.csproj'
     # Unique version prevents restoring an old local Fluent package from the
     # global NuGet cache; third-party dependencies can use the normal cache.
-    dotnet restore $project --source $feed --source 'https://api.nuget.org/v3/index.json' "-p:FluentPackageVersion=$version" -p:EnableWindowsTargeting=true -p:NuGetAudit=false
+    # Use an explicit per-test config; some Windows SDK combinations
+    # interpret an HTTPS --source argument as a relative filesystem path.
+    $config = Join-Path $work 'NuGet.Config'
+    $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
+    @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration><packageSources><clear />
+    <add key="local" value="$escapedFeed" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+</packageSources></configuration>
+"@ | Set-Content -LiteralPath $config -Encoding utf8
+    dotnet restore $project --configfile $config "-p:FluentPackageVersion=$version" -p:EnableWindowsTargeting=true -p:NuGetAudit=false
     if ($LASTEXITCODE -ne 0) { throw 'Host package consumer restore failed.' }
     $assets = Get-Content (Join-Path $consumer 'obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
     foreach ($name in 'FluentWinUI.Core','FluentWinUI.Skia','FluentWinUI.Hosting.WinUI') {
