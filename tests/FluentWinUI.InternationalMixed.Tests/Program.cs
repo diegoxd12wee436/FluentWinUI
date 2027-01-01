@@ -17,6 +17,7 @@ Check("ABC (السلام) 123",[("ABC (",false),("السلام",true),(") ",fals
 Check("ABC a\u0301 السلام 123",[("ABC a\u0301 ",false),("123",false),("السلام ",true)]);
 Check("ABC \u2067שלום 123\u2069 X",[("ABC ",false),("123",false),("שלום ",true),(" X",false)]);
 CheckFallback();
+CheckProofReuseAndControls();
 Console.WriteLine($"Mixed bidi/fallback: {checks} glyph/reference/scale/fitting/cache checks.");
 
 void Check(string logical,(string Text,bool Rtl)[] expected)
@@ -127,6 +128,93 @@ void CheckFallback()
             if(ok)return candidate;candidate.Dispose();
         }
         return null;
+    }
+}
+
+void CheckProofReuseAndControls()
+{
+    using var reused=new SkiaRenderer();
+    var styler=new RenderScene();using var styleRenderer=new SkiaRenderer();
+    const string tail=" A searchable multilingual status summary and detailed notification";
+    string[] labels=["ABC السلام "+tail,"Different שלום "+tail,"שלום 123 "+tail,
+        "⁧⁩ ABC السلام 123","ABC السلام۝","ABC שלום؀","ABC؀שלום 123"];
+    var normal=Style(32,0);var tracked=Style(32,.75);var negative=Style(32,-.5);
+    _=reused.MeasureText(labels[0],normal,230,180);
+
+    const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+    var field=typeof(SkiaRenderer).GetField("_mixedWidths",flags)!;
+    var entries=(Array?)field.GetValue(reused);
+    Require(entries is not null && entries.Length<=8,"Bounded exact-advance cache must be populated.");
+    object? oldFont=null;
+    foreach(var item in entries!)
+    {
+        var t=item!.GetType();
+        oldFont??=t.GetField("Font")!.GetValue(item);
+        string? txt=(string?)t.GetField("Text")!.GetValue(item);
+        Require(txt is null || txt.Length<=256,"Proof text must be bounded.");
+    }
+    Require(oldFont is not null,"Expected a live primary-font width proof.");
+
+    foreach(string value in labels)
+    foreach(var style in new[]{normal,tracked,negative,Style(24,0)})
+    {
+        using var natural=new SkiaRenderer();var whole=natural.MeasureText(value,style);
+        Require(whole.Width>0 && float.IsFinite(whole.Width),"Unicode fixture has positive valid metrics.");
+        // Arbitrary changed prefixes, direction, font size, tracking and widths:
+        // no exact proof may reject a genuinely fitting complex label.
+        foreach(float w in new[]{Math.Max(2,whole.Width*.42f),whole.Width+.0625f})
+        {
+            using var fresh=new SkiaRenderer();
+            var expected=fresh.MeasureText(value,style,w,180);
+            var actual=reused.MeasureText(value,style,w,180);
+            Require(actual==expected,$"Stale advance proof changed fitting for {value} width {w}.");
+            if(w>=whole.Width)
+                Require(actual==whole,$"Fitting disabled native shaping for {value} at exact threshold.");
+        }
+    }
+    for(int i=0;i<80;i++)reused.MeasureText($"evict {i}",Style(50+i,0));
+    foreach(var item in (Array)field.GetValue(reused)!)
+        Require(!ReferenceEquals(item!.GetType().GetField("Font")!.GetValue(item),oldFont),
+            "Evicted font stays alive in proof cache.");
+    using(var fresh=new SkiaRenderer())
+        Require(reused.MeasureText(labels[0],normal,230,180)==fresh.MeasureText(labels[0],normal,230,180),
+            "Font eviction altered fitted text.");
+
+    // U+06DD is a Format-category Arabic end-of-ayah sign, not one of
+    // Unicode's default-ignorable bidi controls. Shape the actual fixture
+    // face and prove that the engine does not silently discard its glyph.
+    const string sign="۝", logical="ABC السلام۝";
+    using var signFace=font.GetGlyph(0x06DD)==0 ? SKFontManager.Default.MatchCharacter("Segoe UI",400,
+        (int)SKFontStyleWidth.Normal,SKFontStyleSlant.Upright,null,0x06DD) : null;
+    using var signFallback=signFace is null?null:new SKFont(signFace,32){Edging=SKFontEdging.Antialias};
+    var signFont=signFallback??font;
+    Require(signFont.GetGlyph(0x06DD)!=0,"System font fixture must actually cover end-of-ayah.");
+    using var builder=new SKTextBlobBuilder();
+    float x=Append(builder,"ABC ",false,font,0);
+    x+=Append(builder,sign,false,signFont,x);x+=Append(builder,"السلام",true,font,x);
+    using var blob=builder.Build();
+    using var r=new SkiaRenderer();var scene=new RenderScene();
+    scene.Mount(Fluent.Text(logical,size:32,color:"#000000").FontFile(path).WrapText().TextEllipsis().Size(520,100));
+    scene.Arrange(520,100,r);
+    Require(Math.Abs(r.MeasureText(logical,scene.Boxes[0].Node.Style.Typography,520,100).Width-x)<.02f,
+        "Visible Format-category sign width must match independent native glyph shaping.");
+    using var a=new SKBitmap(520,100);using var e=new SKBitmap(520,100);
+    using var ca=new SKCanvas(a);using var ce=new SKCanvas(e);
+    ca.Clear(SKColors.White);ce.Clear(SKColors.White);r.Draw(ca,scene);
+    var rect=scene.Boxes[0].ContentBounds;ce.ClipRect(SKRect.Create(rect.X,rect.Y,rect.Width,rect.Height));
+    var fm=font.Metrics;var sm=signFont.Metrics;
+    float first=Math.Max(font.Spacing,fm.Descent-fm.Ascent);
+    float baseline=(first-(fm.Descent-fm.Ascent))/2-fm.Ascent;
+    float ascent=Math.Max(baseline,-sm.Ascent),descent=Math.Max(first-baseline,sm.Descent);
+    using var paint=new SKPaint{Color=SKColors.Black,IsAntialias=true};
+    ce.DrawText(blob,rect.X,rect.Y+(rect.Height-(ascent+descent))/2+ascent,paint);
+    Require(a.GetPixelSpan().SequenceEqual(e.GetPixelSpan()),"Visible Format-category sign must paint exactly, not disappear.");
+
+    TextStyle Style(int size,double spacing)
+    {
+        styler.Mount(Fluent.Text("fixture",size:size).FontFile(path).WrapText().TextEllipsis().LetterSpacing(spacing));
+        styler.Arrange(800,200,styleRenderer);
+        return styler.Boxes[0].Node.Style.Typography;
     }
 }
 

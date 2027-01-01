@@ -94,12 +94,17 @@ public sealed partial class SkiaRenderer
         {
             if (i >= glyphs.Length) { missing = r.Value; return false; }
             ushort glyph = glyphs[i++];
-            if (Rune.IsWhiteSpace(r) || Rune.GetUnicodeCategory(r)==UnicodeCategory.Format || r.Value is 0xFE0E or 0xFE0F) continue;
+            if (Rune.IsWhiteSpace(r) || IgnoreGlyphCoverage(r.Value)) continue;
             if (glyph == 0) { missing = r.Value; return false; }
         }
         missing = 0;
         return true;
     }
+
+    private static bool IgnoreGlyphCoverage(int c) =>
+        c is 0x00AD or 0x061C or 0x180E or >=0x200B and <=0x200F or >=0x202A and <=0x202E or
+            >=0x2060 and <=0x206F or >=0xFE00 and <=0xFE0F or 0xFEFF or
+            >=0xE0000 and <=0xE007F or >=0xE0100 and <=0xE01EF;
 
     // Each request opens the exact font once, regardless of how many trial
     // prefixes the line fitter inspects. The bounded LRU retains only final blobs.
@@ -107,6 +112,7 @@ public sealed partial class SkiaRenderer
     {
         private readonly HarfBuzzSharp.Buffer _buffer = new();
         public bool SmallEnoughToReuse => bytes.Size <= 2 * 1024 * 1024;
+        public bool EmittedGlyphs { get; private set; }
         public static RunShaper? Open(SKFont font)
         {
             if (font.Size > int.MaxValue / 64d) return null;
@@ -140,7 +146,7 @@ public sealed partial class SkiaRenderer
             out float width, out SKTextBlob? blob, SKTextBlobBuilder? output = null, float origin = 0,
             Direction? direction = null, Script? explicitScript = null)
         {
-            width = 0; blob = null;
+            width = 0; blob = null; EmittedGlyphs=false;
             if (text.IsEmpty) return true;
             _buffer.Reset();
             _buffer.AddUtf16(text);
@@ -156,6 +162,7 @@ public sealed partial class SkiaRenderer
             var pos = _buffer.GetGlyphPositionSpan();
             if (info.Length == 0) return direction is not null;
             if (info.Length != pos.Length) return false;
+            EmittedGlyphs=true;
             int count = build ? info.Length : 0;
             Span<ushort> glyphs = count <= 128 ? stackalloc ushort[count] : new ushort[count];
             Span<SKPoint> xy = count <= 128 ? stackalloc SKPoint[count] : new SKPoint[count];
