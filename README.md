@@ -19,4 +19,8 @@ pwsh -NoProfile -File tests/Run-FluentChecks.ps1 -BuildWinUI
 
 Ejecuta los ejemplos de la guía, las pruebas de analizadores y code fixes, un consumidor local del paquete Core y el motor Smoke. `-BuildWinUI` agrega la compilación x64 del host. Estas comprobaciones no sustituyen las pruebas interactivas de GPU, DPI, Narrador o Hot Reload de Visual Studio.
 
-Consulta [el plan vigente](docs/plan/PLAN.md), [el estado](docs/plan/ESTADO.md) y [la frontera de distribución](docs/plan/DISTRIBUCION.md). No confundir un paquete de Core con la biblioteca completa de host: la separación/publicación del host sigue siendo trabajo posterior.
+Consulta [el plan vigente](docs/plan/PLAN.md), [el estado](docs/plan/ESTADO.md) y [la frontera de distribución](docs/plan/DISTRIBUCION.md). Core, Skia y Hosting.WinUI se pueden empaquetar y consumir localmente; la publicación pública de NuGet todavía es una puerta independiente.
+
+## Nuevas galerías y verificación
+
+Abre [Atlas / Motion Lab](samples/PresetGallery/Atlas.slnx) para probar las transiciones y menús, o continúa con la [guía de integración y pruebas](docs/plan/INTEGRACION-2027-01-01.md), que enlaza los ejemplos de geometría y animación.

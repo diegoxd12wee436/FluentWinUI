@@ -18,6 +18,20 @@ try {
     dotnet run --project (Join-Path $PSScriptRoot 'FluentWinUI.FramePacer.Tests/FluentWinUI.FramePacer.Tests.csproj') -c Release
     if ($LASTEXITCODE -ne 0) { throw 'FluentWinUI frame pacing checks failed.' }
 
+    # Portable regression suites for the optional geometry and motion modules.
+    $additionalSuites = @(
+        'FluentWinUI.Projection25D.Tests/FluentWinUI.Projection25D.Tests.csproj',
+        'FluentWinUI.Presets.Tests/FluentWinUI.Presets.Tests.csproj',
+        'FluentWinUI.TextPresets.Tests/FluentWinUI.TextPresets.Tests.csproj',
+        'FluentWinUI.Presets.Tests/CrossStage/CrossStage.csproj',
+        'FluentWinUI.AnimationTicks.Tests/FluentWinUI.AnimationTicks.Tests.csproj',
+        'FluentWinUI.BlurSharing.Tests/FluentWinUI.BlurSharing.Tests.csproj'
+    )
+    foreach ($suite in $additionalSuites) {
+        dotnet run --project (Join-Path $PSScriptRoot $suite) -c Release
+        if ($LASTEXITCODE -ne 0) { throw "$suite failed." }
+    }
+
     if ($BuildWinUI) {
         if (-not $IsWindows) { throw 'The WinUI host build gate requires Windows.' }
         & (Join-Path $PSScriptRoot 'Check-HostPackage.ps1')
