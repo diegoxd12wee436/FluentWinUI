@@ -13,9 +13,21 @@ public sealed partial class RenderScene
     /// <summary>Runs the focused element's handler, if it registered the key.</summary>
     public bool HandleKey(FluentKey key, bool repeat = false)
     {
+        if (Focused is { CanDragRotate: true } cube &&
+            key is FluentKey.Left or FluentKey.Right or FluentKey.Up or FluentKey.Down or FluentKey.Home &&
+            cube.KeyHandlers?.ContainsKey(key) != true)
+        {
+            if (!FocusNodeCore(cube)) return false;
+            SetFocusIndicatorVisible(true);
+            TurnCube(cube.Geometry!, key);
+            return true;
+        }
         if (Focused is not { KeyHandlers: { } handlers } node || !node.IsPlaneVisible ||
             !IsEnabled(node) || !handlers.TryGetValue(key, out var action))
             return false;
+        // A retained logical target may have no current arranged box yet,
+        // or may now be clipped/covered. Match keyboard activation eligibility.
+        if (!FocusNodeCore(node)) return false;
         SetFocusIndicatorVisible(true);
         if (!repeat || key is not (FluentKey.Enter or FluentKey.Space or FluentKey.Escape))
             action();

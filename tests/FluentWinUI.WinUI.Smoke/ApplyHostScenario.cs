@@ -21,18 +21,38 @@ internal static class ApplyHostScenario
     private static async Task RunAsync(Window window, FluentRenderBackend backend)
     {
         var checks = new List<string>();
+        var observedBackends = new List<string>();
+        var (packageFullName, packageIdentityStatus) = ReadPackageIdentity();
+        void RecordBackend(FluentHost host)
+        {
+            CheckBackend(host, backend);
+            observedBackends.Add(host.ActualRenderBackend?.ToString() ?? "None");
+        }
         var path = Environment.GetEnvironmentVariable("FLUENT_APPLY_HOST_REPORT") ??
             Path.Combine(Path.GetTempPath(), $"FluentApplyHost-{Environment.ProcessId}.json");
+        string SerializeReport(string? failure) => JsonSerializer.Serialize(
+            new ApplyHostReport(failure is null, backend.ToString(), observedBackends, Environment.ProcessId,
+                packageFullName, packageIdentityStatus, checks, failure), ApplyHostJson.Default.ApplyHostReport);
+
         void Checkpoint(string description)
         {
             checks.Add(description);
-            File.WriteAllText(path, JsonSerializer.Serialize(new { pass = false, backend = backend.ToString(), checks, error = "In progress" }));
+            File.WriteAllText(path, SerializeReport("In progress"));
         }
         Window? independent = null;
         string? error = null;
         try
         {
             int clicks = 0;
+            Throws<InvalidOperationException>(() => Fluent.Text("Invalid").Place(left: 8).Apply(window), "Invalid root Place rejected before attaching host");
+            Require(window.Content is null, "Invalid root Apply leaves empty Window unchanged");
+            var nativeControl = new UserControl { Content = new Grid() };
+            var occupiedGrid = (Grid)nativeControl.Content;
+            occupiedGrid.Children.Add(new TextBlock { Text = "Native" });
+            Throws<InvalidOperationException>(() => nativeControl.SetFluentContent(Fluent.Text("Invalid").Place(top: 8)),
+                "Invalid root replacement rejected");
+            Require(ReferenceEquals(nativeControl.Content, occupiedGrid) && occupiedGrid.Children.Count == 1,
+                "Invalid root replacement preserves occupied native content");
             var first = FluentElement.Button("Save", () => clicks++, id: "save").Size(140, 44).Apply(window);
             var second = UI.Text("Second", id: "second").Apply(window);
             var automatic = UI.Text("Automatic ID").Apply(window);
@@ -43,13 +63,22 @@ internal static class ApplyHostScenario
             Require(ReferenceEquals(window.Content, host) && ReferenceEquals(second.Host, host), "Window reuses one host");
             Require(first.Id == "save" && window.Title == "Goal 11A · Apply host", "Handle ID and native title preserved");
             Throws<InvalidOperationException>(() => FluentElement.Panel("save").Apply(window), "Duplicate root ID");
+            Throws<InvalidOperationException>(() => Fluent.Text("Invalid").Place(left: 8).Apply(window), "Invalid root on existing host");
+            Throws<InvalidOperationException>(() => host.Mount(Fluent.Text("Invalid").Place(left: 8)), "Invalid Mount on existing host");
+            Require(ReferenceEquals(window.Content, host), "Invalid mutations retain existing host");
             window.AppWindow.Resize(new(760, 580));
             window.Activate();
             await WaitAsync(() => Ready(host,backend,"second"));
-            CheckBackend(host, backend);
+            RecordBackend(host);
             Require(first.TryFocus() && host.Surface.ProbeScene.Focused?.Id == "save", "Handle focuses exact node");
             Require(host.Surface.ProbeScene.ActivateFocused(FluentKey.Enter) && clicks == 1, "Logical activation");
             UI.Text("Third", id: "third").Apply(window);
+            // Deliberately no dispatcher wait between append and update on
+            // an already-rendered host with previous Boxes.
+            host.UpdateText("third", "Third updated immediately");
+            Require(host.Surface.ProbeScene.Boxes.ToArray().Any(b =>
+                b.Node.Id == "third" && b.Node.Text == "Third updated immediately"),
+                "Immediate UpdateText after Apply uses current layout");
             await WaitAsync(() => HasNode(host, "third"));
             Require(host.Surface.ProbeScene.Focused?.Id == "save" && HasNode(host, "second"), "Append preserves old roots and focus");
             Checkpoint("append, duplicate ID, exact handle, keyboard, native Window");
@@ -90,6 +119,21 @@ internal static class ApplyHostScenario
             await WaitAsync(() => HasNode(host,"after-scroll"));
             Require(host.Surface.ProbeScene.ScrollViewports[0].Offset == 120,"Append preserves a fixed viewport scroll offset");
             Checkpoint("thread affinity, Mount, Compose, Hot Reload, Unmount, scroll retention");
+
+            // Diagnostic only: distinguish retained private peer-cache entries
+            // from leak claims involving native UIA clients or the GC.
+            int cachePeak = 0, cacheLast = -1;
+            for (int sample = 0; sample < 24; sample++)
+            {
+                string id = $"peer-sample-{sample}";
+                host.Mount(FluentElement.Button(id));
+                Require(host.FocusElement(id), "Peer lifetime sample focused");
+                var current = host.Surface.ProbeScene.Boxes.ToArray().Single(box => box.Node.Id == id).Node;
+                cacheLast = host.Surface.ProbeCacheVisibleAutomationPeer(current);
+                cachePeak = Math.Max(cachePeak, cacheLast);
+            }
+            int cacheAfterGetChildren = host.Surface.ProbePruneAutomationPeers();
+            Checkpoint($"peer cache lifetime diagnostic: peak={cachePeak}, last={cacheLast}, after GetChildren={cacheAfterGetChildren}; native client/GC retention not inferred");
 
             host.Theme = FluentTheme.Light;
             int paletteChanges = 0;
@@ -145,7 +189,7 @@ internal static class ApplyHostScenario
                 ReferenceEquals(native.Children[0],nativeButton) && Grid.GetRow(slot)==1, "Slot preserves Grid identity and native siblings");
             Require(ReferenceEquals(FocusManager.GetFocusedElement(native.XamlRoot), nativeButton),
                 "Embedded loaded host does not steal native focus");
-            CheckBackend(slotHost, backend);
+            RecordBackend(slotHost);
             Checkpoint("action cancellation on unload, native occupancy, mixed Grid slot, no focus steal");
 
             // Verify Window placeholders are reused, and independent windows get independent scenes.
@@ -208,7 +252,7 @@ internal static class ApplyHostScenario
             Require(ReferenceEquals(window.Content,final), "Explicit Window replacement");
             final.RenderBackend=backend;
             await WaitAsync(() => Ready(final,backend,"final"));
-            CheckBackend(final, backend);
+            RecordBackend(final);
             Checkpoint("UserControl, explicit replacement, direct FluentHost");
         }
         catch (Exception ex) { error = ex.ToString(); }
@@ -216,9 +260,24 @@ internal static class ApplyHostScenario
         {
             independent?.Close();
             // Report path established before the first operation.
-            File.WriteAllText(path, JsonSerializer.Serialize(new { pass = error is null, backend = backend.ToString(), checks, error }));
+            File.WriteAllText(path, SerializeReport(error));
             window.Close();
         }
+    }
+
+    // Observe the actual process package identity, not the launch profile's name.
+    // APPMODEL_ERROR_NO_PACKAGE (15700) is expected for unpackaged execution.
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+    private static extern int GetCurrentPackageFullName(ref uint length, System.Text.StringBuilder? name);
+
+    private static (string? Name, int Status) ReadPackageIdentity()
+    {
+        uint length = 0;
+        int status = GetCurrentPackageFullName(ref length, null);
+        if (status != 122 || length == 0 || length > 32768) return (null, status);
+        var builder = new System.Text.StringBuilder((int)length);
+        status = GetCurrentPackageFullName(ref length, builder);
+        return (status == 0 ? builder.ToString() : null, status);
     }
 
     private static bool Ready(FluentHost host, FluentRenderBackend backend, string id) =>
@@ -262,3 +321,9 @@ public sealed partial class ApplyHostProbePage : Page
 }
 
 public sealed partial class ApplyHostOtherPage : Page { public ApplyHostOtherPage() => InitializeComponent(); }
+
+internal sealed record ApplyHostReport(bool pass, string backend, List<string> observedBackends, int pid,
+    string? packageFullName, int packageIdentityStatus, List<string> checks, string? error);
+
+[System.Text.Json.Serialization.JsonSerializable(typeof(ApplyHostReport))]
+internal partial class ApplyHostJson : System.Text.Json.Serialization.JsonSerializerContext { }

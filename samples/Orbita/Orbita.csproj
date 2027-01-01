@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Orbita</RootNamespace>
+    <UseWinUI>true</UseWinUI><ApplicationManifest>app.manifest</ApplicationManifest>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64</Platforms><Platform>x64</Platform>
+    <SelfContained>false</SelfContained>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <PublishTrimmed>false</PublishTrimmed>
+    <FluentPackageVersion Condition="'$(FluentPackageVersion)' == ''">0.0.0-local-geometry20270101.1</FluentPackageVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
+    <PackageReference Include="FluentWinUI.Hosting.WinUI" Version="$(FluentPackageVersion)" />
+  </ItemGroup>
+</Project>

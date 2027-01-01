@@ -147,10 +147,13 @@ internal static partial class Program
         ExpectInvalid(()=>scene.Mount(Circle(20).Child(Panel())));
         ExpectInvalid(()=>scene.Mount(Circle(20).MinHeight(30)));
         ExpectInvalid(()=>scene.Mount(Circle(20).MinWidth(15).MaxHeight(10)));
-        scene.Mount(Panel("root").HStack().Child(Panel("wrong").Place(left:2)));
-        ExpectInvalid(()=>scene.Arrange(200,100));
-        scene.Mount(Panel("root").Place(left:2));
-        ExpectInvalid(()=>scene.Arrange(200,100));
+        // These invalid static compositions now reject at Mount instead of
+        // replacing the valid scene and failing later during Arrange.
+        var previous = FindBox(scene,"tiny").Node;
+        ExpectInvalid(()=>scene.Mount(Panel("root").HStack().Child(Panel("wrong").Place(left:2))));
+        ExpectInvalid(()=>scene.Mount(Panel("root").Place(left:2)));
+        scene.Arrange(20,20);
+        Require(ReferenceEquals(FindBox(scene,"tiny").Node, previous), "Invalid Place retains the prior composition.");
 
         static void ExpectInvalid(Action action)
         {

@@ -183,7 +183,7 @@ internal sealed class TextScenario
         double cpu = (_process.TotalProcessorTime - _cpu).TotalMilliseconds;
         CompositionTarget.Rendering -= Tick;
         _timeout.Stop();
-        Array.Sort(_ticks);
+        var sorted = _ticks.Order().ToArray();
         double ms = 1000d / Stopwatch.Frequency;
         using (var file = File.Create(Environment.GetEnvironmentVariable("FLUENT_UPDATE_REPORT")!))
         using (var w = new Utf8JsonWriter(file))
@@ -203,8 +203,13 @@ internal sealed class TextScenario
                 w.WriteNumber("firstBytes", _firstBytes);
                 w.WriteNumber("cpuMs", cpu);
                 w.WriteNumber("elapsedMs", elapsed);
-                w.WriteNumber("p50Ms", _ticks[Frames / 2 - 1] * ms);
-                w.WriteNumber("p95Ms", _ticks[Frames * 95 / 100 - 1] * ms);
+                w.WriteNumber("p50Ms", sorted[Frames / 2 - 1] * ms);
+                w.WriteNumber("p95Ms", sorted[Frames * 95 / 100 - 1] * ms);
+                w.WriteNumber("p99Ms", sorted[(Frames * 99 + 99) / 100 - 1] * ms);
+                w.WriteNumber("pid", Environment.ProcessId);
+                w.WriteStartArray("stepMs");
+                foreach (long tick in _ticks) w.WriteNumberValue(tick * ms);
+                w.WriteEndArray();
                 w.WriteNumber("requestMs", _work * ms);
                 w.WriteNumber("bytes", allocated);
                 w.WriteNumber("initial", _initial);

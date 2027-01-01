@@ -104,7 +104,7 @@ namespace FluentWinUI
             }
             if (options.Contains("--test-text-box"))
             {
-                _window = Tests.TextBoxProbe.Open(backend, options.Contains("--inspect-text-box"));
+                _window = Tests.TextBoxProbe.Open(backend, options.Contains("--inspect-text-box"), options.Contains("--live-reload"));
                 return;
             }
 #endif

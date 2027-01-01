@@ -104,5 +104,7 @@
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
     <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
     <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
+    <!-- F5 test host uses the installed .NET runtime. Keep ordinary publishing settings intact. -->
+    <PublishTrimmed Condition="'$(FluentWinUITestHost)' == 'true'">False</PublishTrimmed>
   </PropertyGroup>
 </Project>

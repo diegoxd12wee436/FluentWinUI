@@ -21,8 +21,11 @@ public sealed partial class RenderScene
 
     // The debug host captures popup content during Compose, then commits it
     // only after the replacement composition succeeds.
-    internal void ShowPopupSnapshot(RenderNode content, RenderNode? anchor) =>
+    internal void ShowPopupSnapshot(RenderNode content, RenderNode? anchor)
+    {
+        ValidateRoot(content);
         PushPopup(new(content, anchor, Focused));
+    }
 
     private void PushPopup(PopupEntry entry)
     {

@@ -130,7 +130,11 @@ internal sealed partial class FluentSurface
         if (_renderer is null)
             throw new InvalidOperationException("UpdateText requires a mounted surface.");
 
-        if (_scene.Boxes.IsEmpty)
+        // A new Apply can leave already-arranged roots in Boxes until the
+        // queued frame runs. Resolve text against the current composition, not
+        // just the previous frame's nonempty boxes. Keep the warm update fast path.
+        if (_layoutDirty || _scene.Boxes.IsEmpty ||
+            _layoutWidth != (float)ActualWidth || _layoutHeight != (float)ActualHeight)
             ArrangeScene();
         var update = _scene.UpdateText(id, text, _renderer);
 #if FLUENT_WINUI_TEST_HOST

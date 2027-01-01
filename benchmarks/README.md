@@ -50,3 +50,11 @@ La carpeta temporal que imprime el script contiene `environment.json`, un JSON p
 Para tiempos, divide la mediana de XAML por la mediana de cada variante. Un cociente mayor que uno favorece a FluentWinUI. Un objetivo de 10× en CPU equivale a consumir el 10 % del tiempo de CPU de XAML por la misma secuencia.
 
 No se capturan eventos de presentación de DXGI, energía, ocupación de GPU ni costes internos de XAML. La comprobación del ListView usa [FirstVisibleIndex](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.controls.itemsstackpanel.firstvisibleindex) y LastVisibleIndex. El callback confirma el estado observado por la aplicación, sin acreditar cuándo se presentó en el monitor. Esta prueba no mide la capacidad máxima sin sincronización ni la latencia física de entrada. Los observadores usan rutas distintas y no se ha descontado su sobrecarga. La sonda histórica `--test-scroll` usa otro protocolo y sigue disponible.
+
+## Navegación proyectada y pruebas globales
+
+`dotnet run --project tests/FluentWinUI.Smoke -c Release -- --bench-global-visibility` mide el primer Tab después de nueva disposición para 100, 1000 y 5000 planos; después recorre el orden caliente. Las medianas y bytes se reportan por separado. La búsqueda de oclusión usa una fase amplia conservadora; no promete velocidad independiente del solapamiento.
+
+`--global-properties` compara 320 árboles pequeños generados por dos semillas y 1920 renderizados entre actualización retenida y montaje limpio, con DPI 100/125/150/200 y cuatro cambios de texto. Los errores incluyen semilla, caso y geometría reproducible. No es una prueba exhaustiva.
+
+La sonda de fallback textual mide dos ventanas consecutivas de 128 frames después de un calentamiento fijo de 8192 frames; reporta también bytes y tiempo del calentamiento. Se conserva el umbral original de 1024 bytes por ventana. La inicialización tiered del runtime puede asignar una vez; esto no implica que la preparación fría ni todas las operaciones sean zero-allocation.

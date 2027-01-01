@@ -289,6 +289,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         _nearClip?.Dispose();
         _shapePaths.Clear();
         _curves.Clear();
+        _fixedPaths?.Clear();
         _svgPaths.Clear();
         _shapePaint?.Dispose();
         _labelFont?.Dispose();

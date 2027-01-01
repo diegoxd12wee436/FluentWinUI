@@ -18,6 +18,8 @@ public sealed partial class RenderScene
         private long _sampleTime;
         private float _velocityX;
         private float _velocityY;
+        private readonly PlaneState? _cube;
+        private readonly double _turnX, _turnY;
         private bool _dragging;
         private bool _swiping;
 
@@ -28,6 +30,12 @@ public sealed partial class RenderScene
             _startX = _sampleX = x;
             _startY = _sampleY = y;
             _sampleTime = clock.GetTimestamp();
+            if (node.CanDragRotate)
+            {
+                _cube = node.Geometry!;
+                _turnX = _cube.TurnX;
+                _turnY = _cube.TurnY;
+            }
         }
 
         public readonly bool Active => _node is not null;
@@ -35,15 +43,16 @@ public sealed partial class RenderScene
         public bool AcceptsMotion(float x, float y)
         {
             if (!TryDelta(_startX, _startY, x, y, out float dx, out float dy)) return false;
-            return _dragging || _swiping || MatchesDragAxis(dx, dy) || FindSwipe(dx, dy) is not null;
+            return _cube is not null || _dragging || _swiping || MatchesDragAxis(dx, dy) || FindSwipe(dx, dy) is not null;
         }
 
-        public bool Move(float x, float y, ElementPointerPosition position)
+        public bool Move(RenderScene scene, float x, float y, ElementPointerPosition position)
         {
             if (!Track(x, y, position, out var motion) || !_dragging)
                 return false;
 
-            _node.Drag!.Move(motion);
+            if (_cube is not null) Rotate(scene, motion);
+            else _node.Drag!.Move(motion);
             return true;
         }
 
@@ -51,7 +60,12 @@ public sealed partial class RenderScene
         {
             if (!Track(x, y, position, out var motion))
             {
-                Cancel();
+                Cancel(scene);
+                return true;
+            }
+            if (_dragging && _cube is not null)
+            {
+                Rotate(scene, motion);
                 return true;
             }
             if (_dragging)
@@ -65,10 +79,15 @@ public sealed partial class RenderScene
             return _dragging || _swiping;
         }
 
-        public void Cancel()
+        // Screen DIPs measured from press, independent of face changes and event frequency.
+        private readonly void Rotate(RenderScene scene, DragGesture motion) =>
+            scene.SetCubeRotation(_cube!, _turnX - motion.DeltaY * .5, _turnY + motion.DeltaX * .5);
+
+        public readonly void Cancel(RenderScene scene)
         {
-            if (_dragging)
-                _node.Drag!.Cancel?.Invoke();
+            if (!_dragging) return;
+            if (_cube is not null) scene.SetCubeRotation(_cube, _turnX, _turnY);
+            else _node.Drag!.Cancel?.Invoke();
         }
 
         // Store scene coordinates through capture. A plane may have moved between samples.
@@ -88,7 +107,8 @@ public sealed partial class RenderScene
             motion = default;
             if (!TryDelta(_startX, _startY, x, y, out float dx, out float dy)) return false;
             float distance = Distance(dx, dy);
-            _dragging |= _node.Drag is { } drag && distance >= drag.Threshold && MatchesDragAxis(dx, dy);
+            _dragging |= _cube is not null ? distance >= 8 :
+                _node.Drag is { } drag && distance >= drag.Threshold && MatchesDragAxis(dx, dy);
             _swiping |= FindSwipe(dx, dy) is { } swipe && distance >= Math.Min(8, swipe.MinimumDistance);
 
             long now = _clock.GetTimestamp();

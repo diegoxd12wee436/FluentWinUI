@@ -75,6 +75,80 @@ internal static partial class Program
         renderer.Draw(budgetCanvas, oversized);
         Require(budgetBitmap.GetPixel(26, 45).Red < 30 && budgetBitmap.GetPixel(64, 45) == SKColors.White &&
             renderer.CachedShadowImages == retained, "An oversized inset still paints without entering the cache.");
+        CheckRetainedThemeShadows();
+        CheckShadowStampReuse();
         Console.WriteLine("Outer shadows, rounded inset shadows, DPI and cache eviction passed.");
     }
+    private static void CheckRetainedThemeShadows()
+    {
+        foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 2f })
+        foreach (bool preserve in new[] { false, true })
+        foreach (bool moving in new[] { false, true })
+        {
+            const int w = 192, h = 104;
+            int shift = 0;
+            using var partial = new SkiaRenderer();
+            using var full = new SkiaRenderer();
+            var scene = new RenderScene { Palette = FluentPalette.Light };
+            var card = FluentElement.Panel("themed-shadow").Size(42, 24).Margin(38, 30, 0, 0)
+                .Background("#229955").Shadow(ThemeColor.AccentButton, 17, 15, 4)
+                .AddShadow(ThemeColor.Warning, offsetX: -16, offsetY: 2, blur: 3)
+                .Glow(ThemeColor.Focus, 6);
+            if (moving) card.Translate(() => ((double)shift, 0d));
+            scene.Mount(card);
+            scene.Arrange(w, h, partial);
+            var bounds = FindBox(scene, "themed-shadow").Bounds;
+            var onlyShadow = new UiRect(bounds.X + 16, bounds.Bottom + 6, 8, 4);
+            var info = new SKImageInfo((int)(w * dpi), (int)(h * dpi));
+            using var actual = SKSurface.Create(info);
+            using var expected = SKSurface.Create(info);
+            actual.Canvas.Scale(dpi);
+            expected.Canvas.Scale(dpi);
+            for (int frame = 0; frame < 5; frame++)
+            {
+                shift = frame * 9;
+                if (frame == 2) scene.Palette = FluentPalette.Dark;
+                if (frame == 4) scene.Palette = FluentPalette.Light.With(ThemeColor.AccentButton, "#00000000");
+                Require(partial.TryDrawUpdated(actual.Canvas, scene, moving ? default : onlyShadow,
+                    SKColors.White, out _, null, preserve), "The scene must exercise incremental rendering.");
+                expected.Canvas.Clear(SKColors.White);
+                full.Draw(expected.Canvas, scene);
+                using var a = actual.PeekPixels();
+                using var b = expected.PeekPixels();
+                Require(a.GetPixelSpan().SequenceEqual(b.GetPixelSpan()),
+                    $"Retained theme shadow mismatch at {dpi}x, preserve={preserve}, moving={moving}, frame={frame}.");
+            }
+        }
+    }
+    private static void CheckShadowStampReuse()
+    {
+        using var shared = new SkiaRenderer();
+        using var actual = SKSurface.Create(new SKImageInfo(200, 130));
+        using var expected = SKSurface.Create(new SKImageInfo(200, 130));
+        actual.Canvas.Scale(1.25f); expected.Canvas.Scale(1.25f);
+        var palette = FluentPalette.Dark.With(ThemeColor.AccentButton, "#BB3355FF");
+        for (int i = 0; i < 12; i++)
+        {
+            using var fresh = new SkiaRenderer();
+            var scene = new RenderScene { Palette = palette };
+            var box = FluentElement.Panel("stamp").Size(44, 24).Margin(30).BorderRadius(9).Background("#229955");
+            float offset = i % 6 - 3.25f;
+            if (i < 6)
+            {
+                if (i % 2 == 0) box.Shadow(ThemeColor.AccentButton, offset, -offset, 4);
+                else box.Shadow("#BB3355FF", offset, -offset, 4);
+            }
+            else box.AddShadow("#BB3355FF", inset: true, offsetX: offset, offsetY: -offset, blur: 4);
+            scene.Mount(box);
+            scene.Arrange(160, 104, shared);
+            actual.Canvas.Clear(SKColors.White); expected.Canvas.Clear(SKColors.White);
+            shared.Draw(actual.Canvas, scene); fresh.Draw(expected.Canvas, scene);
+            using var a = actual.PeekPixels();
+            using var b = expected.PeekPixels();
+            Require(a.GetPixelSpan().SequenceEqual(b.GetPixelSpan()), $"Shadow offset {offset} reused wrong pixels.");
+            Require(shared.CachedShadowImages == (i < 6 ? 1 : i - 4),
+                "Only outer shadows with matching resolved color and shape share their stamp.");
+        }
+    }
+
 }

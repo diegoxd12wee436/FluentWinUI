@@ -55,7 +55,7 @@ public sealed partial class RenderScene
         if (_pressed is null || _customCapture is not null)
             changed |= NotifyPointer(target, ElementPointerEventKind.Moved, target?.Node == hit?.Node);
         if (_pointerGesture.Active && _customCapture is { } capture)
-            changed |= _pointerGesture.Move(x, y, LocalPoint(capture, x, y));
+            changed |= _pointerGesture.Move(this, x, y, LocalPoint(capture, x, y));
         return changed || sliding;
     }
 
@@ -124,12 +124,12 @@ public sealed partial class RenderScene
         {
             if (!TryGetVisibleBox(box.Node, out _) || !IsEnabled(box.Node))
             {
-                gesture.Cancel();
+                gesture.Cancel(this);
                 return null;
             }
             if (gesture.Release(this, x, y, LocalPoint(box, x, y))) return null;
         }
-        if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null && !pressed.CanFlip) ||
+        if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null && !pressed.CanFlip && !pressed.CanDragRotate) ||
             !TryGetInteractiveBox(pressed, out _))
             return null;
         return BindActivation(pressed);
@@ -160,7 +160,7 @@ public sealed partial class RenderScene
         DismissTooltip();
         UpdatePointerTargets(null, null);
         NotifyPointer(capture, ElementPointerEventKind.Canceled, false);
-        gesture.Cancel();
+        gesture.Cancel(this);
         if (planeChanged) RevalidatePlaneFocus();
         return changed;
     }
@@ -256,7 +256,7 @@ public sealed partial class RenderScene
         UpdatePointerTargets(hit, pressed);
         UpdatePointerTooltip(pointerMoved: false);
         NotifyPointer(canceled, ElementPointerEventKind.Canceled, false);
-        canceledGesture.Cancel();
+        canceledGesture.Cancel(this);
     }
 
     private void UpdatePointerCursor(RenderNode? pressed)
@@ -403,7 +403,9 @@ public sealed partial class RenderScene
         // EffectiveOpacity covers fixed layout opacity. A paint-time opacity
         // on any ancestor can also make previously opaque pixels translucent.
         // Conservatively decline such covers without invoking callbacks.
-        if (_hasDynamicOpacityGroups)
+        // Projected scenes precompute this flag. Flat scroll overlays also
+        // use the certificate and must check any dynamic opacity ancestors.
+        if (_hasDynamicOpacityGroups || !_hasPlanes)
             for (int i = sourceIndex - 1; i >= 0; i--)
                 if (_boxes[i].LastDescendantIndex >= sourceIndex &&
                     _boxes[i].Node.Paint is { Opacity: not null } or { OpacityMotion: not null })
@@ -412,9 +414,21 @@ public sealed partial class RenderScene
     }
 
     private static bool ContainsPoint(in LayoutBox box, float x, float y) =>
-        !box.Node.IsPlaneVisible ? false : box.Node.HasProjection ? box.Node.ContainsProjected(x, y) :
+        !box.Node.IsPlaneVisible ? false : box.Node.CanDragRotate ? HitsCube(box.Node.Geometry!, x, y) :
+        box.Node.HasProjection ? box.Node.ContainsProjected(x, y) :
         box.Bounds.Contains(x, y) && (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
         (box.Node.Layout.CircleDiameter is null || RenderNode.Inside(box.Bounds, box.Node.Style.Corners, x, y));
+
+    private static bool HitsCube(PlaneState cube, float x, float y)
+    {
+        if (!cube.Clipped.Contains(x, y) || cube.Layers is null) return false;
+        // The reverse paint-order pass tests descendants first. A face control
+        // keeps its input, and empty corners of the layout box pass through.
+        foreach (var side in cube.Layers)
+            if (side.Node.Plane is { FaceDistance: > 0 } && side.Node.ContainsProjected(x, y))
+                return true;
+        return false;
+    }
 
     private static ElementPointerPosition LocalPoint(in LayoutBox box, float x, float y)
     {

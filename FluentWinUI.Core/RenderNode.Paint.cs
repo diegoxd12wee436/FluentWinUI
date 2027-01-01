@@ -4,6 +4,11 @@ internal sealed record PaintBindings(Func<double>? Rotation, Func<(double X, dou
     Func<double>? Scale, Func<double>? Opacity, Func<UiColor>? Background, Func<UiColor>? Foreground,
     Motion? RotationMotion, Motion? ScaleMotion, Motion? OpacityMotion, Motion? TranslateX, Motion? TranslateY)
 {
+    // Geometry-based disjointness is safe for color/opacity-only paint. A
+    // translation, rotation or scale can move the pixels outside layout bounds.
+    internal bool ChangesGeometry => Rotation is not null || Translation is not null || Scale is not null ||
+        RotationMotion is not null || ScaleMotion is not null || TranslateX is not null || TranslateY is not null;
+
     internal bool HasMotion { get; } = RotationMotion is { IsAnimated: true } || ScaleMotion is { IsAnimated: true } ||
         OpacityMotion is { IsAnimated: true } || TranslateX is { IsAnimated: true } || TranslateY is { IsAnimated: true };
 }

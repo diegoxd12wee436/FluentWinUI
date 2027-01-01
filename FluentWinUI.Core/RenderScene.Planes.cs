@@ -15,6 +15,7 @@ internal sealed class PlaneState(RenderNode node)
     internal long Start, Changed, Activated, Tracked;
     internal long FlipStart;
     internal double Flip, FlipFrom, FlipTo;
+    internal double TurnX, TurnY;
     internal double Delay, Depth, From, Target, Amount, MouseX, MouseY, FromX, FromY, X, Y;
 }
 
@@ -228,6 +229,26 @@ public sealed partial class RenderScene
         return changed;
     }
 
+    private void SetCubeRotation(PlaneState cube, double x, double y)
+    {
+        cube.TurnX = x % 360;
+        cube.TurnY = y % 360;
+        SamplePlanes(_clock.GetTimestamp(), true);
+    }
+
+    private void TurnCube(PlaneState cube, FluentKey key)
+    {
+        var (x, y) = key switch
+        {
+            FluentKey.Home => (0d, 0d),
+            FluentKey.Up => (cube.TurnX + 15, cube.TurnY),
+            FluentKey.Down => (cube.TurnX - 15, cube.TurnY),
+            FluentKey.Left => (cube.TurnX, cube.TurnY - 15),
+            _ => (cube.TurnX, cube.TurnY + 15)
+        };
+        SetCubeRotation(cube, x, y);
+    }
+
     private bool TryFlip(RenderNode node)
     {
         if (!node.CanFlip || node.Geometry is not { } g) return false;
@@ -294,6 +315,11 @@ public sealed partial class RenderScene
 
             double x = p?.MotionX?.Sample(elapsed) ?? p?.X ?? 0;
             double y = p?.MotionY?.Sample(elapsed) ?? p?.Y ?? 0;
+            if (p is { DragRotate: true })
+            {
+                x += g.TurnX;
+                y += g.TurnY;
+            }
             if (play && p is { Hover: true })
             {
                 x += p.HoverX * (p.Follow ? g.X*g.Amount : g.Amount);
@@ -335,6 +361,17 @@ public sealed partial class RenderScene
                 if (a == g) continue;
                 if (a.ChildClip is { } clip) g.Clipped = g.Clipped.Intersect(a.Matrix.Bounds(clip));
                 if (!a.Node.Style.Corners.IsSquare) g.Clipped = g.Clipped.Intersect(a.Envelope);
+            }
+            // The cube's own projection is identity. Index its actual faces for
+            // broad-phase picking, occlusion, keyboard focus and accessible bounds.
+            if (g.Node.CanDragRotate) g.Clipped = default;
+            if (p is { FaceDistance: > 0 } && parent is { Node.CanDragRotate: true } &&
+                g.Clipped is { Width: > 0, Height: > 0 } face)
+            {
+                var r = parent.Clipped;
+                float left = Math.Min(r.X, face.X), top = Math.Min(r.Y, face.Y);
+                parent.Clipped = r.Width <= 0 ? face : new(left, top,
+                    Math.Max(r.Right, face.Right) - left, Math.Max(r.Bottom, face.Bottom) - top);
             }
             if (play && !g.Hidden && (parent == null || parent.Visible && parent.Rear == g.BackChild) && (p?.MotionX is { IsAnimated: true } || p?.MotionY is { IsAnimated: true } ||
                 p?.Float is { IsAnimated: true }) && (g.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||

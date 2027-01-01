@@ -3,9 +3,9 @@
 **Para código nuevo:** [guía canónica de la API compacta](docs/plan/API-COMPACTA.md). Usa un único import estático de Fluent (no lo mezcles con los imports legacy de esta guía). Los ejemplos históricos siguientes conservan su compatibilidad.
 
 1. Configura cada hijo antes de añadirlo. `Child` y `Apply` capturan su configuración.
-2. Usa `Button("Guardar", Save)` para texto y acción. `Button("save")` solo fija el ID. Si la etiqueta cambia o se repite, indica `id:` estable. Para una casilla con valor inicial usa `UI.Checkbox("Avisos", isChecked: true)`.
+2. Con la API nueva, `Fluent.Button("Guardar")` **muestra** «Guardar» y usa ese texto como ID inicial. Con la fábrica legacy, `FluentElement.Button("save")` sólo fija el ID y necesita `.Text("Guardar")`. Las dos aceptan `Button("Guardar", Save)` para texto y acción. Si la etiqueta cambia o se repite entre hermanos, especifica `id:` estable en la fábrica compacta. Para una casilla con valor inicial usa `Fluent.Checkbox("Avisos", isChecked: true)` (o `UI.Checkbox` legacy).
 3. Pasa métodos con nombre. Un clic puede devolver `Task`. Para cancelación usa `OnClickAsync`. Mantén síncronos `OnChange`, `OnSelect` y `OnKey`.
-4. Actualiza `State<T>.Value` en el hilo de interfaz. Usa `Text(estado)`, `Visible(estado)` o `Carousel(estado)`. Si una función mezcla estados y campos ordinarios, añade `PollBindings()`.
+4. Para un texto que cambia, declara `readonly State<string> estado = new("Pendiente");`, muestra `Text(estado, id: "estado")` y en tu método `estado.Value = "Guardado";`. Actualiza `State<T>.Value` en el hilo de UI. No necesitas una lambda para leer un `State`; conserva ese campo si recompones. `Visible(estado)` y `Carousel(estado)` usan sus tipos booleano e índice respectivamente. Si una función mezcla estados y campos ordinarios, añade `PollBindings()`.
 5. Empieza con `VStack` o `HStack`. Usa `Gap` entre hijos, `Padding` dentro del contenedor y `BorderRadius` para las esquinas. Las medidas están en DIPs.
 
 ### Área cliente

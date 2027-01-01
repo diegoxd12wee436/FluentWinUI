@@ -801,18 +801,23 @@ public sealed partial class RenderScene
         if (node.TextBox is { } editor)
             label = Math.Max(160, MeasureTextWidth(editor.Label, node.Style.Typography, textMeasurer));
 
+        // Front and back occupy the same plane. Measure the independent
+        // reverse face as an overlay, never as another stack row/column.
+        double backWidth = node.Plane is { HasBack: true } &&
+            ResolveVisibility(node.Children[^1]) != ElementVisibility.Collapsed
+            ? PreferredWidth(node.Children[^1], textMeasurer) : 0;
         if (layout.Mode == LayoutMode.Grid && layout.Columns is { } tracks)
         {
-            var gridChildren = UncollapsedChildren(node.Children);
+            var gridChildren = UncollapsedChildren(node.Front);
             double contentWidth = UsesGridCells(layout, gridChildren)
                 ? PreferredGridCellWidth(gridChildren, tracks, layout.Gap, textMeasurer)
                 : PreferredGridWidth(gridChildren, tracks, layout.Gap, textMeasurer);
-            return margin + layout.ConstrainWidth(padding + Math.Max(label, contentWidth));
+            return margin + layout.ConstrainWidth(padding + Math.Max(label, Math.Max(contentWidth, backWidth)));
         }
 
         double children = 0;
         int count = 0;
-        foreach (var child in node.Children)
+        foreach (var child in node.Front)
         {
             if (ResolveVisibility(child) == ElementVisibility.Collapsed)
                 continue;
@@ -823,7 +828,7 @@ public sealed partial class RenderScene
             count++;
         }
 
-        return margin + layout.ConstrainWidth(padding + Math.Max(label, children));
+        return margin + layout.ConstrainWidth(padding + Math.Max(label, Math.Max(children, backWidth)));
     }
 
     private double PreferredGridWidth(RenderNode[] nodes, GridTrack[] tracks, float gap, ITextMeasurer? textMeasurer)

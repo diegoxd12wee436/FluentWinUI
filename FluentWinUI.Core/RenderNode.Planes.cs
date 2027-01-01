@@ -44,7 +44,10 @@ public sealed partial class RenderNode
                 if (p.Parent is { } owner && !owner.Inverse.Map(x,y,out sx,out sy,true)) return false;
                 if (!slot.Contains(sx,sy)) return false;
             }
-            if (p == g) continue;
+            // Only clipping ancestors constrain a child's screen position.
+            // An elevated or counter-rotated child can legitimately paint
+            // beyond an unclipped parent's vanishing line.
+            if (p == g || (p.ChildClip is null && p.Node.Style.Corners.IsSquare)) continue;
             if (!p.Inverse.Map(x,y,out a,out b,true)) return false;
             if (p.ChildClip is { } clip && !clip.Contains(a,b)) return false;
             if (!p.Node.Style.Corners.IsSquare && !Inside(p.Bounds,p.Node.Style.Corners,a,b)) return false;

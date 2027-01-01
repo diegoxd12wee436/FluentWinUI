@@ -48,12 +48,19 @@ public sealed partial class SkiaRenderer
         // Default space for labels derives from the actual font, not a hard-coded number of digits.
         float labelWidth = 0;
         foreach (string label in chart.TickLabels)
-            labelWidth = Math.Max(labelWidth, GetChartLabel(label).Width);
+            if (label.Length > 0)
+                labelWidth = Math.Max(labelWidth, GetChartLabel(label).Width);
         var marks = chart.EffectiveMarks;
         // A bar is centered on its datum, so reserve half of its width beyond the
         // first/last centers. Numeric labels stay outside that bar allowance.
         float reserveBar = (marks & ChartMarks.Bars) == 0 ? 0 :
             chart.BarWidth == 0 ? 12 : Math.Min(chart.BarWidth * .5f, width * .25f);
+        // High precision labels can be long on narrow canvases. Suppress them
+        // when the automatic margins would consume the plot, rather than
+        // erasing the actual data or painting misleading clipped numbers.
+        bool numericLabels = chart.Insets is not null ||
+            labelWidth + reserveBar + 6 + Math.Max(12, reserveBar + 6) + 12 <= width;
+        if (!numericLabels) labelWidth = 0;
         var inset = chart.Insets ?? new ChartInsets(
             Math.Max(12, labelWidth + reserveBar + 6),
             chart.AxisLabels ? 9 : 6, Math.Max(12, reserveBar + 6),
@@ -110,8 +117,9 @@ public sealed partial class SkiaRenderer
         {
             double axisRight = left - ((marks & ChartMarks.Bars) == 0 ? 0 : barWidth * .5) - 4;
             float lastY = float.NegativeInfinity;
-            for (int i = 0; i < chart.TickLabels.Length; i++)
+            for (int i = 0; numericLabels && i < chart.TickLabels.Length; i++)
             {
+                if (chart.TickLabels[i].Length == 0) continue;
                 var label = GetChartLabel(chart.TickLabels[i]);
                 float y = (float)(chart.TickLabels.Length == 1 ? bottom : top + i * plotHeight / (chart.TickLabels.Length - 1));
                 float drawY = Math.Clamp(y + 4, 1, Math.Max(1,height - 1));

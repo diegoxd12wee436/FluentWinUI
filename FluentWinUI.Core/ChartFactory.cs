@@ -253,15 +253,57 @@ internal sealed record ChartDrawing(double[] Values) : IVersionedDrawing
                 }
             }
         }
-        var ticks = new string[AxisLabels ? GridLines : 0];
-        for (int i = 0; i < ticks.Length; i++)
-        {
-            double t = ticks.Length == 1 ? 0 : 1d - (double)i / (ticks.Length - 1);
-            // A convex combination avoids overflow even on [-MaxValue, MaxValue].
-            double value = min * (1 - t) + max * t;
-            ticks[i] = value.ToString("G4", CultureInfo.InvariantCulture) + (Percentage ? "%" : "");
-        }
+        string[] ticks = MakeTickLabels(min, max, AxisLabels ? GridLines : 0, Percentage);
         return this with { Min = min, Max = max, TickLabels = ticks, Version = System.Threading.Interlocked.Increment(ref _nextRevision) };
+    }
+
+    private static string[] MakeTickLabels(double min, double max, int count, bool percentage)
+    {
+        if (count == 0) return [];
+        Span<double> values = stackalloc double[count]; // GridLines is bounded to 64.
+        double span = max - min;
+        for (int i = 0; i < count; i++)
+        {
+            if (count == 1 || i == count - 1) values[i] = min;
+            else if (i == 0) values[i] = max;
+            else
+            {
+                double t = (double)i / (count - 1);
+                // Near adjacent doubles, interpolate the small finite difference;
+                // opposite extreme signs require a convex combination instead.
+                values[i] = Math.Clamp(double.IsFinite(span) ? max - span * t : max * (1 - t) + min * t, min, max);
+            }
+        }
+
+        // Preserve the compact G4 labels of ordinary charts. Increase the shared
+        // precision only when different representable ticks would print alike,
+        // or a rounded extreme would print beyond the finite double range.
+        var labels = new string[count];
+        for (int precision = 4; precision <= 17; precision++)
+        {
+            string format = "G" + precision.ToString(CultureInfo.InvariantCulture);
+            bool distinct = true;
+            for (int i = 0; i < count; i++)
+            {
+                string label = values[i].ToString(format, CultureInfo.InvariantCulture);
+                if ((i > 0 && values[i] != values[i - 1] && label == labels[i - 1]) ||
+                    !double.TryParse(label, NumberStyles.Float, CultureInfo.InvariantCulture, out double formatted) ||
+                    !double.IsFinite(formatted))
+                    distinct = false;
+                labels[i] = label;
+            }
+            if (distinct) break;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            // A domain only one ULP wide cannot have 64 distinct double ticks.
+            // Leave repeated intermediate labels empty, keep the grid and endpoints.
+            if (i > 0 && i < count - 1 && (values[i] == values[i - 1] || values[i] == min))
+                labels[i] = string.Empty;
+            else if (percentage)
+                labels[i] += "%";
+        }
+        return labels;
     }
 
     internal double Normalize(double value)

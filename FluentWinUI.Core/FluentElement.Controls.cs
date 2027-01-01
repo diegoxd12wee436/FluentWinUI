@@ -227,8 +227,14 @@ public sealed class ElementControl
         if (value == Value)
             return false;
         _value = value;
+        MarkValueChanged();
         return true;
     }
+
+    // Per option/control, not per scene: a synchronous change to some other
+    // control must not cancel an otherwise current notification.
+    internal uint ValueRevision { get; private set; }
+    internal void MarkValueChanged() => ValueRevision++;
 
     internal void NotifyValueChanged(double value) => _changed?.Invoke(value);
 

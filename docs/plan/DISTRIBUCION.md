@@ -71,3 +71,9 @@ de MetadataUpdateHandler hacia el host, pendiente de comprobación física con V
 
 La metadata del paquete señala el repositorio y autor; no se ha decidido una
 licencia de distribución. No se publicó en NuGet.org ni se definió release pública.
+
+## Revisión global sobre el candidato de host
+
+Se mantienen las firmas públicas de Core y Skia. HarfBuzzSharp 14.4 (ya dependencia transitiva del render SVG) pasa a ser dependencia directa de Skia para shaping de etiquetas homogéneas, sin incrementar su versión. No existe una promesa de soporte bidi completo ni de cero asignaciones en preparación de texto no cacheado.
+
+Las comprobaciones portátiles, restore/pack y consumidor Windows-target se ejecutan sin publicar a NuGet.org. La prueba física debe usar una aplicación independiente con PackageReference, validar Raster/GPU reales y separar clic físico, UI Automation Invoke y Enter enfocado. Una espera temporal no certifica ningún input; la sonda anuncia su preparación antes de cada modalidad. Repetir Debug/Release, packaged/unpackaged y Hot Reload en Visual Studio sobre una copia aislada; mantener sin cambio el proyecto principal y no registrar una identidad MSIX que sustituya a una app existente.

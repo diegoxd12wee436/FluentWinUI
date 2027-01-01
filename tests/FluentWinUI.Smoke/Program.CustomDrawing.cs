@@ -105,10 +105,93 @@ internal static partial class Program
         scene.ReleasePointer(x, y)?.Invoke();
         Require(clicks == 1, "A custom shape can still use normal button activation.");
         Console.WriteLine("Custom drawing, clipping, hit geometry, drag and cancellation passed.");
+        CheckFixedGeometry();
         CheckPointerCursors(renderer);
         CheckPointerGestures(renderer);
 
         SKColor Pixel(float screenX, float screenY) => bitmap.GetPixel((int)(screenX * scale), (int)(screenY * scale));
+    }
+
+    private static void CheckFixedGeometry()
+    {
+        foreach (double bad in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, double.MaxValue })
+        {
+            Invalid(() => Rectangle(0, 0, 4, 4, bad));
+            Invalid(() => Ellipse(bad, 0, 2, 3));
+            Invalid(() => Curve(0, 0, 3, bad, 6, 2));
+            Invalid(() => Arrow(0, 0, bad, 7));
+            Invalid(() => Polygon((1, 1), (4, 3), (bad, 2)));
+            Invalid(() => Polyline(1, (0, bad), (2, 2)));
+        }
+        Invalid(() => Rectangle(0, 0, -1, 4));
+        Invalid(() => Rectangle(float.MaxValue, 0, float.MaxValue, 1));
+        Invalid(() => Ellipse(0, 1, 2, -3));
+        Invalid(() => Ellipse(0, float.MaxValue, 1, float.MaxValue));
+        Invalid(() => Curve(0, 1, 2, 3, 4, 5, 0));
+        Invalid(() => Arrow(1, 2, 1, 2));
+        Invalid(() => Arrow(1, 2, 3, 4, -1));
+        Invalid(() => Polygon((1, 1), (2, 2)));
+        Invalid(() => Polyline(1, (0, 0)));
+        Invalid(() => Polyline(double.Epsilon, (1, 0), (3, 4)));
+
+        (double X, double Y)[] polygon = [(46, 20), (56, 3), (66, 20)];
+        (double X, double Y)[] line = [(78, 40), (86, 32), (93, 40)];
+        var design = Fluent.Panel("fixed-geometry").Size(96, 64).Shapes("#FF00FF",
+            Rectangle(2, 2, 16, 18, radius: 8), Ellipse(32, 12, 9, 5), Polygon(polygon),
+            Arrow(5, 38, 37, 38, 3), Curve(46, 47, 58, 23, 70, 47, 4), Polyline(4, line),
+            Arrow(76, 54, 76, 8, 3), Rectangle(90, 49, 40, 8),
+            Ellipse(25, 56, 0, 3), Rectangle(28, 56, 8, 0));
+        Array.Clear(polygon);
+        Array.Clear(line);
+
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+        {
+            var scene = new RenderScene();
+            using var bitmap = new SKBitmap((int)(128 * scale), (int)(80 * scale));
+            using var canvas = new SKCanvas(bitmap);
+            canvas.Scale(scale);
+            using var renderer = new SkiaRenderer();
+            Paint(renderer, design);
+            var bounds = FindBox(scene, "fixed-geometry").Bounds;
+            bool Ink(int x, int y) => Pixel(x, y) == SKColors.Magenta;
+            bool Empty(int x, int y) => Pixel(x, y).Alpha == 0;
+            SKColor Pixel(int x, int y) =>
+                bitmap.GetPixel((int)((bounds.X + x) * scale), (int)((bounds.Y + y) * scale));
+            Require(Ink(10, 11) && Empty(2, 2) && Ink(39, 12) && Empty(32, 5), $"Rectangle and ellipse at {scale}");
+            Require(Ink(56, 15) && Ink(86, 32) && Empty(86, 40), $"Fixed point snapshots at {scale}");
+            Require(Ink(14, 38) && Empty(14, 42) && Ink(26, 42) && Ink(72, 18) && Ink(76, 43),
+                $"Arrow shaft, tip and rotation at {scale}");
+            Require(Ink(58, 35) && Empty(58, 46), $"Quadratic curve at {scale}");
+            Require(Ink(94, 53) && Empty(98, 53) && Empty(25, 56) && Empty(32, 56),
+                $"Clipping and zero area at {scale}");
+
+            byte[] original = bitmap.Bytes;
+            var churn = Enumerable.Range(0, 80).SelectMany(i => new[] {
+                Polygon((0, 0), (i + 1, 3), (2, 12)), Curve(1, 1, i, 8, 15, 15)
+            }).ToArray();
+            Paint(renderer, Fluent.Panel("churn").Size(96, 64).Shapes("#FFFFFF", churn));
+            Paint(renderer, design);
+            Require(bitmap.Bytes.AsSpan().SequenceEqual(original), $"Fixed paths after cache eviction at {scale}");
+            using var fresh = new SkiaRenderer();
+            Paint(fresh, design);
+            Require(bitmap.Bytes.AsSpan().SequenceEqual(original), $"Shared recipe with another renderer at {scale}");
+
+            void Paint(SkiaRenderer target, FluentElement element)
+            {
+                scene.Mount(element);
+                scene.Arrange(128, 80, target);
+                canvas.Clear(SKColors.Transparent);
+                target.Draw(canvas, scene);
+            }
+        }
+        Console.WriteLine("Fixed geometry: invalid inputs, snapshots, clipping, cache churn and replay at 4 scales passed.");
+
+        static void Invalid(Func<Shape> create)
+        {
+            try { create(); }
+            catch (ArgumentException) { return; }
+            throw new InvalidOperationException("Invalid fixed geometry accepted.");
+        }
     }
 
     private static void CheckPointerCursors(SkiaRenderer renderer)

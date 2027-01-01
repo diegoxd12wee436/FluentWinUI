@@ -58,7 +58,7 @@ public sealed partial class RenderNode
     public string? BadgeText { get; internal init; }
     public bool IsButton { get; }
     /// <summary>Participates in button activation without requiring button styling or sizing.</summary>
-    public bool IsActionable => CanFlip || IsButton ||
+    public bool IsActionable => CanFlip || IsButton || CanDragRotate ||
         (Click is not null && Control is null && ChoiceSelection is null && !IsScrollContainer);
     public bool IsCard { get; internal init; }
     public ElementControl? Control { get; internal set; }
@@ -154,7 +154,8 @@ public sealed partial class RenderNode
     internal CursorKind? Cursor { get; init; }
     internal DragBinding? Drag { get; init; }
     internal SwipeBinding[] Swipes { get; init; } = [];
-    internal bool HasGestures => Drag is not null || Swipes.Length > 0;
+    internal bool CanDragRotate => Plane is { DragRotate: true } && Geometry is { Flat: false };
+    internal bool HasGestures => Drag is not null || Swipes.Length > 0 || CanDragRotate;
 
     internal bool IsVirtualTextRow { get; private set; }
 

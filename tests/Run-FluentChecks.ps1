@@ -12,6 +12,8 @@ try {
 
     dotnet run --project (Join-Path $PSScriptRoot 'FluentWinUI.Smoke/FluentWinUI.Smoke.csproj') -c Release
     if ($LASTEXITCODE -ne 0) { throw 'FluentWinUI.Smoke failed.' }
+    dotnet run --project (Join-Path $PSScriptRoot 'FluentWinUI.Smoke/FluentWinUI.Smoke.csproj') -c Release --no-build --no-restore -- --global-properties
+    if ($LASTEXITCODE -ne 0) { throw 'FluentWinUI deterministic property checks failed.' }
 
     if ($BuildWinUI) {
         if (-not $IsWindows) { throw 'The WinUI host build gate requires Windows.' }

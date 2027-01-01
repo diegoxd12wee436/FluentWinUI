@@ -134,9 +134,12 @@ public sealed partial class SkiaRenderer
         float firstLineHeight = Math.Max(inkHeight, lineHeight);
         float baseline = (firstLineHeight - inkHeight) / 2 - font.Metrics.Ascent;
         int lineLimit = (int)Math.Clamp(1 + Math.Floor(((double)maxHeight - firstLineHeight) / lineHeight), 1, int.MaxValue);
-        var lines = float.IsFinite(maxWidth) || float.IsFinite(maxHeight)
-            ? CreateFittedLines(text, style, font, maxWidth, maxHeight, lineLimit)
-            : CreateLines(text, font, style.LetterSpacing);
+        TextLine[] lines;
+        if (!float.IsFinite(maxWidth) && !float.IsFinite(maxHeight))
+            lines = CreateLines(text, font, style, ref baseline, ref firstLineHeight, ref lineHeight);
+        else if (!TryFitInternational(text, style, font.Font, maxWidth, maxHeight,
+            ref baseline, ref firstLineHeight, ref lineHeight, out lines))
+            lines = CreateFittedLines(text, style, font, maxWidth, maxHeight, lineLimit);
         float width = 0;
         foreach (var line in lines)
             width = Math.Max(width, line.Width);
@@ -147,7 +150,7 @@ public sealed partial class SkiaRenderer
         return result;
     }
 
-    private TextLine[] CreateLines(string text, FontData font, float spacing)
+    private TextLine[] CreateLines(string text, FontData font, TextStyle style, ref float baseline, ref float firstLineHeight, ref float lineHeight)
     {
         int count = 0;
         foreach (var _ in text.AsSpan().EnumerateLines())
@@ -156,7 +159,22 @@ public sealed partial class SkiaRenderer
         var lines = RentLines(count);
         int index = 0;
         foreach (var line in text.AsSpan().EnumerateLines())
-            lines[index++] = MeasureLine(text, line, font.Font, spacing);
+        {
+            if (TryCreateInternationalLine(text, line, font.Font, style, out var shaped, out var metrics))
+            {
+                // Shared line metrics accommodate the fallback font when a
+                // different face has taller ink than the requested font.
+                float ascent = Math.Max(baseline, -metrics.Ascent);
+                float descent = Math.Max(firstLineHeight - baseline, metrics.Descent);
+                baseline = ascent;
+                firstLineHeight = ascent + descent;
+                if (style.LineHeight is null)
+                    lineHeight = Math.Max(lineHeight, firstLineHeight);
+                lines[index++] = shaped;
+            }
+            else
+                lines[index++] = MeasureLine(text, line, font.Font, style.LetterSpacing);
+        }
         return lines;
     }
 
@@ -183,9 +201,11 @@ public sealed partial class SkiaRenderer
         public float Width;
         public double Min, Max, PrefixMin, PrefixMax;
         public float Marker;
+        public bool ExactWidthOnly;
 
         public bool Contains(float width, float spacing)
         {
+            if (ExactWidthOnly) return width == Width;
             float prefix = width - Marker - spacing;
             return width >= Min && width < Max && prefix >= PrefixMin && prefix < PrefixMax;
         }
@@ -200,6 +220,10 @@ public sealed partial class SkiaRenderer
             _spareFit = null;
             _fits.Add(key, range);
         }
+        // A fallback run (e.g. a font without a truncation marker) can become
+        // shapeable at a different width. Its unshaped fit interval is not transferable.
+        range.ExactWidthOnly = !System.Text.Ascii.IsValid(text) &&
+            GetInternationalScript(text) is not (InternationalScript.None or InternationalScript.EastAsian);
         range.Width = width;
         range.Min = range.PrefixMin = double.NegativeInfinity;
         range.Max = range.PrefixMax = double.PositiveInfinity;

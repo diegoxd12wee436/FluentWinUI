@@ -22,6 +22,22 @@ public sealed partial class SkiaRenderer
         return path;
     }
 
+    // Each fixed recipe owns a private vertex snapshot. Native paths belong to one renderer,
+    // so the same recipe can survive eviction, remounts and renderer disposal.
+    private LruCache<(SKPoint[], bool), SKPath>? _fixedPaths;
+
+    internal SKPath FixedPath(SKPoint[] vertices, bool closed)
+    {
+        var cache = _fixedPaths ??= new(64, static path => path.Dispose());
+        var key = (vertices, closed);
+        if (cache.TryGetValue(key, out var path)) return path;
+        using var builder = new SKPathBuilder();
+        builder.AddPoly(vertices.AsSpan(), closed);
+        path = builder.Detach();
+        cache.Add(key, path);
+        return path;
+    }
+
     internal SKPath ShapePath(string data)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(data);

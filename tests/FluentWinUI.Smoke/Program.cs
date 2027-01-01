@@ -10,6 +10,21 @@ internal static partial class Program
     {
         try
         {
+            CheckGlobalValidation();
+            CheckGlobalVisibility();
+            CheckGlobalLayoutChart();
+            CheckReviewInternationalText();
+            if (args.Contains("--bench-global-visibility", StringComparer.Ordinal))
+            {
+                BenchmarkGlobalVisibility();
+                return 0;
+            }
+            if (args.Contains("--global-properties", StringComparer.Ordinal))
+            {
+                GlobalPropertyProbe.Run(0x6D2B79F5u, 192);
+                GlobalPropertyProbe.Run(0xA5C31E27u, 128);
+                return 0;
+            }
             CheckReviewBackIdentity();
             CheckReviewLayoutChart();
             CheckReviewProjectedPopups();

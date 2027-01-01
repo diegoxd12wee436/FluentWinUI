@@ -4,7 +4,7 @@ internal sealed record PlaneOptions
 {
     internal double X, Y, Depth, Distance, Delay, Stagger, HoverX, HoverY;
     internal Motion? MotionX, MotionY, Float;
-    internal bool Cube;
+    internal bool Cube, DragRotate;
     internal double FaceDistance;
     internal bool Follow, Hover, HasBack, Flipped, FlipHover, FlipClick;
 }
@@ -20,6 +20,17 @@ public partial class FluentElement
     {
         Plane.Cube = faceDistance == 0;
         Plane.FaceDistance = faceDistance;
+        return this;
+    }
+
+    /// <summary>Rotates a Cube by dragging a visible face. Arrow keys turn 15 degrees and Home resets.
+    /// Click, Enter and Space turn right unless a click handler is supplied.</summary>
+    public FluentElement DragRotate()
+    {
+        if (_plane is not { Cube: true })
+            throw new InvalidOperationException("DragRotate requires Cube(size).");
+        _plane.DragRotate = true;
+        _automationName ??= "Rotate cube";
         return this;
     }
 
@@ -78,6 +89,8 @@ public partial class FluentElement
 
     private void ValidateBack()
     {
+        if (_plane is { DragRotate: true } && (_drag is not null || _swipes.Length > 0 || _back is not null))
+            throw new InvalidOperationException("DragRotate owns the cube gesture. Use OnDrag, OnSwipe or Back on a face instead.");
         if (_back is null)
         {
             if (_plane is { FlipClick: true } or { FlipHover: true } or { Flipped: true })

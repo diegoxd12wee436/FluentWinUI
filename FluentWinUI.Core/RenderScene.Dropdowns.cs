@@ -95,8 +95,10 @@ public sealed partial class RenderScene
 
     private void SelectDropdownOption(RenderNode owner, int index)
     {
-        if (owner.Control is { } control && CollapseDropdown(owner))
-            SetValue(owner, control, index);
+        // Dismissal runs user focus/popup handlers synchronously. They may have
+        // replaced or disabled this trigger, or opened another modal.
+        if (CollapseDropdown(owner))
+            SetControlValue(owner, index);
     }
 
     private sealed class DropdownMenu(RenderNode owner, RenderNode[] options, ScrollPosition scroll, int selected)

@@ -34,6 +34,7 @@ public partial class FluentElement
             var element = row(snapshot[index]) ?? throw new InvalidOperationException($"Null row for '{keys[index]}'.");
             var node = element.CreateNode();
             node.SetRowKey(keys[index]);
+            RenderScene.ValidateRoot(node); // virtual row roots have no Overlay parent
             return node;
         }, indices);
     }
@@ -67,7 +68,11 @@ public partial class FluentElement
                 throw new InvalidOperationException($"The virtual list '{id}' returned a null row at index {index}.");
             if (element._id is null)
                 throw new InvalidOperationException($"Row {index} in '{id}' needs an explicit ID. Use List for keyed rows.");
-            return element.CreateNode();
+            var node = element.CreateNode();
+            // Reject before the realized row is retained, so a corrected factory
+            // is retried rather than leaving an invalid snapshot in the cache.
+            RenderScene.ValidateRoot(node);
+            return node;
         }, validateRowIds: true);
     }
 
@@ -89,6 +94,7 @@ public partial class FluentElement
         {
             ArgumentNullException.ThrowIfNull(template);
             var node = template.CreateNode();
+            RenderScene.ValidateRoot(node);
             if (node.Children.Length != 0 || node.TextBox is not null || node.Control is not null ||
                 node.IsScrollContainer || node.ChoiceSelection is not null || node.IsCard ||
                 template._clickAsync is not null || node.Bindings is not null ||

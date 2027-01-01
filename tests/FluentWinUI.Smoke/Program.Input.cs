@@ -8,6 +8,7 @@ internal static partial class Program
 {
     private static void CheckInputReuse()
     {
+        CheckInputControlReentry();
         Require(InputTrace() == InputTrace(rebuild: true),
             "Cached navigation, hover, capture and gestures match a fresh scene rebuilt before each step.");
         var scene = new RenderScene();
@@ -92,6 +93,113 @@ internal static partial class Program
         CheckFocusPixels(false);
         CheckFocusPixels(true);
         Console.WriteLine("Input order, indexed hits, virtual identity, reflow and focus pixels passed.");
+    }
+
+    private static void CheckInputControlReentry()
+    {
+        var failures = new List<string>();
+        void Check(bool result, string message) { if (!result) failures.Add(message); }
+
+        // A validator registered before UI Automation can synchronously correct a value.
+        // Late subscribers and Fluent callbacks must never overwrite the corrected state.
+        foreach (bool returnToSameValue in new[] { false, true })
+        {
+            var scene = new RenderScene();
+            List<double> local = [], later = [];
+            FluentElement.ValueSlider("volume", 10).OnChange(local.Add).Size(120, 36).Apply(scene);
+            scene.Arrange(260, 170);
+            var slider = FindBox(scene, "volume").Node;
+            bool first = true;
+            scene.ControlValueChanged += (_, _, current) =>
+            {
+                if (current != 70 || !first) return;
+                first = false;
+                scene.SetControlValue(slider, 30);
+                if (returnToSameValue) scene.SetControlValue(slider, 70);
+            };
+            scene.ControlValueChanged += (_, _, current) => later.Add(current);
+            scene.SetControlValue(slider, 70);
+            double[] expected = returnToSameValue ? [30, 70] : [30];
+            Check(local.SequenceEqual(expected) && later.SequenceEqual(expected) &&
+                slider.Control!.Value == expected[^1],
+                $"Slider ABA={returnToSameValue}: local [{string.Join(',', local)}], observer [{string.Join(',', later)}].");
+        }
+        // A nested edit to another slider must not swallow this slider's notification.
+        {
+            var scene = new RenderScene();
+            var calls = new List<string>();
+            FluentElement.Panel("root").VStack(2).Child(
+                FluentElement.ValueSlider("source", 0).OnChange(_ => calls.Add("source")).Size(100, 28),
+                FluentElement.ValueSlider("other", 0).OnChange(_ => calls.Add("other")).Size(100, 28)).Apply(scene);
+            scene.Arrange(260, 170);
+            var source = FindBox(scene, "source").Node;
+            var other = FindBox(scene, "other").Node;
+            scene.ControlValueChanged += (n, _, _) => { if (n == source) scene.SetControlValue(other, 20); };
+            scene.SetControlValue(source, 40);
+            Check(calls.SequenceEqual(["other", "source"]), "Independent controls lost their callbacks.");
+        }
+        // A nested layout may keep this node but move it to a different slot.
+        {
+            var scene = new RenderScene();
+            bool hide = false;
+            int local = 0, later = 0;
+            FluentElement.Panel("root").VStack(1).Child(
+                FluentElement.Panel("heading").Size(100, 20)
+                    .Visibility(() => hide ? ElementVisibility.Collapsed : ElementVisibility.Visible),
+                FluentElement.ValueSlider("gain", 0).Size(100, 24).OnChange(_ => local++)).Apply(scene);
+            scene.Arrange(260, 170);
+            var n = FindBox(scene, "gain").Node;
+            scene.ControlValueChanged += (_, _, _) => { hide = true; scene.Arrange(260, 170); };
+            scene.ControlValueChanged += (_, _, _) => later++;
+            scene.SetControlValue(n, 75);
+            Check(local == 1 && later == 1 && n.Control!.Value == 75, "A layout-only move lost a live notification.");
+        }
+        // Redirecting a radio selection while the previous option is being deselected
+        // must not emit a later, false 'selected' announcement for the intermediate option.
+        {
+            var scene = new RenderScene();
+            List<int> callbacks = [];
+            List<string> late = [];
+            FluentElement.RadioGroup("pick", ["A", "B", "C"], selectionChanged: callbacks.Add).Apply(scene);
+            scene.Arrange(320, 310);
+            var a = FindBox(scene, "option-0").Node;
+            var b = FindBox(scene, "option-1").Node;
+            var c = FindBox(scene, "option-2").Node;
+            scene.ControlValueChanged += (node, _, current) => { if (node == a && current == 0) scene.Activate(c); };
+            scene.ControlValueChanged += (node, _, current) => late.Add($"{node.Id}:{current}");
+            scene.Activate(b);
+            Check(c.Control!.IsChecked == true && callbacks.SequenceEqual([2]) &&
+                late.Count(e => e == "option-0:0") == 1 && late.Count(e => e == "option-2:1") == 1 && !late.Contains("option-1:1"),
+                $"Radio: selection callbacks [{string.Join(',', callbacks)}], observer [{string.Join(',', late)}].");
+        }
+        // Closing the popup is user-observable. A handler can disable the trigger,
+        // replace the page, or open a different modal before the option click returns.
+        foreach (string consequence in new[] { "disabled", "recomposed", "new modal" })
+        {
+            var scene = new RenderScene();
+            bool enabled = true;
+            int calls = 0, changes = 0;
+            FluentElement.Dropdown("menu", ["A", "B"], selectionChanged: _ => calls++)
+                .Enabled(() => enabled).Size(150, 36).Apply(scene);
+            scene.Arrange(320, 310);
+            var owner = FindBox(scene, "menu").Node;
+            scene.ExpandDropdown(owner);
+            scene.Arrange(320, 310);
+            var option = FindBox(scene, "option-1").Node;
+            scene.ControlValueChanged += (node, _, _) => { if (node == owner) changes++; };
+            scene.PopupChanged += (_, _) =>
+            {
+                if (scene.IsPopupOpen) return;
+                if (consequence == "disabled") { enabled = false; scene.RefreshEnabled(); }
+                else if (consequence == "recomposed") { scene.ReplaceComposition(new RenderScene()); scene.Arrange(320, 310); }
+                else { scene.ShowPopup(FluentElement.Button("new-modal").Size(100, 32)); scene.Arrange(320, 310); }
+            };
+            scene.Activate(option);
+            Check(owner.Control!.Value == 0 && calls == 0 && changes == 0,
+                $"Dropdown after {consequence}: old value {owner.Control.Value}, callbacks {calls}, events {changes}.");
+        }
+        Require(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        Console.WriteLine("Control reentry: live slider/ABA, independent observers, redirected choices and invalid dropdown owners passed.");
     }
 
     private static void CheckFocusPixels(bool layered)

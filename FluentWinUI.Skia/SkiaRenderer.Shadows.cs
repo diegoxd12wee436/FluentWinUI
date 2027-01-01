@@ -59,7 +59,9 @@ public sealed partial class SkiaRenderer
         if (cache && (shadow.IsInset || shadow.BlurAmount > 0) &&
             GetBakedShadow(rect, corners, shadow, canvas.TotalMatrix) is { } baked)
         {
-            var target = baked.Bounds;
+            float x = shadow.IsInset ? 0 : shadow.OffsetX;
+            float y = shadow.IsInset ? 0 : shadow.OffsetY;
+            var target = SKRect.Create(x - baked.Padding, y - baked.Padding, baked.Width, baked.Height);
             target.Offset(rect.Left, rect.Top);
             canvas.DrawImage(baked.Image, target, ImageSampling);
             return;
@@ -87,7 +89,9 @@ public sealed partial class SkiaRenderer
     // Match the blur support used by the baked shadow, including the sampling border.
     private static SKRect ShadowBounds(SKRect rect, ElementShadow shadow)
     {
-        if (shadow.IsInset || shadow.Color.Alpha == 0) return rect;
+        // Retained damage uses the unresolved style. A palette token stores a transparent
+        // placeholder here; only an explicitly transparent literal has no footprint.
+        if (shadow.IsInset || (shadow.Token is null && shadow.Color.Alpha == 0)) return rect;
         rect.Offset(shadow.OffsetX, shadow.OffsetY);
         float support = (float)Math.Min(float.MaxValue, 3d * shadow.BlurAmount + 2);
         rect.Inflate(support, support);
@@ -107,7 +111,11 @@ public sealed partial class SkiaRenderer
         double scaleX = Math.Sqrt((double)matrix.ScaleX * matrix.ScaleX + (double)matrix.SkewY * matrix.SkewY);
         double scaleY = Math.Sqrt((double)matrix.ScaleY * matrix.ScaleY + (double)matrix.SkewX * matrix.SkewX);
         float scale = (float)Math.Max(.125, Math.Round(Math.Max(scaleX, scaleY) * 8) / 8);
-        var key = new ShadowKey(rect.Width, rect.Height, corners, scale, shadow);
+        // The resolved color, not its theme token, determines the pixels. Outer offsets
+        // position the finished stamp; inset offsets really change the cutout inside it.
+        var stamp = shadow.IsInset ? shadow with { Token = null }
+            : shadow with { OffsetX = 0, OffsetY = 0, Token = null };
+        var key = new ShadowKey(rect.Width, rect.Height, corners, scale, stamp);
         if (_shadowImages.TryGetValue(key, out var baked))
             return baked;
 
@@ -133,10 +141,7 @@ public sealed partial class SkiaRenderer
         else
             DrawOuterShadowShape(source, shape, corners, shadow);
 
-        float x = shadow.IsInset ? 0 : shadow.OffsetX;
-        float y = shadow.IsInset ? 0 : shadow.OffsetY;
-        baked = new BakedShadow(surface.Snapshot(),
-            SKRect.Create(x - pad, y - pad, (float)(width / scale), (float)(height / scale)),
+        baked = new BakedShadow(surface.Snapshot(), pad, (float)(width / scale), (float)(height / scale),
             (long)width * (long)height * 4);
         _shadowImages.Add(key, baked);
         return baked;
@@ -167,5 +172,5 @@ public sealed partial class SkiaRenderer
 
     private readonly record struct ShadowKey(float Width, float Height, ElementCornerRadii Corners, float Scale,
         ElementShadow Shadow);
-    private readonly record struct BakedShadow(SKImage Image, SKRect Bounds, long Bytes);
+    private readonly record struct BakedShadow(SKImage Image, float Padding, float Width, float Height, long Bytes);
 }

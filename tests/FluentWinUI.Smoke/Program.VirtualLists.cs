@@ -14,7 +14,78 @@ internal static partial class Program
         CheckVirtualListClipping();
         CheckVirtualListSubtreeAboveViewport();
         CheckVirtualListEdges();
+        CheckVirtualRowMargins();
         Console.WriteLine("Virtual lists retain only a viewport window; hit, raster clipping, and scroll limits passed.");
+    }
+
+    private static void CheckVirtualRowMargins()
+    {
+        // Height is the painted content box; margins are outside it. Every row still
+        // advances by the list stride, whether it is fully visible, clipped or recycled.
+        for (int seed = 0; seed < 160; seed++)
+        {
+            var r = new Random(seed);
+            int stride = seed == 0 ? 48 : r.Next(12, 91);
+            int top = seed == 0 ? 5 : r.Next(0, 18);
+            int bottom = seed == 0 ? 5 : r.Next(0, 18);
+            int requested = seed == 0 ? 20 : r.Next(1, 120);
+            int minimum = seed % 4 == 1 ? r.Next(1, 24) : 0;
+            int? maximum = seed % 4 == 2 ? r.Next(24, 61) : null;
+            float expected = Math.Min(Math.Max(0, stride - top - bottom),
+                Math.Clamp(requested, minimum, maximum ?? int.MaxValue));
+            int width = r.Next(120, 800);
+            int height = r.Next(1, 5 * stride);
+            var scene = new RenderScene();
+            FluentElement.VirtualList("rows", 100_000, stride, i =>
+            {
+                var row = FluentElement.Panel($"row-{i}").Height(requested).Margin(0, top, 0, bottom);
+                if (minimum != 0) row.MinHeight(minimum);
+                if (maximum.HasValue) row.MaxHeight(maximum.Value);
+                return row;
+            }).Apply(scene);
+            scene.Arrange(width, height);
+            var owner = scene.ScrollViewports[0].Node;
+            foreach (double offset in new[] { 0d, r.Next(1, 99_000) * (double)stride + .5, double.PositiveInfinity, 0d })
+            {
+                scene.ScrollTo(owner, offset);
+                scene.Arrange(width, height);
+                var viewport = scene.ScrollViewports[0];
+                int first = (int)Math.Floor(viewport.Offset / stride);
+                var bounds = FindBox(scene, $"row-{first}").Bounds;
+                RequireNear(bounds.Height, expected, $"Virtual row seed {seed}: one margin subtraction");
+                RequireNear(bounds.Y, (float)(first * (double)stride - viewport.Offset + top),
+                    $"Virtual row seed {seed}: scroll keeps its logical slot");
+                Require(scene.Boxes.Length <= 5 + (int)Math.Ceiling(height / (double)stride),
+                    $"Virtual row seed {seed}: realization stays viewport-sized");
+            }
+        }
+        // The recovered strip is real painted and clickable content, not just a larger box.
+        using var renderer = new SkiaRenderer();
+        var targets = new RenderScene();
+        int clicked = -1;
+        FluentElement.VirtualList("targets", 10, 48, i => FluentElement.Design($"target-{i}")
+            .Height(20).Margin(0, 5).Background("#EE2244").OnClick(() => clicked = i)).Apply(targets);
+        targets.Arrange(160, 96, renderer);
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+        {
+            using var pixels = new SKBitmap((int)(160 * scale), (int)(96 * scale));
+            using var canvas = new SKCanvas(pixels);
+            canvas.Clear(SKColors.Transparent);
+            canvas.Scale(scale);
+            renderer.Draw(canvas, targets);
+            var inside = pixels.GetPixel((int)(50 * scale), (int)(22 * scale));
+            var margin = pixels.GetPixel((int)(50 * scale), (int)(28 * scale));
+            Require(inside.Red > 200 && inside.Alpha == 255 && margin.Alpha == 0,
+                $"Recovered row pixels, transparent outer margin at {scale}x");
+        }
+        Require(targets.PressPointer(50, 22), "Recovered painted strip is interactive.");
+        targets.ReleasePointer(50, 22)?.Invoke();
+        Require(clicked == 0, "The first row receives the click in its recovered strip.");
+        clicked = -1;
+        targets.PressPointer(50, 28); // the scroll viewport itself may legally capture this press
+        targets.ReleasePointer(50, 28)?.Invoke();
+        Require(clicked == -1, "Outer row margin does not activate its row.");
+        Console.WriteLine("Virtual fixed-row margins: 160 seeds / 640 initial, fractional, last and recycled placements passed.");
     }
 
     private sealed class RowMeasurer(SkiaRenderer renderer) : ITextMeasurer

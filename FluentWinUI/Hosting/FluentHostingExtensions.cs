@@ -92,8 +92,9 @@ public static class FluentHostingExtensions
         if (content is Grid grid) return AppendToGrid(element, grid);
         if (content is not null) throw Occupied();
 
+        var node = FluentHost.CaptureRoot(element);
         host = new FluentHost();
-        var result = host.Append(element); // Validate before mutating a native target.
+        var result = host.Append(node);
         attach(host);
         return result;
     }
@@ -109,38 +110,40 @@ public static class FluentHostingExtensions
             return existing.Append(element);
         if (grid.Children.Count != 0) throw Occupied();
 
+        var node = FluentHost.CaptureRoot(element);
         var host = new FluentHost();
-        var result = host.Append(element);
+        var result = host.Append(node);
         grid.Children.Add(host); // Preserve the Grid, its XAML identity, and attached properties.
         return result;
     }
 
     private static FluentHost Replace(FluentElement root, object? content, Action<FluentHost> attach)
     {
+        if (content is FluentSurface) throw Legacy();
+        var node = FluentHost.CaptureRoot(root);
         if (content is FluentHost host)
         {
-            host.Mount(root);
+            host.MountSnapshot(node);
             return host;
         }
-        if (content is FluentSurface) throw Legacy();
         if (content is Grid grid && IsSimpleSlot(grid) && grid.Children.Count <= 1)
         {
             if (grid.Children.Count == 1 && grid.Children[0] is FluentHost previous)
             {
-                previous.Mount(root);
+                previous.MountSnapshot(node);
                 return previous;
             }
             if (grid.Children.Count == 0)
             {
                 host = new FluentHost();
-                host.Mount(root);
+                host.MountSnapshot(node);
                 grid.Children.Add(host);
                 return host;
             }
         }
 
         host = new FluentHost();
-        host.Mount(root); // Invalid snapshots fail before the native content is replaced.
+        host.MountSnapshot(node); // Invalid snapshots fail before the native content is replaced.
         attach(host);
         return host;
     }

@@ -56,7 +56,7 @@ internal sealed class ScrollScenario
             FluentElement.VirtualTextList("activity", RowCount, RowHeight, Label,
                 Row("#FFFFFF"), Row("#F2F2F2"),
                 cachePixels: Environment.GetEnvironmentVariable("FLUENT_SCROLL_CACHE") == "1")
-                .Height(ViewHeight).Apply(_fluent);
+                .Margin(24).Height(ViewHeight).Apply(_fluent);
             _root = _fluent;
         }
         _window = new Window { Title = $"Scroll • {_mode}", Content = _root };

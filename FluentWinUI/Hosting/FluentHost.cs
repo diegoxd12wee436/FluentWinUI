@@ -40,8 +40,23 @@ public sealed partial class FluentHost : UserControl
     internal AppliedElement Append(FluentElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        var surface = Surface;
+        _ = Surface; // Verify UI thread and host ownership before capture.
+        return Append(CaptureRoot(element));
+    }
+
+    // Capture and validate exactly once before any native content assignment.
+    // RenderScene also validates at mutation boundaries for direct Core clients.
+    internal static RenderNode CaptureRoot(FluentElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
         var node = element.CreateNode();
+        RenderScene.ValidateRoot(node);
+        return node;
+    }
+
+    internal AppliedElement Append(RenderNode node)
+    {
+        var surface = Surface;
         surface.Add(node);
         surface.ClearComposition();
         return new AppliedElement(this, node, _generation);
@@ -51,8 +66,14 @@ public sealed partial class FluentHost : UserControl
     public void Mount(FluentElement root)
     {
         ArgumentNullException.ThrowIfNull(root);
+        _ = Surface;
+        MountSnapshot(CaptureRoot(root));
+    }
+
+    internal void MountSnapshot(RenderNode root)
+    {
         var surface = Surface;
-        surface.Mount(root);
+        surface.MountSnapshot(root);
         surface.ClearComposition();
         _generation++;
     }

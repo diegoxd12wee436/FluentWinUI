@@ -84,6 +84,13 @@ public readonly struct ShapeDrawingContext
         return this;
     }
 
+    internal void FixedEllipse(float x, float y, float rx, float ry) =>
+        _context.Canvas.DrawOval(x, y, rx, ry, Fill(null));
+
+    internal void FixedPath(SKPoint[] vertices, float stroke) =>
+        _context.Canvas.DrawPath(_context.Owner!.FixedPath(vertices, closed: stroke == 0),
+            stroke == 0 ? Fill(null) : Stroke(null, stroke));
+
     private static float Coord(double value) => FluentNumber.Finite(value,nameof(value));
 
     public ShapeDrawingContext Line(double x1, double y1, double x2, double y2, double width = 1) =>

@@ -56,6 +56,7 @@ public sealed partial class RenderScene : IFluentParent
     public void Add(RenderNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
+        ValidateRoot(node);
         if (_changingComposition)
             (_pendingCompositionChanges ??= []).Enqueue(() => AddCore(node));
         else
@@ -72,9 +73,26 @@ public sealed partial class RenderScene : IFluentParent
     public void Mount(FluentElement root)
     {
         ArgumentNullException.ThrowIfNull(root);
-        var content = new RenderScene(_clock);
-        root.Apply(content);
-        ChangeComposition(() => ReplaceCompositionCore(content._roots));
+        MountSnapshot(root.CreateNode());
+    }
+
+    // A root has no Overlay parent. Reject the invalid composition before any
+    // native host, focus, action or existing content can be mutated.
+    internal static void ValidateRoot(RenderNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.Layout.Placement is not null)
+            throw new InvalidOperationException($"Place on '{node.Id}' requires an Overlay parent. Put the element inside Overlay(...), not at the root.");
+    }
+
+    // Host adapters capture the builder exactly once, validate it before
+    // attachment, and mount that same snapshot with its ordinary auto ID.
+    internal void MountSnapshot(RenderNode root)
+    {
+        ValidateRoot(root);
+        var roots = new List<RenderNode>(1);
+        RenderNode.AddChild(roots, root);
+        ChangeComposition(() => ReplaceCompositionCore(roots));
     }
 
     public void Unmount() => ChangeComposition(() => ReplaceCompositionCore([]));

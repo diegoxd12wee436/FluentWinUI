@@ -11,7 +11,7 @@ namespace FluentWinUI.Tests;
 
 internal static class TextBoxProbe
 {
-    internal static FluentWindow Open(FluentRenderBackend backend, bool inspect)
+    internal static FluentWindow Open(FluentRenderBackend backend, bool inspect, bool liveReload)
     {
         var window = new FluentWindow { Title = "FluentWinUI · TextBox smoke", RenderBackend = backend };
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32(660, 495));
@@ -125,10 +125,13 @@ internal static class TextBoxProbe
                     "Paint callbacks must preserve the native selection.");
 
                 var initialBackend = window.ActualRenderBackend;
+                Require(initialBackend is not null && (backend == FluentRenderBackend.Auto || initialBackend == backend),
+                    $"Requested {backend}, actually initialized {initialBackend}.");
                 var previousFrames = window.RenderedFrameCount;
                 window.AppWindow.Resize(new Windows.Graphics.SizeInt32(690, 520));
-                window.RenderBackend = initialBackend == FluentRenderBackend.Gpu ? FluentRenderBackend.Raster : FluentRenderBackend.Gpu;
-                await WaitForAsync(() => window.RenderedFrameCount > previousFrames);
+                var switched = initialBackend == FluentRenderBackend.Gpu ? FluentRenderBackend.Raster : FluentRenderBackend.Gpu;
+                window.RenderBackend = switched;
+                await WaitForAsync(() => window.ActualRenderBackend == switched && window.RenderedFrameCount > previousFrames);
                 Require(ReferenceEquals(FindTextBox(surface, "notes"), editor) && editor.SelectionStart == 1 && editor.SelectionLength == 3,
                     "Resize and renderer replacement must preserve editor identity and selection");
                 Require(editor.Text == "Selección", "Resize and renderer replacement must preserve text");
@@ -158,10 +161,10 @@ internal static class TextBoxProbe
 #if DEBUG
                 if (!inspect)
                 {
-                    await CheckReloadAsync(surface);
+                    await CheckReloadAsync(surface, liveReload);
                 }
 #endif
-                report = $"PASS. Reactive text, carousel, native plane fallback, corners, selection, enabled state, focus and peers. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}. Scale: {surface.XamlRoot.RasterizationScale}.";
+                report = $"PASS. Reactive text, carousel, native plane fallback, corners, selection, enabled state, focus and peers. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}. Scale: {surface.XamlRoot.RasterizationScale}. Live Hot Reload requested: {liveReload}; inspect-only: {inspect}.";
             }
             catch (Exception error)
             {
@@ -180,9 +183,10 @@ internal static class TextBoxProbe
     // change this return value to 1, 2 and 3 in sequence without restarting.
     private static int ReloadRevision() => 0;
 
-    private static async Task CheckReloadAsync(FluentSurface surface)
+    private static async Task CheckReloadAsync(FluentSurface surface, bool live)
     {
-        bool live = Environment.GetCommandLineArgs().Contains("--live-reload");
+        // App combines command-line and packaged activation arguments. Do not
+        // silently run the simulated loop when a packaged F5 asks for live VS edits.
         int attempts = 0, clicks = 0, revision = 0, observed = -1, clickedRevision = -1;
         LayoutBox Box(string id) => surface.ProbeScene.Boxes.ToArray().Single(b => b.Node.Id == id);
         bool Ready(string id) => surface.ProbeScene.Boxes.ToArray().Any(b => b.Node.Id == id);
@@ -196,7 +200,10 @@ internal static class TextBoxProbe
             if (observed == 2) root.Apply(surface);
             else surface.Mount(root);
             if (observed != 0) surface.ShowPopup(UI.Text("Popup", "replacement"), false);
-            if (observed is 1 or 2) throw new InvalidOperationException("Intentional Hot Reload failure.");
+            // Revision 1 now fails via the real invalid-popup contract, not an
+            // artificial throw. Both pending roots and popups must roll back.
+            if (observed == 1) surface.ShowPopup(UI.Text("Invalid", "invalid-place").Place(left: 8), false);
+            if (observed == 2) throw new InvalidOperationException("Intentional Hot Reload failure.");
         }
 
         surface.SetComposition(Compose);

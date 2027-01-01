@@ -208,6 +208,80 @@ internal static partial class Program
         Console.WriteLine("PASS 10D");
     }
 
+    private static void CheckCubeDrag()
+    {
+        var scene = new RenderScene();
+        var recipe = Fluent.Cube(120).Rotate(x:25,y:35).DragRotate().Margin(80).AutomationName("Crystal");
+        scene.Mount(recipe);
+        scene.Arrange(380,320);
+        var root = scene.Boxes[0].Node;
+        var pose = root.Geometry!;
+        var initial = pose.World;
+        Require(root.AutomationName == "Crystal" && scene.MoveFocus(false) && scene.VisibleFocus == root,
+            "cube accessible name and Tab");
+        Require(scene.HandleKey(FluentKey.Right) && pose.TurnY == 15 && scene.HandleKey(FluentKey.Up)
+            && pose.TurnX == 15 && scene.HandleKey(FluentKey.Home) && pose.World == initial, "cube arrow keys and reset");
+        Require(scene.ActivateFocused(FluentKey.Enter) && pose.TurnY == 15 && scene.HandleKey(FluentKey.Home),
+            "cube default activation");
+
+        // Compare the pointer against actual antialiased raster output, including the
+        // projected silhouette outside the original square and holes inside that square.
+        using var renderer = new SkiaRenderer();
+        using var bitmap = new SKBitmap(380,320);
+        using var canvas = new SKCanvas(bitmap);
+        scene.ClearFocus();
+        canvas.Clear();
+        renderer.Draw(canvas, scene);
+        (int X, int Y)? outside = null, empty = null;
+        for (int y = 10; y < 280; y += 2)
+        for (int x = 10; x < 280; x += 2)
+        {
+            bool inside = scene.Boxes[0].Bounds.Contains(x, y);
+            if (!inside && bitmap.GetPixel(x,y).Alpha == 255 && outside is null) outside = (x,y);
+            if (inside && bitmap.GetPixel(x,y).Alpha == 0 && empty is null) empty = (x,y);
+        }
+        Require(outside.HasValue && empty.HasValue, "cube silhouette has protrusion and empty corner");
+        var hole = empty!.Value;
+        Require(!scene.PressPointer(hole.X + .5f, hole.Y + .5f), "empty cube corner is not interactive");
+        var point = outside!.Value;
+        float px = point.X + .5f, py = point.Y + .5f;
+        long version = scene.LayoutVersion;
+        Require(scene.PressPointer(px,py) && scene.Pressed == root && scene.VisibleFocus is null &&
+            scene.RoutesTouchToGesture(px+9,py), "projected cube press, pointer modality and touch");
+        scene.MovePointer(px+4,py+2);
+        Require(pose.World == initial, "drag threshold");
+        scene.MovePointer(px+180,py+30);
+        Require(pose.TurnY == 90 && pose.TurnX == -15 && pose.World != initial && scene.LayoutVersion == version,
+            "screen displacement rotates cube across faces without layout");
+        Require(scene.CancelPointer() && pose.World == initial && scene.Pressed is null, "lost capture rolls back");
+        Require(scene.PressPointer(140,140), "center press");
+        scene.MovePointer(170,170);
+        Require(scene.ReleasePointer(500,180) is null && pose.TurnY == 180 && pose.TurnX == -20,
+            "captured release outside consumes click");
+        scene.Arrange(400,350);
+        Require(root.Geometry == pose && pose.TurnY == 180, "resize preserves orientation");
+        scene.Mount(recipe);
+        scene.Arrange(380,320);
+        Require(scene.Boxes[0].Node.Geometry!.World == initial, "reusing recipe isolates drag state");
+
+        int clicks = 0;
+        scene.Mount(Fluent.Cube(120, Fluent.Button("Open", () => { clicks++; }).Size(120,120),
+            Panel(), Panel(), Panel(), Panel(), Panel()).DragRotate().Margin(80));
+        scene.Arrange(380,320,renderer);
+        Require(scene.PressPointer(140,140) && scene.Pressed != scene.Boxes[0].Node, "face controls own the pointer");
+        scene.ReleasePointer(140,140)?.Invoke();
+        Require(clicks == 1, "cube face button fires exactly once");
+        scene.Mount(Fluent.Cube(120).Perspective(1).DragRotate());
+        scene.Arrange(380,320);
+        Require(!scene.PressPointer(60,60) && !scene.MoveFocus(false), "no interaction with culled faces");
+
+        bool rejected = false;
+        try { Panel().DragRotate(); }
+        catch (InvalidOperationException) { rejected = true; }
+        Require(rejected, "DragRotate requires Cube");
+        Console.WriteLine("PASS cube drag, picking, cancellation, keyboard and face controls");
+    }
+
     private static void CheckPlanes()
     {
         var r = new UiRect(10, 20, 320, 180);
@@ -250,6 +324,7 @@ internal static partial class Program
         TestPlaneFrames();
         DrawingGoals();
         TestVolume();
+        CheckCubeDrag();
         TestPortableGoals();
     }
 }

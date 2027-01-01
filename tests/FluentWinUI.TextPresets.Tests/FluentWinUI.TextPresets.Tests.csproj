@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><IsPackable>false</IsPackable></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../../FluentWinUI.TextPresets/FluentWinUI.TextPresets.csproj"/>
+   <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.158.1" Condition="$([MSBuild]::IsOSPlatform('Linux'))"/>
+   <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.4.0" Condition="$([MSBuild]::IsOSPlatform('Linux'))"/>
+ </ItemGroup>
+</Project>

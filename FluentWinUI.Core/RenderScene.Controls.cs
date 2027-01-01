@@ -40,9 +40,12 @@ public sealed partial class RenderScene
     {
         foreach (var box in _boxes)
             if (box.Node == node)
-                return node.IsPlaneVisible && !box.IsHidden && (HardwareCardsEnabled || box.GpuCard is null);
+                return IsAvailable(box);
         return false;
     }
+
+    private bool IsAvailable(in LayoutBox box) =>
+        box.Node.IsPlaneVisible && !box.IsHidden && (HardwareCardsEnabled || box.GpuCard is null);
 
     public bool IsInteractive(LayoutBox box) => box.IsEnabled && IsButtonVisible(box);
 
@@ -61,7 +64,7 @@ public sealed partial class RenderScene
         if (node.TextBox is null && !node.IsActionable && !(node.IsScrollContainer &&
             TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0)) return false;
         bounds = FocusBounds(box);
-        return bounds.Width > 0 && bounds.Height > 0 && !IsCompletelyCovered(box, bounds);
+        return bounds.Width > 0 && bounds.Height > 0 && !IsClippedByPlaneAncestor(box, bounds) && !IsCompletelyCovered(box, bounds);
     }
 
     private bool IsExposed(in LayoutBox box, UiRect bounds) =>
@@ -72,7 +75,7 @@ public sealed partial class RenderScene
         if (box.IsHidden || !box.Node.IsPlaneVisible || (!HardwareCardsEnabled && box.GpuCard is not null))
             return false;
         var visible = VisibleBounds(box, bounds);
-        return visible.Width > 0 && visible.Height > 0;
+        return visible.Width > 0 && visible.Height > 0 && !IsClippedByPlaneAncestor(box, visible);
     }
 
     private UiRect VisibleBounds(in LayoutBox box, UiRect bounds) =>
@@ -251,6 +254,7 @@ public sealed partial class RenderScene
         if (!TryGetInteractiveBox(node, out _))
             return;
         if (node.CanFlip) TryFlip(node);
+        if (node.CanDragRotate && node.Click is null) TurnCube(node.Geometry!, FluentKey.Right);
         if (node.Control is { } control)
         {
             switch (control.Kind)
@@ -288,13 +292,10 @@ public sealed partial class RenderScene
 
             var previousOption = group.Selected;
             group.Select(control.ChoiceIndex);
-            ControlValueChanged?.Invoke(previousOption, 1, 0);
-            if (IsAvailable(node) && IsEnabled(node))
-            {
-                ControlValueChanged?.Invoke(node, 0, 1);
-                if (IsAvailable(node) && IsEnabled(node))
-                    group.NotifyChanged(control.ChoiceIndex);
-            }
+            uint selectedRevision = control.ValueRevision;
+            AnnounceValue(previousOption, 1, 0, previousOption.Control!.ValueRevision, allowDisabled: true);
+            if (AnnounceValue(node, 0, 1, selectedRevision))
+                group.NotifyChanged(control.ChoiceIndex);
             return true;
         }
 
@@ -304,13 +305,39 @@ public sealed partial class RenderScene
         if (!control.SetValue(value))
             return false;
         double current = control.Value;
-        ControlValueChanged?.Invoke(node, previous, current);
-        if (!IsAvailable(node) || !IsEnabled(node))
+        uint revision = control.ValueRevision;
+        if (!AnnounceValue(node, previous, current, revision))
             return true;
         control.NotifyValueChanged(current);
-        if (_paintMotionEnabled && control.Kind == ControlKind.Toggle && IsAvailable(node) && IsEnabled(node))
+        if (_paintMotionEnabled && control.Kind == ControlKind.Toggle && control.ValueRevision == revision &&
+            IsAvailable(node) && IsEnabled(node))
             _toggleAnimations[node] = (from, now);
         return true;
+    }
+
+    // A listener can synchronously validate a value, redirect a radio choice or
+    // replace the view. Do not broadcast a superseded state to later listeners
+    // (including UI Automation), even when it returned to the same value.
+    private bool AnnounceValue(RenderNode node, double previous, double current, uint revision, bool allowDisabled = false)
+    {
+        int index = -1;
+        bool Current()
+        {
+            if (node.Control!.ValueRevision != revision) return false;
+            // A callback may rearrange or replace the scene. Reuse the live slot if
+            // the exact node is still there; do not scan all boxes per subscriber.
+            var boxes = Boxes;
+            if ((uint)index >= (uint)boxes.Length || boxes[index].Node != node)
+                index = IndexOfNode(node);
+            return index >= 0 && IsAvailable(boxes[index]) && (allowDisabled || boxes[index].IsEnabled);
+        }
+        if (ControlValueChanged is { } observers)
+            foreach (var observer in Delegate.EnumerateInvocationList(observers))
+            {
+                if (!Current()) return false;
+                observer(node, previous, current);
+            }
+        return Current();
     }
 
     private void AdjustPointerSlider(RenderNode node, float x)

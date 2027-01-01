@@ -17,6 +17,24 @@ internal sealed partial class FluentSurface
 {
     private SurfacePeer? _observedPeer;
 
+#if FLUENT_WINUI_TEST_HOST
+    // Diagnostic only: warm the actual visible automation cache, without
+    // calling GetChildren, so recompose/scroll lifetime can be measured.
+    internal int ProbeCacheVisibleAutomationPeer(RenderNode node)
+    {
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(this) as SurfacePeer;
+        return peer?.ProbeCacheVisible(node) ?? -1;
+    }
+
+    internal int ProbePruneAutomationPeers()
+    {
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(this) as SurfacePeer;
+        if (peer is null) return -1;
+        _ = peer.GetChildren();
+        return peer.ProbeCacheCount;
+    }
+#endif
+
     protected override AutomationPeer OnCreateAutomationPeer()
     {
         var peer = new SurfacePeer(this);
@@ -210,6 +228,16 @@ internal sealed partial class FluentSurface
         private readonly Dictionary<RenderNode, ElementPeer> _peers = [];
         private ElementPeer? _announcedFocus;
         private bool _focusChangeQueued;
+
+#if FLUENT_WINUI_TEST_HOST
+        internal int ProbeCacheCount => _peers.Count;
+        internal int ProbeCacheVisible(RenderNode node)
+        {
+            if (!IsExposed(node)) return -1;
+            _ = PeerFor(node);
+            return _peers.Count;
+        }
+#endif
 
         private ElementPeer? FocusedScenePeer =>
             surface.XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), surface) &&

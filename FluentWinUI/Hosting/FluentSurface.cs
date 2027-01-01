@@ -234,18 +234,21 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         RequestFrame();
     }
 
-    internal void Mount(FluentElement? root)
+    internal void Mount(FluentElement? root) =>
+        MountSnapshot(root is null ? null : FluentHost.CaptureRoot(root));
+
+    internal void MountSnapshot(RenderNode? root)
     {
 #if DEBUG
         if (_pendingComposition is { } pending)
         {
             if (root == null) pending.Unmount();
-            else pending.Mount(root);
+            else pending.MountSnapshot(root);
             return;
         }
 #endif
         if (root == null) _scene.Unmount();
-        else _scene.Mount(root);
+        else _scene.MountSnapshot(root);
         InvalidateSceneLayout();
     }
 
@@ -323,7 +326,12 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 #if DEBUG
         if (_pendingComposition is not null)
         {
-            (_pendingPopups ??= []).Add((content.CreateNode(), anchorToFocus));
+            var snapshot = content.CreateNode();
+            // Pending popup validation belongs to the composition transaction.
+            // A malformed popup must fail before ReplaceComposition clears the
+            // previous root, focus and popup, not during the later commit loop.
+            RenderScene.ValidateRoot(snapshot);
+            (_pendingPopups ??= []).Add((snapshot, anchorToFocus));
             return;
         }
 #endif

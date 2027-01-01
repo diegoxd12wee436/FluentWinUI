@@ -102,15 +102,18 @@ public partial class FluentElement
     private void ValidateCompactLayout()
     {
         _layout.Placement?.Validate(_layout);
-        if (_layout.Mode == LayoutMode.Overlay && _layout.ResponsiveRules is { } rules && _children is { } children)
+        // At this point the parent builder is fully configured. Do not validate
+        // on Child(...): callers may still choose Overlay later in the chain.
+        if (_children is { Count: > 0 } children)
         {
-            bool hasNonOverlayVariant = false;
-            foreach (var rule in rules)
-                if (rule.Mode is { } mode && mode != LayoutMode.Overlay)
-                {
-                    hasNonOverlayVariant = true;
-                    break;
-                }
+            bool hasNonOverlayVariant = _layout.Mode != LayoutMode.Overlay;
+            if (!hasNonOverlayVariant && _layout.ResponsiveRules is { } rules)
+                foreach (var rule in rules)
+                    if (rule.Mode is { } mode && mode != LayoutMode.Overlay)
+                    {
+                        hasNonOverlayVariant = true;
+                        break;
+                    }
             if (hasNonOverlayVariant)
                 foreach (var child in children)
                 {
@@ -119,11 +122,14 @@ public partial class FluentElement
                         childLayout.Visibility != ElementVisibility.Collapsed &&
                         childLayout.ResolveVisibility is null && childLayout.WidthVisibility is null &&
                         child.Bindings?.Visible is null)
-                        throw new InvalidOperationException(
-                            $"Place on '{child.Id}' requires an Overlay parent in every responsive layout. " +
-                            "Hide the placed child in non-Overlay variants using VisibleWhen, or keep the parent Overlay.");
+                        throw new InvalidOperationException(_layout.ResponsiveRules is not null
+                            ? $"Place on '{child.Id}' requires an Overlay parent in every responsive layout. " +
+                              "Hide the placed child in non-Overlay variants using VisibleWhen, or keep the parent Overlay."
+                            : $"Place on '{child.Id}' requires an Overlay parent. Wrap the child in Overlay(...) or use stack alignment and Margin.");
                 }
         }
+        if (_back?.Layout.Placement is not null)
+            throw new InvalidOperationException("Place requires an Overlay parent. Put the placed element inside an Overlay on the back face, not at the back face root.");
         if (_layout.Distribution is not null && _layout.Mode is not (LayoutMode.Horizontal or LayoutMode.Vertical))
             throw new InvalidOperationException("Distribute requires a horizontal or vertical stack.");
         if (_layout.CircleDiameter is { } diameter)

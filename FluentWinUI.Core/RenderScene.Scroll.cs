@@ -184,17 +184,14 @@ public sealed partial class RenderScene
             after = order.IndexOf(viewport.OwnerBoxIndex) + viewport.PaintAfterBoxIndex - viewport.OwnerBoxIndex;
         for (int i = after + 1; i < _boxes.Count; i++)
         {
-            var box = _boxes[order.IsEmpty ? i : order[i]];
-            if (!box.IsPassiveTopLayer && !box.IsHidden && ContainsPoint(box, x, y) &&
-                (box.Node.Click is not null || box.Node.CanFlip || box.EffectiveOpacity > 0 && CoversScrollViewport(box.Node.Style)))
+            int sourceIndex = order.IsEmpty ? i : order[i];
+            var box = _boxes[sourceIndex];
+            if (!box.IsPassiveTopLayer && !box.IsHidden && IsInPopupScope(box) && ContainsPoint(box, x, y) &&
+                (box.Node.Click is not null || box.Node.CanFlip || IsOpaquePlaneOccluder(box, sourceIndex, x, y)))
                 return false;
         }
         return true;
     }
-
-    private static bool CoversScrollViewport(ElementStyle style) => style.GradientFill is { } gradient
-        ? gradient.Stops.IsOpaque
-        : style.Background.Alpha == 255 || style.Gradient is { Start.Alpha: 255, End.Alpha: 255 };
 
     /// <summary>Sets a viewport's scroll offset in DIPs. Arrange again after a change.</summary>
     public bool ScrollTo(RenderNode list, double offset)
@@ -282,16 +279,18 @@ public sealed partial class RenderScene
             }
             // Rows retain their own paint footprint within a slot, including any explicit smaller height.
             var layout = row.Layout;
-            double height = layout.Height ?? definition.ItemHeight;
-            if (layout.MinimumHeight > 0 || layout.MaximumHeight is not null)
+            // ArrangeNode expects an OUTER slot and subtracts margins itself.
+            // An explicit Height describes the painted box, not that outer slot.
+            double outerHeight = definition.ItemHeight;
+            if (layout.Height is { } requested)
             {
                 double margin = (double)layout.Margin.Top + layout.Margin.Bottom;
-                height = layout.ConstrainHeight(layout.Height ?? (definition.ItemHeight - margin)) + margin;
+                outerHeight = Math.Min(outerHeight, layout.ConstrainHeight(requested) + margin);
             }
             bool aligns = layout.VerticalAlignment is not null;
             int before = _boxes.Count;
             ArrangeNode(row, rowArea, textMeasurer, rowClip, fillWidth: true,
-                rowHeight: aligns ? null : (float)Math.Min(height, definition.ItemHeight),
+                rowHeight: aligns ? null : (float)outerHeight,
                 alignmentHeight: aligns ? definition.ItemHeight : null, containerWidth: area.Width);
             // A simple template occupies the whole slot and its content starts at the slot origin.
             if (version.HasValue && row.Plane is null && row.IsVirtualTextRow && row.Bindings is null && _boxes.Count == before + 1 && _boxes[before].Bounds == rowArea &&

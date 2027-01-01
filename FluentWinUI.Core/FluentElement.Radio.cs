@@ -70,6 +70,12 @@ internal sealed class ChoiceSelection(int optionCount, int selectedIndex, Action
             TabPanels = TabPanels is null ? null : new RenderNode[TabPanels.Length]
         };
 
-    public void Select(int index) => SelectedIndex = index;
+    public void Select(int index)
+    {
+        if (index == SelectedIndex) return;
+        Selected.Control!.MarkValueChanged();
+        SelectedIndex = index;
+        Selected.Control!.MarkValueChanged();
+    }
     public void NotifyChanged(int index) => changed?.Invoke(index);
 }

@@ -1,0 +1,26 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Windows/PresetGallery.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="../../FluentWinUI.Analyzers/FluentWinUI.Analyzers.csproj">
+    <Platform Solution="*|x64" Project="Any CPU" />
+  </Project>
+  <Project Path="../../FluentWinUI.Core/FluentWinUI.Core.csproj">
+    <Platform Solution="*|x64" Project="Any CPU" />
+  </Project>
+  <Project Path="../../FluentWinUI.Skia/FluentWinUI.Skia.csproj">
+    <Platform Solution="*|x64" Project="Any CPU" />
+  </Project>
+  <Project Path="../../FluentWinUI.Hosting.WinUI/FluentWinUI.Hosting.WinUI.csproj">
+    <Platform Solution="*|x64" Project="Any CPU" />
+  </Project>
+  <Project Path="../../FluentWinUI.Presets/FluentWinUI.Presets.csproj">
+    <Platform Solution="*|x64" Project="Any CPU" />
+  </Project>
+  <Project Path="../../FluentWinUI.Presets.WinUI/FluentWinUI.Presets.WinUI.csproj">
+    <Platform Solution="*|x64" Project="Any CPU" />
+  </Project>
+</Solution>

@@ -32,6 +32,31 @@ Apply agrega a Window, Page, UserControl, FluentHost o Grid vacío (slot). Un so
 
 Para navegar con Frame.Navigate(typeof(Page)), usa una Page nativa creada con plantilla XAML y su x:Class/InitializeComponent. Una Page instanciada directamente desde C# admite Apply, pero Frame.Navigate de WinUI exige metadata XAML/WinRT de la clase; el control nativo sin Fluent confirmó AV en una Page C#-only. Ver [Microsoft WinUI #6605](https://github.com/microsoft/microsoft-ui-xaml/issues/6605).
 
+## Empieza sin contratos extra
+
+Usa `using FluentWinUI.Core;` y **sólo** `using static FluentWinUI.Core.Fluent;` para las fábricas (añade `using FluentWinUI.Hosting;` para `Apply` en una ventana WinUI). No mezcles los imports estáticos legacy.
+
+| Quiero | API compacta | Equivalente legacy |
+| --- | --- | --- |
+| Mostrar un botón | `Button("Guardar")` | `FluentElement.Button("save").Text("Guardar")` |
+| Acción de botón | `Button("Guardar", Save)` | `FluentElement.Button("save").Text("Guardar").OnClick(Save)` |
+| Repetir una etiqueta en hermanos | `Button("Guardar", Save, id: "save-a")` y otro ID distinto | `FluentElement.Button("save-a").Text("Guardar")` |
+| Texto dinámico | `Text(estado)` con `State<string>` | `.Text(estado)` |
+
+`Button("Guardar")` en **Fluent** es etiqueta; la variante legacy `FluentElement.Button("Guardar")` es un ID sin texto visible. En la API compacta, el ID inicial es la etiqueta. Sólo necesitas `id:` si repites textos entre hermanos, quieres una identidad estable en recomposición o vas a buscar/actualizar por ID. `UpdateText(id, ...)` requiere que sea único en el layout actual; para texto reactivo prefiere `State<string>`.
+
+Ejemplo completo de una composición y su estado (sin lambdas de eventos, no necesitas crear un tipo por control):
+
+~~~csharp
+readonly State<string> estado = new("Pendiente");
+void Save() => estado.Value = "Guardado";
+FluentElement Build() => VStack(gap: 12, Text(estado), Button("Guardar", Save));
+~~~
+
+En una ventana creada por Visual Studio, puedes ejecutar `Build().Apply(this)` después de `InitializeComponent()`. Mantén los métodos de comportamiento fuera de la expresión si lo prefieres; no son obligatorias las helpers/factories. Cambia el estado en el hilo de UI.
+
+`Place` describe una posición **dentro de un Overlay**. `Text("Hola").Place(left: 8).Apply(this)` es inválido porque falta padre. Usa `Overlay(Text("Hola").Place(left: 8)).Apply(this)` para esa intención. Los errores estáticos se detectan al montar, sin reemplazar el contenido previo de la ventana. Usa `VisibleWhen` para hacer que el hijo se colapse en variantes sin Overlay.
+
 ## Layout, texto y estilo
 
 ~~~csharp
@@ -85,3 +110,12 @@ El manifiesto API compacto generado de metadata enumera firmas/overloads reales;
 - `Place(...)` exige que el padre sea Overlay en las variantes responsive donde se muestra. Una variante incompatible con hijo anclado incondicional se rechaza al capturar, no al redimensionar. El texto de un elemento anclado puede actualizarse; el motor solicita una disposición completa cuando el fast path no conserva el contexto.
 - La oclusión completa certificada de un plano opaco impide activar mediante el teclado un control que no se ve. Las superposiciones parciales o transparentes siguen accesibles. Los popups con 2.5D registran sus propios planos, responden al puntero y restauran el foco al cerrar.
 - Si un gestor de fuentes devuelve una cara sin métricas válidas se prueba una fuente de sistema alternativa; si ninguna sirve, se reporta un error útil en vez de medir texto a cero. Las fuentes válidas y su caché caliente no cambian.
+
+### Revisión global: límites y comportamiento verificado
+
+- Un `Place` en raíz, popup, cara posterior o fila virtual no tiene un padre Overlay; se rechaza con una explicación antes de agregar la raíz/popup o guardar la fila. Si la fábrica diferida de una fila virtual devuelve una composición inválida, no se conserva la fila inválida: corregir la fábrica y volver a disponer permite recuperarla. Una colocación estática dentro de VStack/HStack también se rechaza al montar, salvo un hijo que puede colapsar en una variante responsive; el contrato durante Arrange sigue aplicándose a condiciones dinámicas.
+- Con `Back(...)`, el ancho preferido es el máximo entre ambas caras, no su suma. El gap de HStack y los tracks de Grid sólo organizan los hijos del frente; el reverso se mide independientemente.
+- Chart conserva los números compactos cuando son distinguibles y aumenta precisión sólo cuando hace falta, incluso para dominios estrechos y extremos. No fabrica valores distintos cuando el tipo double no puede representarlos: omite rótulos repetidos y conserva extremos. En gráficos estrechos puede omitir números de ejes para preservar el área de datos; no elimina las series.
+- El foco por teclado y las acciones públicas excluyen recortes totales que el motor puede demostrar, y la pintura dinámica de color no altera esa geometría. Para planos superpuestos, sólo una superficie opaca certificada bloquea el foco/scroll por oclusión total; no se trata de un z-buffer ni de evaluación pixel a pixel. Los casos parciales o geométricamente inciertos permanecen accesibles.
+- Para etiquetas sin wrap/ellipsis/tracking, se hace shaping contextual en runs homogéneos árabe/hebreo/índicos/emoji con fuentes que los soportan, y fallback CJK cuando una sola cara da cobertura. Los textos latinos existentes conservan su trazado. Bidi mixto con números, párrafos complejos, line breaking y shaping personalizado de Chart/Draw siguen siendo límites, no se promete soporte Unicode completo.
+- Después de `Apply` en un host ya cargado, `host.UpdateText(id, text)` consulta la disposición actual incluso si agregaste el nodo en la instrucción anterior. Las comprobaciones de ejecución física del host se realizan en Windows, no se deducen de una compilación cruzada.
