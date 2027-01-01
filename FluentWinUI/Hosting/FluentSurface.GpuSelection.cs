@@ -115,6 +115,7 @@ internal sealed partial class FluentSurface
         if (_selectedGpuTarget is not { } panel)
             return;
 
+        _ = SwapChainPanelRelease.TryDetach(panel);
         _selectedGpuTarget = null;
         panel.Loaded -= OnSelectedGpuLoaded;
         panel.SizeChanged -= OnSelectedGpuSizeChanged;
