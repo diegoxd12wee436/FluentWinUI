@@ -121,8 +121,36 @@ public sealed partial class SkiaRenderer
         if (!(maxWidth > 0) || !(maxHeight > 0))
             return default;
 
-        if (TryGetRun(text, style, maxWidth, maxHeight, out var cached))
+        if (_labels.TryGetValue((text,style,maxWidth,maxHeight),out var cached))
             return cached;
+
+        // A complete mixed run has one cache owner and remains identical
+        // across fitting viewports. For overflow, retain the legacy fitter;
+        // its cached width interval must not hide a now-fitting shaped run.
+        bool constrained = float.IsFinite(maxWidth) || float.IsFinite(maxHeight);
+        float mixedRejectedBelow=0;
+        if(constrained && !System.Text.Ascii.IsValid(text))
+        {
+            var fullKey=(text,style,float.PositiveInfinity,float.PositiveInfinity);
+            if(_labels.TryGetValue(fullKey,out var full))
+            {
+                if(full.Mixed && full.Measurement.Width<=maxWidth && full.Measurement.Height<=maxHeight)return full;
+            }
+            else if ((!_fits.TryGetValue((text,style,maxHeight),out var range) || maxWidth>range.MixedRejectedBelow) &&
+                NeedsMixedShaping(text) && GetInternationalScript(text)==InternationalScript.None)
+            {
+                if(TryMeasureWholeMixed(text,style,maxWidth,maxHeight,out full,out mixedRejectedBelow))
+                {
+                    _labels.Add(fullKey,full);return full;
+                }
+            }
+        }
+        if (TryGetRun(text, style, maxWidth, maxHeight, out cached))
+        {
+            if(mixedRejectedBelow>0 && _fits.TryGetValue((text,style,maxHeight),out var range))
+                range.MixedRejectedBelow=Math.Max(range.MixedRejectedBelow,mixedRejectedBelow);
+            return cached;
+        }
 
         if (float.IsFinite(maxHeight) && TryGetRun(text, style, maxWidth, float.PositiveInfinity, out cached) &&
             cached.Measurement.Height <= maxHeight)
@@ -135,23 +163,29 @@ public sealed partial class SkiaRenderer
         float baseline = (firstLineHeight - inkHeight) / 2 - font.Metrics.Ascent;
         int lineLimit = (int)Math.Clamp(1 + Math.Floor(((double)maxHeight - firstLineHeight) / lineHeight), 1, int.MaxValue);
         TextLine[] lines;
-        if (!float.IsFinite(maxWidth) && !float.IsFinite(maxHeight))
-            lines = CreateLines(text, font, style, ref baseline, ref firstLineHeight, ref lineHeight);
+        bool mixed=false;
+        if (!constrained)
+            lines = CreateLines(text, font, style, ref baseline, ref firstLineHeight, ref lineHeight,out mixed);
         else if (!TryFitInternational(text, style, font.Font, maxWidth, maxHeight,
             ref baseline, ref firstLineHeight, ref lineHeight, out lines))
+        {
             lines = CreateFittedLines(text, style, font, maxWidth, maxHeight, lineLimit);
+            if(mixedRejectedBelow>0 && _fits.TryGetValue((text,style,maxHeight),out var range))
+                range.MixedRejectedBelow=Math.Max(range.MixedRejectedBelow,mixedRejectedBelow);
+        }
         float width = 0;
         foreach (var line in lines)
             width = Math.Max(width, line.Width);
 
         var measurement = new TextMeasurement(width, firstLineHeight + (lines.Length - 1) * lineHeight);
-        var result = new TextRun(lines, measurement, baseline, lineHeight);
+        var result = new TextRun(lines, measurement, baseline, lineHeight,mixed);
         _labels.Add((text, style, maxWidth, maxHeight), result);
         return result;
     }
 
-    private TextLine[] CreateLines(string text, FontData font, TextStyle style, ref float baseline, ref float firstLineHeight, ref float lineHeight)
+    private TextLine[] CreateLines(string text, FontData font, TextStyle style, ref float baseline, ref float firstLineHeight, ref float lineHeight,out bool mixed)
     {
+        mixed=false;
         int count = 0;
         foreach (var _ in text.AsSpan().EnumerateLines())
             count++;
@@ -160,12 +194,18 @@ public sealed partial class SkiaRenderer
         int index = 0;
         foreach (var line in text.AsSpan().EnumerateLines())
         {
-            if (TryCreateInternationalLine(text, line, font.Font, style, out var shaped, out var metrics))
+            bool hasShape=TryCreateInternationalLine(text, line, font.Font, style, out var shaped, out var metrics);
+            float inkAscent=-metrics.Ascent, inkDescent=metrics.Descent;
+            if(!hasShape && TryCreateMixedLine(text, line, font.Font, style, out shaped,out inkAscent,out inkDescent))
+            {
+                hasShape=mixed=true;
+            }
+            if (hasShape)
             {
                 // Shared line metrics accommodate the fallback font when a
                 // different face has taller ink than the requested font.
-                float ascent = Math.Max(baseline, -metrics.Ascent);
-                float descent = Math.Max(firstLineHeight - baseline, metrics.Descent);
+                float ascent = Math.Max(baseline, inkAscent);
+                float descent = Math.Max(firstLineHeight - baseline, inkDescent);
                 baseline = ascent;
                 firstLineHeight = ascent + descent;
                 if (style.LineHeight is null)
@@ -202,6 +242,7 @@ public sealed partial class SkiaRenderer
         public double Min, Max, PrefixMin, PrefixMax;
         public float Marker;
         public bool ExactWidthOnly;
+        public float MixedRejectedBelow;
 
         public bool Contains(float width, float spacing)
         {
@@ -218,6 +259,7 @@ public sealed partial class SkiaRenderer
         {
             range = _spareFit ?? new();
             _spareFit = null;
+            range.MixedRejectedBelow=0;
             _fits.Add(key, range);
         }
         // A fallback run (e.g. a font without a truncation marker) can become
@@ -529,5 +571,5 @@ public sealed partial class SkiaRenderer
         public bool Ellipsis, Ready;
     }
 
-    private readonly record struct TextRun(TextLine[] Lines, TextMeasurement Measurement, float Baseline, float LineHeight);
+    private readonly record struct TextRun(TextLine[] Lines, TextMeasurement Measurement, float Baseline, float LineHeight,bool Mixed=false);
 }

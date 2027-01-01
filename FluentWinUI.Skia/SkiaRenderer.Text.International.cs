@@ -94,7 +94,7 @@ public sealed partial class SkiaRenderer
         {
             if (i >= glyphs.Length) { missing = r.Value; return false; }
             ushort glyph = glyphs[i++];
-            if (Rune.IsWhiteSpace(r) || r.Value is 0x200C or 0x200D or 0xFE0E or 0xFE0F) continue;
+            if (Rune.IsWhiteSpace(r) || Rune.GetUnicodeCategory(r)==UnicodeCategory.Format || r.Value is 0xFE0E or 0xFE0F) continue;
             if (glyph == 0) { missing = r.Value; return false; }
         }
         missing = 0;
@@ -136,17 +136,25 @@ public sealed partial class SkiaRenderer
         }
 
         internal bool Shape(ReadOnlySpan<char> text, float tracking, InternationalScript script, bool build,
-            out float width, out SKTextBlob? blob)
+            out float width, out SKTextBlob? blob, SKTextBlobBuilder? output = null, float origin = 0,
+            Direction? direction = null, Script? explicitScript = null)
         {
             width = 0; blob = null;
             if (text.IsEmpty) return true;
             _buffer.Reset();
             _buffer.AddUtf16(text);
+            if (direction is { } dir)
+            {
+                _buffer.Direction = dir;
+                _buffer.Flags = BufferFlags.RemoveDefaultIgnorables;
+            }
+            if (explicitScript is { } scr) _buffer.Script = scr;
             _buffer.GuessSegmentProperties();
             native.Shape(_buffer);
             var info = _buffer.GetGlyphInfoSpan();
             var pos = _buffer.GetGlyphPositionSpan();
-            if (info.Length == 0 || info.Length != pos.Length) return false;
+            if (info.Length == 0) return direction is not null;
+            if (info.Length != pos.Length) return false;
             int count = build ? info.Length : 0;
             Span<ushort> glyphs = count <= 128 ? stackalloc ushort[count] : new ushort[count];
             Span<SKPoint> xy = count <= 128 ? stackalloc SKPoint[count] : new SKPoint[count];
@@ -154,7 +162,8 @@ public sealed partial class SkiaRenderer
             for (int i = 0; i < info.Length; i++)
             {
                 uint cluster = info[i].Cluster;
-                if (info[i].Codepoint is 0 or > ushort.MaxValue || cluster >= text.Length) return false;
+                if (info[i].Codepoint > ushort.MaxValue || (direction is null && info[i].Codepoint == 0) ||
+                    cluster >= text.Length) return false;
                 if (i != 0 && tracking != 0 && cluster != info[i-1].Cluster)
                 {
                     // Never pull a combining mark or ligature apart. For cursive
@@ -165,13 +174,18 @@ public sealed partial class SkiaRenderer
                 if (build)
                 {
                     glyphs[i] = (ushort)info[i].Codepoint;
-                    xy[i] = new(x + pos[i].XOffset/64f, y - pos[i].YOffset/64f);
+                    xy[i] = new(origin + x + pos[i].XOffset/64f, y - pos[i].YOffset/64f);
                 }
                 x += pos[i].XAdvance/64f; y -= pos[i].YAdvance/64f;
             }
             if (!float.IsFinite(x)) return false;
             width = Math.Max(0, x);
             if (!build) return true;
+            if (output is not null)
+            {
+                output.AddPositionedRun(glyphs, skFont, xy);
+                return true;
+            }
             using var builder = new SKTextBlobBuilder();
             builder.AddPositionedRun(glyphs, skFont, xy);
             blob = builder.Build();
