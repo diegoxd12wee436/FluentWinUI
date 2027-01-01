@@ -141,28 +141,67 @@ public sealed partial class SkiaRenderer
     {
         var image = entry.Image;
         bool transpose = IsTransposed(entry.Origin);
-        var target = FitImage(rect, source.Fit, transpose ? image.Height : image.Width,
-            transpose ? image.Width : image.Height);
-
-        canvas.Save();
-        ClipOutline(canvas, rect, style.Corners);
-
-        if (entry.Origin == SKEncodedOrigin.TopLeft)
+        // Sampling resolution is an implementation detail, not the aspect ratio
+        // of the authored image. Keep Contain/Cover stable across DPI/resolution buckets.
+        var target = FitImage(rect, source.Fit, transpose ? entry.FitHeight : entry.FitWidth,
+            transpose ? entry.FitWidth : entry.FitHeight);
+        if (source.Fit != ImageFit.Stretch && (!float.IsFinite(target.Left) || !float.IsFinite(target.Top) ||
+            !float.IsFinite(target.Right) || !float.IsFinite(target.Bottom) ||
+            !float.IsFinite(target.Width) || !float.IsFinite(target.Height) || target.IsEmpty))
         {
-            canvas.DrawImage(image, target, ImageSampling);
-        }
-        else
-        {
-            canvas.Save();
-            canvas.Translate(target.Left, target.Top);
-            canvas.Scale(target.Width, target.Height);
-            canvas.Concat(ExifTransform(entry.Origin));
-            canvas.DrawImage(image, SKRect.Create(0, 0, 1, 1), ImageSampling);
-            canvas.Restore();
+            // Degenerate, unrepresentable SVG proportions should not introduce
+            // invalid matrices or crashes. Preserve the previous bounded bitmap fit.
+            target = FitImage(rect, source.Fit, transpose ? image.Height : image.Width,
+                transpose ? image.Width : image.Height);
         }
 
-        DrawFill(canvas, target, 0, new SKColor(0, 0, 0, (byte)(38 * Math.Clamp(press, 0, 1))));
-        canvas.Restore();
+        // Common square thumbnails that already fit within pixel-aligned bounds
+        // cannot paint outside the element. Avoid a redundant canvas clip and save.
+        bool clip = !CanSkipImageClip(canvas, rect, target, style.Corners);
+        int saved = clip ? canvas.Save() : 0;
+        try
+        {
+            if (clip) ClipOutline(canvas, rect, style.Corners);
+            if (entry.Origin == SKEncodedOrigin.TopLeft)
+            {
+                canvas.DrawImage(image, target, ImageSampling);
+            }
+            else
+            {
+                int orientationSaved = canvas.Save();
+                try
+                {
+                    canvas.Translate(target.Left, target.Top);
+                    canvas.Scale(target.Width, target.Height);
+                    canvas.Concat(ExifTransform(entry.Origin));
+                    canvas.DrawImage(image, SKRect.Create(0, 0, 1, 1), ImageSampling);
+                }
+                finally { canvas.RestoreToCount(orientationSaved); }
+            }
+            if (press > 0)
+                DrawFill(canvas, target, 0, new SKColor(0, 0, 0, (byte)(38 * Math.Clamp(press, 0, 1))));
+        }
+        finally
+        {
+            if (clip) canvas.RestoreToCount(saved);
+        }
+    }
+
+    private static bool CanSkipImageClip(SKCanvas canvas, SKRect rect, SKRect target, ElementCornerRadii corners)
+    {
+        if (!corners.IsSquare || target.Left < rect.Left || target.Top < rect.Top ||
+            target.Right > rect.Right || target.Bottom > rect.Bottom)
+            return false;
+
+        var matrix = canvas.TotalMatrix;
+        if (matrix.SkewX != 0 || matrix.SkewY != 0 || matrix.Persp0 != 0 || matrix.Persp1 != 0 ||
+            matrix.Persp2 != 1 || matrix.ScaleX <= 0 || matrix.ScaleY <= 0)
+            return false;
+
+        var device = matrix.MapRect(rect);
+        return Integral(device.Left) && Integral(device.Top) && Integral(device.Right) && Integral(device.Bottom);
+
+        static bool Integral(float pixel) => float.IsFinite(pixel) && pixel == MathF.Floor(pixel);
     }
 
     private CachedImage? GetImage(ImageRequest request)
@@ -254,7 +293,7 @@ public sealed partial class SkiaRenderer
             using var smaller = new SKBitmap(new SKImageInfo(retain.Width, retain.Height, SKImageInfo.PlatformColorType, SKAlphaType.Premul));
             using var outputPixels = smaller.PeekPixels();
             if (input is not null && input.ScalePixels(outputPixels, ImageSampling))
-                return MakeImage(key, smaller, origin);
+                return MakeImage(key, smaller, origin, source.Width, source.Height);
         }
 
         var output = new SKImageInfo(decode.Width, decode.Height, SKImageInfo.PlatformColorType, SKAlphaType.Premul);
@@ -274,9 +313,9 @@ public sealed partial class SkiaRenderer
         if (png && ImageBytes(decode) <= 1280 * 1024 && owner!._imageCache.Count < MaximumCachedImages - 1 &&
             owner.RasterImageCacheBytes + ImageBytes(decode) + ImageBytes(retain) <= ImageCacheBudget &&
             owner.HasOtherSize(request.Path) && !owner._imageCache.ContainsKey(original) &&
-            MakeImage(original, bitmap, origin) is { } sourceImage)
+            MakeImage(original, bitmap, origin, source.Width, source.Height) is { } sourceImage)
             owner.Insert(sourceImage);
-        return MakeImage(key, resized ?? bitmap, origin);
+        return MakeImage(key, resized ?? bitmap, origin, source.Width, source.Height);
     }
 
     private bool HasOtherSize(string path)
@@ -349,7 +388,7 @@ public sealed partial class SkiaRenderer
             canvas.Translate(-bounds.Left, -bounds.Top);
             canvas.DrawPicture(picture);
         }
-        return MakeImage(key, bitmap, SKEncodedOrigin.TopLeft);
+        return MakeImage(key, bitmap, SKEncodedOrigin.TopLeft, bounds.Width, bounds.Height);
     }
 
     private void ReserveImage(long bytes)
@@ -367,7 +406,8 @@ public sealed partial class SkiaRenderer
         image.Image.Dispose();
     }
 
-    private static CachedImage? MakeImage(ImageKey key, SKBitmap pixels, SKEncodedOrigin origin)
+    private static CachedImage? MakeImage(ImageKey key, SKBitmap pixels, SKEncodedOrigin origin,
+        float naturalWidth, float naturalHeight)
     {
         // An immutable bitmap can share its pixels with the raster image.
         pixels.SetImmutable();
@@ -375,7 +415,12 @@ public sealed partial class SkiaRenderer
         if (image is null)
             return null;
 
-        return new CachedImage(key, image, origin, (long)pixels.Width * pixels.Height * 4);
+        // Preserve the legacy arithmetic when the decoded aspect is already
+        // exact. Otherwise remember the natural size rather than rounding it again.
+        bool sameAspect = (double)naturalWidth * pixels.Height == (double)naturalHeight * pixels.Width;
+        return new CachedImage(key, image, origin,
+            sameAspect ? pixels.Width : naturalWidth, sameAspect ? pixels.Height : naturalHeight,
+            (long)pixels.Width * pixels.Height * 4);
     }
 
     private void Insert(CachedImage entry)
@@ -410,7 +455,7 @@ public sealed partial class SkiaRenderer
 
     private static long ImageBytes(SKSizeI size) => (long)size.Width * size.Height * 4;
 
-    private static SKRect FitImage(SKRect rect, ImageFit fit, int width, int height)
+    private static SKRect FitImage(SKRect rect, ImageFit fit, float width, float height)
     {
         if (fit == ImageFit.Stretch)
             return rect;
@@ -460,5 +505,6 @@ public sealed partial class SkiaRenderer
 
     private readonly record struct ImageRequest(string Path, ImageFit Fit, int Width, int Height);
     private readonly record struct ImageKey(string Path, int Width, int Height);
-    private readonly record struct CachedImage(ImageKey Key, SKImage Image, SKEncodedOrigin Origin, long Bytes, long LastUse = 0);
+    private readonly record struct CachedImage(ImageKey Key, SKImage Image, SKEncodedOrigin Origin,
+        float FitWidth, float FitHeight, long Bytes, long LastUse = 0);
 }
