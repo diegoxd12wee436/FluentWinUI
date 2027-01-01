@@ -470,7 +470,7 @@ internal sealed partial class FluentSurface
         RenderedFrameCount++;
         ScheduleImageTrim();
         ListenForAnimationFrames(_paintVisible && !_motionClock.Paused &&
-            (_scene.HasActiveAnimations || _pageBackground?.HasActiveAnimations == true));
+            HasFrameDemand);
     }
 
     private void ListenForAnimationFrames(bool listen)
@@ -499,8 +499,17 @@ internal sealed partial class FluentSurface
         bool compositionClock = args is RenderingEventArgs;
         long ticks = args is RenderingEventArgs frame ? frame.RenderingTime.Ticks
             : Stopwatch.GetElapsedTime(0).Ticks;
-        if (_framePacer.ShouldRender(ticks, IsBatterySaving, compositionClock))
-            RequestPaintFrame();
+        if (!_framePacer.ShouldRender(ticks, IsBatterySaving, compositionClock))
+            return;
+        // Preset clients share this one admitted opportunity and the monotonic host clock.
+        // Their own invalidations are coalesced with the normal animation paint request.
+        try
+        {
+            _animationTicks?.Advance();
+            if (_renderer is not null && _paintVisible && !_motionClock.Paused)
+                RequestPaintFrame();
+        }
+        catch (Exception error) { ReportRenderingFailure(error); }
     }
 
     private void UpdateBindingTimer()

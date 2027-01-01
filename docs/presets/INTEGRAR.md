@@ -13,3 +13,5 @@ Prueba cruzada opcional cuando el módulo hermano FluentWinUI.TextPresets esté 
 dotnet run --project tests/FluentWinUI.Presets.Tests/CrossStage -c Release
 ~~~
 Verifica la misma etiqueta animada «hero» dentro de dos páginas, sin ejecutar la fábrica saliente de nuevo. Si tu integración usa un reloj común, avanza los dos stages con el mismo delta y para cuando los dos estén inactivos.
+
+Los adaptadores WinUI de página, menú y texto usan el mismo reloj de animación de su `FluentHost`: Performance sigue las oportunidades del compositor; BatterySaver apunta a 30 FPS. No hay un temporizador fijo de 16 ms por adaptador. La entrada, la resolución, las preferencias de movimiento reducido y la duración real activa se conservan. Para validar el reloj compartido, ejecutar `dotnet run --project tests/FluentWinUI.AnimationTicks.Tests -c Release`.

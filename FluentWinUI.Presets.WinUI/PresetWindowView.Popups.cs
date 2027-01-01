@@ -28,7 +28,7 @@ public sealed partial class PresetWindowView
         if(menu.Pattern!=MenuMotion.BottomSheetMenu)throw new ArgumentException("Choose BottomSheetMenu.",nameof(menu));
         ShowPopup(host,menu,new Point(host.ActualWidth*.5,Math.Max(0,host.ActualHeight-8)));
     }
-    void Redraw(){host.InvalidateDrawing();popupHost?.InvalidateDrawing();}
+    void Redraw(){if(disposed)return;host.InvalidateDrawing();if(popupHost is {} child){child.RenderProfile=host.RenderProfile;child.InvalidateDrawing();}}
     /// <summary>Anchors a native flyout at the requested point; supports right click and the context-menu key.</summary>
     public void AttachContextMenu(FrameworkElement target,PresetMenu menu)
     {
@@ -54,7 +54,7 @@ public sealed partial class PresetWindowView
     {
         ObjectDisposedException.ThrowIf(disposed,this); ArgumentNullException.ThrowIfNull(anchor);ArgumentNullException.ThrowIfNull(menu);if(!Stage.Owns(menu))throw new ArgumentException("Menu belongs to another stage.",nameof(menu));
         if(popup!=null){if(ReferenceEquals(menu,popupMenu))return;ReleasePopup(true);}
-        var content=new FluentHost{Width=Math.Min(menu.Pattern==MenuMotion.BottomSheetMenu?560:320,Math.Max(96,host.ActualWidth-32)),
+        var content=new FluentHost{RenderProfile=host.RenderProfile,Width=Math.Min(menu.Pattern==MenuMotion.BottomSheetMenu?560:320,Math.Max(96,host.ActualWidth-32)),
             Height=Math.Min(Math.Max(48,host.ActualHeight-64),Math.Min(12,menu.ItemCount)*48+(menu.Pattern==MenuMotion.CommandPalette?60:10)),PaletteOverride=host.Palette};
         var surface=new Flyout{Content=content};
         if(menu.Pattern==MenuMotion.BottomSheetMenu)surface.Placement=FlyoutPlacementMode.Top;

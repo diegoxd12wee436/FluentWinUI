@@ -22,7 +22,7 @@ host.Mount(VStack(12,
 Closed += (_, _) => text.Dispose();
 ```
 
-Texto animado = una llamada. No necesitas dividir letras, calcular máscaras ni escribir lambdas por efecto. La instancia puede pasarse a cualquier clase que construya parte de la pantalla; no necesita heredar de una ventana. El único callback del ejemplo libera la vista. `host.TextPresets()` observa la preferencia de animación y alto contraste, arranca el reloj sólo si hay animaciones y detiene el temporizador al descargar el host; al recargar reanuda sin sumar el tiempo oculto.
+Texto animado = una llamada. No necesitas dividir letras, calcular máscaras ni escribir lambdas por efecto. La instancia puede pasarse a cualquier clase que construya parte de la pantalla; no necesita heredar de una ventana. El único callback del ejemplo libera la vista. `host.TextPresets()` observa la preferencia de animación y alto contraste, comparte el reloj del compositor del host sólo si hay animaciones y deja de pedir cuadros al descargar el host; al recargar reanuda sin sumar el tiempo oculto. Sigue Performance (predeterminado) o BatterySaver (objetivo 30 FPS) de ese host; la duración sigue en milisegundos reales activos.
 
 ```csharp
 var headline = new TextLook(48, TextWeight.Bold, ThemeColor.AccentText, Align: TextAlignment.Center);

@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using FluentWinUI.Hosting;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Windows.UI.ViewManagement;
 
@@ -18,29 +16,22 @@ public static class TextPresetHost
     sealed class Clock
     {
         readonly FluentHost host;
-        readonly DispatcherQueueTimer timer;
+        readonly AnimationTickLease tick;
         readonly UISettings settings = new();
-        long last;
         bool loaded, observing, disposed;
         public TextPresetStage Stage { get; }
         public Clock(FluentHost host)
         {
             this.host = host;
-            timer=host.DispatcherQueue.CreateTimer();timer.Interval=TimeSpan.FromMilliseconds(16);timer.IsRepeating=true;
             Stage=new TextPresetStage(host.InvalidateDrawing,Dispose);
-            timer.Tick+=Tick;Stage.FrameDemand+=Demand;host.Loaded+=Loaded;host.Unloaded+=Unloaded;host.PaletteChanged+=PaletteChanged;
+            tick=host.CreateAnimationTick(Stage.Advance);
+            Stage.FrameDemand+=Demand;host.Loaded+=Loaded;host.Unloaded+=Unloaded;host.PaletteChanged+=PaletteChanged;
             Stage.ReducedMotion=host.Palette.IsHighContrast || !settings.AnimationsEnabled;
             if(host.IsLoaded) StartObserving();
         }
         void Demand(bool needed)
         {
-            if(needed && loaded && !disposed){ if(!timer.IsRunning){last=Stopwatch.GetTimestamp();timer.Start();} }
-            else timer.Stop();
-        }
-        void Tick(DispatcherQueueTimer sender,object args)
-        {
-            if(disposed||!loaded)return;
-            long now=Stopwatch.GetTimestamp(); var dt=Stopwatch.GetElapsedTime(last,now);last=now;Stage.Advance(dt);
+            if(!disposed)tick.SetActive(needed && loaded);
         }
         void PaletteChanged(object? sender, EventArgs e)
         {
@@ -52,7 +43,7 @@ public static class TextPresetHost
             host.DispatcherQueue.TryEnqueue(()=>{if(!disposed && loaded) Stage.ReducedMotion=host.Palette.IsHighContrast || !settings.AnimationsEnabled;});
         void StartObserving()
         {
-            loaded=true;
+            if(disposed)return;loaded=true;
             if(!observing && OperatingSystem.IsWindowsVersionAtLeast(10,0,19041)){settings.AnimationsEnabledChanged+=Changed;observing=true;}
             Stage.ReducedMotion=host.Palette.IsHighContrast || !settings.AnimationsEnabled; Demand(Stage.IsActive);
         }
@@ -62,7 +53,7 @@ public static class TextPresetHost
         }
         void Dispose()
         {
-            if(disposed)return;disposed=true;timer.Stop();timer.Tick-=Tick;Stage.FrameDemand-=Demand;
+            if(disposed)return;disposed=true;Stage.FrameDemand-=Demand;tick.Dispose();
             host.Loaded-=Loaded;host.Unloaded-=Unloaded;host.PaletteChanged-=PaletteChanged;StopObserving();
         }
     }

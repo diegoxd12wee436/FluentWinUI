@@ -32,8 +32,10 @@ internal sealed partial class FluentSurface
     private void UpdateMotionClock()
     {
         bool pause = !_paintVisible || (_activation != null && _activation.State != InputActivationState.Activated);
-        if (pause == _motionClock.Paused) return;
+        bool changed = pause != _motionClock.Paused;
         _motionClock.Pause(pause);
+        _animationTicks?.SetReady(!pause && _renderer is not null);
+        if (!changed) return;
         if (pause) ListenForAnimationFrames(false);
         else RequestFrame();
     }
@@ -125,6 +127,9 @@ internal sealed partial class FluentSurface
 
     private void OnWindowDestroying(AppWindow sender, object args)
     {
+        _motionClock.Pause(true);
+        _animationTicks?.SetReady(false);
+        ListenForAnimationFrames(false);
         DetachActivation();
         // Release automation peers and native editors while the XAML tree is still connected.
         // Unloaded also handles navigation without destroying the window.
