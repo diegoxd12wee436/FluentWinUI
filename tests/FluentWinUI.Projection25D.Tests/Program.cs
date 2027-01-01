@@ -119,5 +119,104 @@ using (var paint = new SKCanvas(image))
     }
 }
 Console.WriteLine($"Seed 25117: 96 coverage cases; {hidden} certified hidden; {partial} visibly partial/translucent; {falseHidden} false hides.");
-return seenAcrossHorizon > 0 && misses == 0 && falseHits == 0 && wrongExposure == 0 &&
+
+// Opaque base plate versus transparent volume faces: projected picking is
+// wider than the physical background of a rotatable cube.
+int cubeVisible = 0, cubeHidden = 0, cubeOpaque = 0, cubeWrongOpaque = 0, cubePointer = 0, cubePartial = 0;
+foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 2f })
+foreach (int angle in new[] { -35, 35, -60, 60 })
+{
+    // Independent raster oracle: one target per scene, moving around the
+    // nominal cube rectangle's side, including transparent and opaque parts.
+    foreach (int x in Enumerable.Range(0,24).Select(i => 81+i*6).Concat(new[]{40,260,98,198}))
+    {
+        int activations = 0;
+        var scene = new RenderScene();
+        var target = Panel("target").Size(6,6).Place(left:x,top:147)
+            .Background("#FF0000").OnClick(() => activations++);
+        var cube = FluentWinUI.Core.UI.Cube(100,
+            Panel(),Panel(),Panel(),Panel(),Panel(),Panel())
+            .DragRotate().Rotate(y:angle).Perspective(300)
+            .Background("#00FF00").Place(left:100,top:100);
+        scene.Mount(Panel("stage").Size(320,300).Overlay().Child(target,cube));
+        scene.Arrange(320,300,renderer);
+        using var image = new SKBitmap((int)(320*dpi),(int)(300*dpi));
+        using var cv = new SKCanvas(image);
+        cv.Clear(SKColors.Transparent); cv.Scale(dpi); renderer.Draw(cv,scene);
+        var pixel = image.GetPixel((int)((x+3)*dpi),(int)(150*dpi));
+        var node=scene.Boxes[1].Node;
+        bool partialCube = false;
+        if (x is 98 or 198)
+        {
+            int visiblePixels = 0;
+            for(int py=(int)Math.Ceiling(147*dpi);py<(int)Math.Floor(153*dpi);py++)
+            for(int px=(int)Math.Ceiling(x*dpi);px<(int)Math.Floor((x+6)*dpi);px++)
+            {
+                var c=image.GetPixel(px,py);
+                if(c.Alpha==255 && c.Red>=240 && c.Green<=10) visiblePixels++;
+            }
+            partialCube=visiblePixels>4;
+            if(partialCube) cubePartial++;
+        }
+        if (partialCube || (pixel.Red >= 240 && pixel.Green <= 10))
+        {
+            cubeVisible++;
+            // A transparent but explicitly interactive cube face may take
+            // pointer gestures; the visible target must remain keyboard/UIA accessible.
+            if (!scene.TryGetButtonBox(node,out _) || !scene.FocusNode(node) || !scene.Activate(node) || activations!=1)
+                cubeHidden++;
+            if (x is 40 or 260)
+            {
+                scene.PressPointer(x+3,150);
+                scene.ReleasePointer(x+3,150)?.Invoke();
+                if (activations==2) cubePointer++;
+            }
+        }
+        else if (x >= 103 && x+6 <= 197 && pixel.Green >= 240 && pixel.Red <= 10)
+        {
+            // The target is strictly within the opaque base rectangle with
+            // enough clearance (no AA boundary ambiguity).
+            cubeOpaque++;
+            if (scene.TryGetButtonBox(node,out _) || scene.FocusNode(node) || scene.Activate(node) || activations!=0)
+                cubeWrongOpaque++;
+        }
+    }
+}
+Console.WriteLine($"Cube base plate: {cubeVisible} visible, {cubeHidden} falsely suppressed; {cubeOpaque} fully opaque covers, {cubeWrongOpaque} falsely exposed; {cubePointer} clicks outside silhouette; {cubePartial} partially covered targets.");
+
+// Near-plane raster/picking consistency when a rectangular or rounded
+// ancestor clip and the independently rotated child cross the horizon.
+int nearSamples = 0, nearMisses = 0, nearFalse = 0;
+foreach (float dpi in new[] { 1f, 1.5f })
+foreach (int angle in new[] { -65, 65 })
+foreach (int distance in new[] { 35, 65, 95 })
+foreach (int depth in new[] { 0, 30, 65 })
+foreach (bool rounded in new[] { false,true })
+{
+    int clicks = 0;
+    var scene = new RenderScene();
+    var parent = Panel("near-parent").Size(160,120).Place(left:80,top:60)
+        .Rotate(x:20,y:angle).Perspective(distance);
+    if(rounded) parent.BorderRadius(35);
+    parent.Child(Panel("near-target").Size(160,120).Rotate(x:-20,y:-angle)
+        .Depth(depth).Background("#FF0000").OnClick(() => clicks++));
+    scene.Mount(Panel("stage").Size(320,240).Overlay().Child(parent));
+    scene.Arrange(320,240,renderer);
+    using var image = new SKBitmap((int)(320*dpi),(int)(240*dpi));
+    using var cv = new SKCanvas(image); cv.Clear(SKColors.Transparent);cv.Scale(dpi);renderer.Draw(cv,scene);
+    for(int py=7;py<image.Height-3;py+=19)
+    for(int px=7;px<image.Width-3;px+=19)
+    {
+        var c=image.GetPixel(px,py);
+        if(c!=SKColors.Red && c.Alpha!=0) continue;
+        if(c!=image.GetPixel(px-2,py)||c!=image.GetPixel(px+2,py)||
+           c!=image.GetPixel(px,py-2)||c!=image.GetPixel(px,py+2)) continue;
+        var x=(px+.5f)/dpi;var y=(py+.5f)/dpi;int count=clicks;
+        scene.PressPointer(x,y);scene.ReleasePointer(x,y)?.Invoke();nearSamples++;
+        if(c==SKColors.Red && clicks==count) nearMisses++;
+        if(c.Alpha==0 && clicks!=count) nearFalse++;
+    }
+}
+Console.WriteLine($"Near plane: {nearSamples} samples; {nearMisses} missed, {nearFalse} false.");
+return nearSamples > 0 && nearMisses == 0 && nearFalse == 0 && cubeVisible > 0 && cubeHidden == 0 && cubeOpaque > 0 && cubeWrongOpaque == 0 && cubePointer == 32 && cubePartial == 32 && seenAcrossHorizon > 0 && misses == 0 && falseHits == 0 && wrongExposure == 0 &&
     wrongRaster == 0 && hidden > 0 && partial > 0 && falseHidden == 0 ? 0 : 1;
