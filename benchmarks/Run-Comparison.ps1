@@ -1,6 +1,6 @@
 # Run in a dedicated PowerShell session from the repository root.
 [CmdletBinding()]
-param([ValidateRange(1, 100)][int]$Rounds = 5, [switch]$NoBuild, [string]$OutputDirectory)
+param([ValidateRange(1, 100)][int]$Rounds = 5, [switch]$NoBuild, [string]$OutputDirectory, [switch]$FluentOnly)
 $ErrorActionPreference = 'Stop'
 $directory = if ($OutputDirectory) { $OutputDirectory }
              else { Join-Path ([IO.Path]::GetTempPath()) ("FluentComparison-" + [guid]::NewGuid()) }
@@ -23,14 +23,14 @@ $metadata = [ordered]@{
 }
 $metadata | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $directory 'environment.json') -Encoding utf8
 
-$modes = 'Xaml', 'Raster', 'Gpu'
+$modes = if ($FluentOnly) { 'Raster', 'Gpu' } else { 'Xaml', 'Raster', 'Gpu' }
 $arguments = @{ Xaml = '--test-scroll-xaml'; Raster = '--compare-scroll --raster'; Gpu = '--compare-scroll --gpu' }
 $results = @()
 $scale = $null
 $gpu = $null
 for ($i = 0; $i -lt $Rounds; $i++) {
-    for ($j = 0; $j -lt 3; $j++) {
-        $mode = $modes[($i + $j) % 3]
+    for ($j = 0; $j -lt $modes.Count; $j++) {
+        $mode = $modes[($i + $j) % $modes.Count]
         $env:FLUENT_SCROLL_REPORT = Join-Path $directory "$($i+1)-$mode.json"
         $process = Start-Process -FilePath $exe -ArgumentList $arguments[$mode] -WindowStyle Hidden -PassThru
         if (-not $process.WaitForExit(90000)) { throw "Probe $($process.Id) timed out." }
@@ -48,7 +48,8 @@ for ($i = 0; $i -lt $Rounds; $i++) {
         }
         if ($p.pid -ne $process.Id -or $p.mode -ne $mode -or $p.scale -ne $scale -or
             $p.width -ne 480 -or $p.height -ne 400 -or $p.offset -ne 27360 -or
-            $p.first -ne 720 -or $p.last -ne 730 -or $p.stepMs.Count -ne 720 -or $p.cpuMs -le 0) {
+            $p.first -ne 720 -or $p.last -ne 730 -or $p.stepMs.Count -ne 720 -or $p.cpuMs -le 0 -or
+            ($mode -ne "Xaml" -and $p.renderedFrames -lt 720)) {
             throw "Incomparable sample $($env:FLUENT_SCROLL_REPORT)"
         }
         $times = @($p.stepMs | Sort-Object)
@@ -56,7 +57,7 @@ for ($i = 0; $i -lt $Rounds; $i++) {
             round = $i+1; mode = $mode; cpuMs = $p.cpuMs; elapsedMs = $p.elapsedMs
             p50 = $times[359]; p95 = $times[683]; p99 = $times[712]
             uiBytes = $p.uiBytes; initialMiB = $p.initialBytes / 1MB; peakMiB = $p.peakBytes / 1MB
-            realized = $p.realizedPeak; extra = $p.extraTicks
+            realized = $p.realizedPeak; extra = $p.extraTicks; renderedFrames = $p.renderedFrames
         }
         $results += $row
         Write-Output ("Round {0} {1} CPU {2:F1} ms, elapsed {3:F1} ms" -f $row.round,$mode,$p.cpuMs,$p.elapsedMs)
@@ -74,8 +75,10 @@ $summary = foreach ($mode in $modes) {
         $stats[$key] = Get-ComparisonMedian $samples.$key
     }
     if ($mode -eq 'Xaml') { $reference = $stats }
-    $stats.cpuRatio = $reference.cpuMs / $stats.cpuMs
-    $stats.elapsedRatio = $reference.elapsedMs / $stats.elapsedMs
+    if (!$FluentOnly) {
+        $stats.cpuRatio = $reference.cpuMs / $stats.cpuMs
+        $stats.elapsedRatio = $reference.elapsedMs / $stats.elapsedMs
+    }
     [pscustomobject]$stats
 }
 $summary | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $directory 'summary.json') -Encoding utf8

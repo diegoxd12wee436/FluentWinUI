@@ -1,7 +1,7 @@
 # Run from the repo root in a dedicated PowerShell process.
 [CmdletBinding()]
 param([ValidateRange(1, 100)][int]$Rounds = 3, [switch]$Images, [switch]$Text, [switch]$InputTest, [switch]$HostTest,
-      [switch]$InspectHost, [switch]$NoBuild)
+      [switch]$InspectHost, [switch]$NoBuild, [switch]$FluentOnly)
 if ($InspectHost) {
     $HostTest = $true
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop
@@ -14,14 +14,14 @@ New-Item -ItemType Directory -Path $directory | Out-Null
 Write-Output "Reports $directory"
 . "$PSScriptRoot/TestHost.ps1"
 $exe = Get-BenchmarkHost -NoBuild:$NoBuild -ReportDirectory $directory
-$modes = 'Xaml', 'Raster', 'Gpu'
+$modes = if ($FluentOnly) { 'Raster', 'Gpu' } else { 'Xaml', 'Raster', 'Gpu' }
 $flags = @{ Xaml = ''; Raster = ' --raster'; Gpu = ' --gpu' }
 $timeout = if ($InputTest) { 120000 } else { 60000 }
 $scale = $null
 $gpu = $null
 for ($i = 0; $i -lt $Rounds; $i++) {
-    for ($j = 0; $j -lt 3; $j++) {
-        $mode = $modes[($i + $j) % 3]
+    for ($j = 0; $j -lt $modes.Count; $j++) {
+        $mode = $modes[($i + $j) % $modes.Count]
         $env:FLUENT_UPDATE_REPORT = Join-Path $directory "$($i+1)-$mode.json"
         if ($InspectHost) { $env:FLUENT_HOST_INSPECT = "$env:FLUENT_UPDATE_REPORT.ready" }
         $process = Start-Process -FilePath $exe -ArgumentList ("--compare-" + $scenario.ToLowerInvariant() + $flags[$mode]) -WindowStyle Hidden -PassThru

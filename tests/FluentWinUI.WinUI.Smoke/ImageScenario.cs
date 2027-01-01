@@ -206,7 +206,9 @@ internal sealed class ImageScenario
                 w.WriteNumber("preloadMs", _preloadMs);
                 w.WriteNumber("cpuMs", cpu);
                 w.WriteNumber("elapsedMs", elapsed);
+                w.WriteNumber("p50Ms", _ticks[Frames / 2 - 1] * ms);
                 w.WriteNumber("p95Ms", _ticks[Frames * 95 / 100 - 1] * ms);
+                w.WriteNumber("p99Ms", _ticks[(Frames * 99 + 99) / 100 - 1] * ms);
                 w.WriteNumber("bytes", allocated);
                 w.WriteNumber("initial", _initial);
                 w.WriteNumber("loaded", _loaded);
