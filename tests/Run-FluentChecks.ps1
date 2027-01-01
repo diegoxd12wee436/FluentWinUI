@@ -21,6 +21,9 @@ try {
     # Portable regression suites for the optional geometry and motion modules.
     $additionalSuites = @(
         'FluentWinUI.Projection25D.Tests/FluentWinUI.Projection25D.Tests.csproj',
+        'FluentWinUI.LayoutAdversarial.Tests/FluentWinUI.LayoutAdversarial.Tests.csproj',
+        'FluentWinUI.PointerReentry.Tests/FluentWinUI.PointerReentry.Tests.csproj',
+        'FluentWinUI.ImageRender.Tests/FluentWinUI.ImageRender.Tests.csproj',
         'FluentWinUI.Presets.Tests/FluentWinUI.Presets.Tests.csproj',
         'FluentWinUI.TextPresets.Tests/FluentWinUI.TextPresets.Tests.csproj',
         'FluentWinUI.Presets.Tests/CrossStage/CrossStage.csproj',

@@ -47,3 +47,13 @@ No fresh XAML denominator is implied by `-FluentOnly`. Use previous raw
 results only when dimensions, refresh rate, quality and steps match.
 Further 5x work needs fewer full compositor submissions or small,
 pixel-exact scroll-strip updates, rather than lower resolution or FPS.
+
+## Mixed text gate
+
+The separate megacook/texto branch (e71e412) passes 520 Windows checks
+and restores native 120fps cadence, but M5 exact-output CPU remains
+22.7% higher in raster and 11.5% higher on the GTX 1650, with higher
+private commit. It is not merged into this integration; the existing
+text renderer and all previously certified text/Unicode paths remain
+unchanged. See the candidate branch for its additional bidi and visible
+format glyph corrections and outstanding performance work.
