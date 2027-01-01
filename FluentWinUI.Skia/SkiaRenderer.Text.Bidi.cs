@@ -68,18 +68,19 @@ public sealed partial class SkiaRenderer
             }
         }
 
-        public static bool TryGetRuns(ReadOnlySpan<char> text, out BidiRun[] runs)
+        public static bool TryGetRuns(string source,ReadOnlySpan<char> text, out BidiRun[] runs)
         {
             runs=[];
             var engine=Instance.Value;
             if (engine is null || text.IsEmpty) return false;
-            var pin=GCHandle.Alloc(text.ToString(), GCHandleType.Pinned);
+            if(!source.AsSpan().Overlaps(text,out int offset)){source=text.ToString();offset=0;}
+            var pin=GCHandle.Alloc(source, GCHandleType.Pinned);
             IntPtr bidi=IntPtr.Zero;
             try
             {
                 bidi=engine._open(); if(bidi==IntPtr.Zero) return false;
                 int error=0;
-                engine._set(bidi,pin.AddrOfPinnedObject(),text.Length,0xfe,IntPtr.Zero,ref error);
+                engine._set(bidi,IntPtr.Add(pin.AddrOfPinnedObject(),offset*2),text.Length,0xfe,IntPtr.Zero,ref error);
                 if(error>0) return false; // ICU warnings are negative; zero is success.
                 int count=engine._count(bidi,ref error);
                 if(error>0 || count<=0 || count>text.Length) return false;

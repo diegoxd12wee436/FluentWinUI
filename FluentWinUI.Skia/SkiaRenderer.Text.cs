@@ -7,7 +7,7 @@ namespace FluentWinUI.Skia;
 
 public sealed partial class SkiaRenderer
 {
-    private readonly LruCache<FontKey, FontData> _fonts = new(64, static data => data.Font.Dispose());
+    private readonly LruCache<FontKey, FontData> _fonts;
     private readonly LruCache<(string Label, TextStyle Style, float Width, float Height), TextRun> _labels;
     // Keep only the lookup key, never a second reference to an evictable native blob.
     private readonly LruCache<(string, TextStyle, float), FitRange> _fits;
@@ -19,6 +19,7 @@ public sealed partial class SkiaRenderer
 
     public SkiaRenderer()
     {
+        _fonts = new(64, ReleaseTextFont);
         _labels = new(512, DisposeTextRun);
         _fits = new(128, fit => _spareFit = fit);
     }
@@ -556,6 +557,7 @@ public sealed partial class SkiaRenderer
         _labels.Clear();
         _fits.Clear();
         _fonts.Clear();
+        ReleaseMixedPrimary();
         Array.Clear(_spares);
         _spareFit = null;
     }

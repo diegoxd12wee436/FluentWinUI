@@ -32,25 +32,58 @@ public sealed partial class SkiaRenderer
         public static readonly Script Inherited=Script.Parse("Zinh");
         public static readonly Script Unknown=Script.Parse("Zzzz");
         public static readonly Script Arabic=Script.Parse("Arab");
+        public static readonly Script Latin=Script.Parse("Latn");
     }
 
-    private static bool TryCreateMixedLine(string source, ReadOnlySpan<char> text, SKFont requested,
+    // A single small primary-font scratch avoids reopening the same font
+    // file on every dynamic label. It belongs to the renderer's font LRU.
+    private SKFont? _mixedPrimaryFont;
+    private RunShaper? _mixedPrimaryShaper;
+    private readonly List<SKFont> _mixedFonts=new(4);
+    private readonly List<RunShaper?> _mixedShapers=new(4);
+    private readonly List<ScriptItem> _mixedItems=[];
+    private readonly List<ScriptItem> _mixedVisual=[];
+
+    private RunShaper? AcquireMixedPrimary(SKFont font)
+    {
+        if(ReferenceEquals(_mixedPrimaryFont,font))return _mixedPrimaryShaper;
+        ReleaseMixedPrimary();
+        var shaper=RunShaper.Open(font);
+        if(shaper?.SmallEnoughToReuse==true)
+        {
+            _mixedPrimaryFont=font;_mixedPrimaryShaper=shaper;
+        }
+        return shaper;
+    }
+
+    private void ReleaseMixedPrimary()
+    {
+        _mixedPrimaryShaper?.Dispose();_mixedPrimaryShaper=null;_mixedPrimaryFont=null;
+    }
+
+    private void ReleaseTextFont(FontData data)
+    {
+        if(ReferenceEquals(_mixedPrimaryFont,data.Font))ReleaseMixedPrimary();
+        data.Font.Dispose();
+    }
+
+    private bool TryCreateMixedLine(string source, ReadOnlySpan<char> text, SKFont requested,
         TextStyle style, out TextLine result, out float maxAscent, out float maxDescent) =>
         TryCreateMixedLine(source,text,requested,style,float.PositiveInfinity,out result,out maxAscent,out maxDescent,out _);
 
-    private static bool TryCreateMixedLine(string source, ReadOnlySpan<char> text, SKFont requested,
+    private bool TryCreateMixedLine(string source, ReadOnlySpan<char> text, SKFont requested,
         TextStyle style,float limit, out TextLine result, out float maxAscent, out float maxDescent,out float rejectedBelow)
     {
         result=default;maxAscent=maxDescent=0;rejectedBelow=float.PositiveInfinity;
         // Bound cold-work costs for arbitrary application-provided strings.
         // Labels longer than this retain the prior renderer.
-        if(text.Length>16384 || !NeedsMixedShaping(text) || !BidiEngine.TryGetRuns(text,out var directions))
+        if(text.Length>16384 || !NeedsMixedShaping(text) || !BidiEngine.TryGetRuns(source,text,out var directions))
             return false;
-        using var builder=new SKTextBlobBuilder();
-        var fonts=new List<SKFont>(4){requested};
-        var shapers=new List<RunShaper?>(4){null};
-        var items=new List<ScriptItem>();
-        var visual=new List<ScriptItem>();
+        var fonts=_mixedFonts;fonts.Add(requested);
+        var shapers=_mixedShapers;shapers.Add(null);
+        var items=_mixedItems;
+        var visual=_mixedVisual;
+        Span<byte> asciiCoverage=stackalloc byte[128];asciiCoverage.Clear();
         float x=0, ascent=0, descent=0;
         try
         {
@@ -63,7 +96,7 @@ public sealed partial class SkiaRenderer
                 {
                     int len=GraphemeLength(slice[offset..]);
                     var cluster=slice.Slice(offset,len);
-                    int chosen=ChooseFont(cluster);
+                    int chosen=ChooseFont(cluster,asciiCoverage);
                     var script=ClusterScript(cluster);
                     if(items.Count>0)
                     {
@@ -87,13 +120,13 @@ public sealed partial class SkiaRenderer
             // A primary-face advance is a real lower bound when tracking
             // is non-negative. Check it before loading large fallback font
             // streams for a label that cannot fit unbroken anyway.
-            if (float.IsFinite(limit) && style.LetterSpacing>=0 && fonts.Count>1)
+            if (float.IsFinite(limit) && style.LetterSpacing>=0)
             {
                 float lower=0;
                 foreach(var item in visual)
                 {
                     if(item.Font!=0)continue;
-                    var shaper=shapers[0]??=RunShaper.Open(requested);
+                    var shaper=shapers[0]??=AcquireMixedPrimary(requested);
                     if(shaper is null)return false;
                     if(!shaper.Shape(text[item.Start..item.End],style.LetterSpacing,
                         item.Script==MixedScripts.Arabic?InternationalScript.Arabic:InternationalScript.None,
@@ -103,6 +136,7 @@ public sealed partial class SkiaRenderer
                     if(lower>limit){rejectedBelow=MathF.BitDecrement(lower);return false;}
                 }
             }
+            using var builder=new SKTextBlobBuilder();
             foreach(var item in visual)
             {
                 var selected=fonts[item.Font];
@@ -111,7 +145,7 @@ public sealed partial class SkiaRenderer
                 foreach(Rune rune in chars.EnumerateRunes())
                     if(Rune.GetUnicodeCategory(rune)!=UnicodeCategory.Format){onlyControls=false;break;}
                 if(onlyControls)continue;
-                var shaper=shapers[item.Font]??=RunShaper.Open(selected);
+                var shaper=shapers[item.Font]??=(item.Font==0?AcquireMixedPrimary(requested):RunShaper.Open(selected));
                 if(shaper is null) return false;
                 var m=selected.Metrics;
                 if(!float.IsFinite(m.Ascent)||!float.IsFinite(m.Descent)||m.Descent<=m.Ascent) return false;
@@ -132,13 +166,26 @@ public sealed partial class SkiaRenderer
         }
         finally
         {
-            foreach(var shaper in shapers)shaper?.Dispose();
+            foreach(var shaper in shapers)
+                if(!ReferenceEquals(shaper,_mixedPrimaryShaper))shaper?.Dispose();
             for(int i=1;i<fonts.Count;i++)fonts[i].Dispose();
+            fonts.Clear();shapers.Clear();items.Clear();visual.Clear();
+            if(items.Capacity>256)items.Capacity=256;
+            if(visual.Capacity>256)visual.Capacity=256;
         }
 
-        int ChooseFont(ReadOnlySpan<char> cluster)
+        int ChooseFont(ReadOnlySpan<char> cluster,Span<byte> ascii)
         {
-            for(int i=0;i<fonts.Count;i++)
+            bool primary;
+            if(cluster.Length==1 && char.IsAscii(cluster[0]))
+            {
+                ref byte known=ref ascii[cluster[0]];
+                if(known==0)known=HasGlyphCoverage(requested,cluster,out _)?(byte)2:(byte)1;
+                primary=known==2;
+            }
+            else primary=HasGlyphCoverage(requested,cluster,out _);
+            if(primary)return 0;
+            for(int i=1;i<fonts.Count;i++)
                 if(HasGlyphCoverage(fonts[i],cluster,out _))return i;
             if(fonts.Count>=16)return 0;
             // Never split a grapheme across different faces. Try all of its
@@ -163,6 +210,8 @@ public sealed partial class SkiaRenderer
 
     private static Script ClusterScript(ReadOnlySpan<char> cluster)
     {
+        if(cluster.Length==1 && char.IsAscii(cluster[0]))
+            return char.IsAsciiLetter(cluster[0])?MixedScripts.Latin:MixedScripts.Common;
         foreach(Rune r in cluster.EnumerateRunes())
         {
             var s=UnicodeFunctions.Default.GetScript(r.Value);
@@ -182,7 +231,7 @@ public sealed partial class SkiaRenderer
         float ink=primary.Metrics.Descent-primary.Metrics.Ascent;
         float step=style.LineHeight??primary.Spacing;
         float high=Math.Max(ink,step),baseY=(high-ink)/2-primary.Metrics.Ascent;
-        var lines=new List<TextLine>();
+        var lines=_lineBuffer;lines.Clear();
         bool mixed=false;
         float maxWidth=0;
         try
@@ -205,7 +254,8 @@ public sealed partial class SkiaRenderer
                 if(high+(lines.Count-1)*step>height){rejectedBelow=float.PositiveInfinity;return false;}
             }
             if(!mixed)return false;
-            result=new(lines.ToArray(),new(maxWidth,high+(lines.Count-1)*step),baseY,step,true);
+            var storage=RentLines(lines.Count);lines.CopyTo(storage);
+            result=new(storage,new(maxWidth,high+(lines.Count-1)*step),baseY,step,true);
             lines.Clear();return true;
 
             void Expand(float a,float d)
@@ -215,6 +265,6 @@ public sealed partial class SkiaRenderer
                 if(style.LineHeight is null)step=Math.Max(step,high);
             }
         }
-        finally { foreach(var line in lines)line.Blob?.Dispose(); }
+        finally { foreach(var line in lines)line.Blob?.Dispose();lines.Clear(); }
     }
 }

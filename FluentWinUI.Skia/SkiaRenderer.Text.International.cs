@@ -106,6 +106,7 @@ public sealed partial class SkiaRenderer
     private sealed class RunShaper(SKFont skFont, SKData bytes, HarfBuzzSharp.Font native) : IDisposable
     {
         private readonly HarfBuzzSharp.Buffer _buffer = new();
+        public bool SmallEnoughToReuse => bytes.Size <= 2 * 1024 * 1024;
         public static RunShaper? Open(SKFont font)
         {
             if (font.Size > int.MaxValue / 64d) return null;
