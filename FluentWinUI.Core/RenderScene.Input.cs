@@ -7,8 +7,13 @@ public sealed partial class RenderScene
     private (float X, float Y) _lastPointerPosition;
     private bool _pointerInScene;
     private LayoutBox? _customHover;
+    // The target used for hit testing can change during a synchronous callback.
+    // Only send Exit to a target which actually received Enter.
+    private LayoutBox? _notifiedHover;
     private LayoutBox? _customCapture;
     private bool _hasCursorTargets;
+    private ulong _pointerDispatchVersion;
+    private ulong _pointerInteractionVersion;
 
     public RenderNode? Hovered => _hovered;
     public RenderNode? Pressed => _pressed;
@@ -33,27 +38,34 @@ public sealed partial class RenderScene
 
     public bool MovePointer(float x, float y, bool supportsTooltips)
     {
-        if (!float.IsFinite(x) || !float.IsFinite(y)) return false;
+        if (_changingComposition || !float.IsFinite(x) || !float.IsFinite(y)) return false;
+        ulong dispatch = ++_pointerDispatchVersion;
         RememberPointer(x, y);
         _pointerSupportsTooltips = supportsTooltips;
         bool changed = PlanePointer(x, y, supportsTooltips);
         if (changed) { InvalidateInputGeometry(); RevalidatePlaneFocus(); }
+        if (dispatch != _pointerDispatchVersion) return true;
         bool sliding = false;
         if (_pressed is { Control.Kind: ControlKind.Slider } slider)
         {
             if (!slider.TryUnproject(x, y, out float sliderX, out _)) return CancelPointer();
             AdjustPointerSlider(slider, sliderX);
-            if (_customCapture is null)
+            if (dispatch != _pointerDispatchVersion || _customCapture is null)
                 return true;
             sliding = true;
         }
         var hit = HitTest(x, y);
         changed |= hit?.Node != _hovered;
         UpdatePointerTargets(hit, _pressed);
+        if (dispatch != _pointerDispatchVersion) return true;
         UpdatePointerTooltip(pointerMoved: true);
+        if (dispatch != _pointerDispatchVersion) return true;
         var target = _customCapture ?? _customHover;
         if (_pressed is null || _customCapture is not null)
-            changed |= NotifyPointer(target, ElementPointerEventKind.Moved, target?.Node == hit?.Node);
+            changed |= NotifyPointer(target, ElementPointerEventKind.Moved, target?.Node == _hovered, (x, y));
+        // A raw pointer callback may have sent a more recent Move or canceled
+        // the interaction. Do not feed the older sample to its gesture.
+        if (dispatch != _pointerDispatchVersion) return true;
         if (_pointerGesture.Active && _customCapture is { } capture)
             changed |= _pointerGesture.Move(this, x, y, LocalPoint(capture, x, y));
         return changed || sliding;
@@ -61,14 +73,18 @@ public sealed partial class RenderScene
 
     public bool LeavePointer()
     {
+        if (_changingComposition) return false;
+        ulong dispatch = ++_pointerDispatchVersion;
         bool changed = _hovered is not null;
         _pointerInScene = false;
         bool planeChanged = PlanePointer(0, 0, false);
         changed |= planeChanged;
         if (planeChanged) { InvalidateInputGeometry(); RevalidatePlaneFocus(); }
+        if (dispatch != _pointerDispatchVersion) return true;
         _hoverTooltipTarget = null;
         if (!_tooltipFromFocus)
             DismissTooltip();
+        if (dispatch != _pointerDispatchVersion) return true;
         UpdatePointerTargets(null, _pressed);
         return changed;
     }
@@ -77,41 +93,77 @@ public sealed partial class RenderScene
 
     internal bool PressPointer(float x, float y, bool supportsHover)
     {
-        if (!float.IsFinite(x) || !float.IsFinite(y)) return false;
+        // Recomposition cancels callbacks before clearing the old boxes. An
+        // input requested during that transaction cannot target those boxes.
+        if (_changingComposition || !float.IsFinite(x) || !float.IsFinite(y)) return false;
+        // The scene tracks one pointer interaction, like the host. A second
+        // press cannot silently replace a captured gesture before its terminal event.
+        if (_pressed is not null || _customCapture is not null || _pointerGesture.Active)
+            return false;
+        _pointerDispatchVersion++;
+        ulong interaction = ++_pointerInteractionVersion;
         SetFocusIndicatorVisible(false);
         RememberPointer(x, y);
         _pointerSupportsTooltips = supportsHover;
         DismissTooltip();
+        if (interaction != _pointerInteractionVersion) return false;
         if (IsPopupOpen && _viewport.Contains(x, y) && !ContainsActivePopup(x, y))
             return DismissPopup();
 
         if (PlanePointer(x, y, supportsHover)) { InvalidateInputGeometry(); RevalidatePlaneFocus(); }
+        if (interaction != _pointerInteractionVersion) return false;
         var hit = HitTest(x, y);
-        _customCapture = hit is { } box && (box.Node.PointerHandler is not null || box.Node.HasGestures) ? hit : null;
-        _pointerGesture = hit is { Node.HasGestures: true } gestureTarget
-            ? new PointerGesture(gestureTarget.Node, x, y, _clock) : default;
         UpdatePointerTargets(hit, hit?.Node);
+        if (interaction != _pointerInteractionVersion) return false;
         if (hit is { } target)
         {
             FocusNodeCore(target.Node);
-            if (!IsAvailable(target.Node) || !IsEnabled(target.Node) || !IsInPopupScope(target)) return false;
-            if (!target.Node.TryUnproject(x, y, out float planeX, out float planeY)) return CancelPointer();
+            if (interaction != _pointerInteractionVersion || _pressed != target.Node) return false;
+            if (!TryGetVisibleBox(target.Node, out var current) || !current.IsEnabled ||
+                !target.Node.TryUnproject(x, y, out float planeX, out float planeY))
+            {
+                CancelPointer();
+                return false;
+            }
             StartRipple(target.Node, planeX, planeY);
+            long arranged = LayoutVersion;
             AdjustPointerSlider(target.Node, planeX);
-            NotifyPointer(_customCapture, ElementPointerEventKind.Pressed, true);
+            if (interaction != _pointerInteractionVersion || _pressed != target.Node) return false;
+
+            // A capture begins only after Enter/focus/value callbacks complete.
+            // Otherwise canceling before Pressed would emit Canceled for a raw
+            // interaction that never started. Rebind to any new arranged slot.
+            if (target.Node.PointerHandler is not null || target.Node.HasGestures)
+            {
+                if (arranged != LayoutVersion &&
+                    (!TryGetVisibleBox(target.Node, out current) || !current.IsEnabled))
+                {
+                    CancelPointer();
+                    return false;
+                }
+                _customCapture = current;
+            }
+            _pointerGesture = target.Node.HasGestures
+                ? new PointerGesture(target.Node, x, y, _clock) : default;
+            NotifyPointer(_customCapture, ElementPointerEventKind.Pressed, true, (x, y));
+            if (interaction != _pointerInteractionVersion) return false;
         }
         return hit is not null || IsPopupOpen;
     }
 
     public Action? ReleasePointer(float x, float y)
     {
+        if (_changingComposition) return null;
         if (!float.IsFinite(x) || !float.IsFinite(y))
         {
             CancelPointer();
             return null;
         }
+        _pointerDispatchVersion++;
+        ulong interaction = ++_pointerInteractionVersion;
         RememberPointer(x, y);
         if (PlanePointer(x, y, _pointerSupportsTooltips)) { InvalidateInputGeometry(); RevalidatePlaneFocus(); }
+        if (interaction != _pointerInteractionVersion) return null;
         var hit = HitTest(x, y);
         var pressed = _pressed;
         var capture = _customCapture;
@@ -119,7 +171,18 @@ public sealed partial class RenderScene
         _customCapture = null;
         _pointerGesture = default;
         UpdatePointerTargets(hit, null);
-        NotifyPointer(capture, ElementPointerEventKind.Released, capture?.Node == hit?.Node);
+        if (interaction != _pointerInteractionVersion)
+        {
+            NotifyPointer(capture, ElementPointerEventKind.Canceled, false, (x, y));
+            gesture.Cancel(this);
+            return null;
+        }
+        NotifyPointer(capture, ElementPointerEventKind.Released, capture?.Node == hit?.Node, (x, y));
+        if (interaction != _pointerInteractionVersion)
+        {
+            gesture.Cancel(this);
+            return null;
+        }
         if (capture is { } box && gesture.Active)
         {
             if (!TryGetVisibleBox(box.Node, out _) || !IsEnabled(box.Node))
@@ -127,9 +190,10 @@ public sealed partial class RenderScene
                 gesture.Cancel(this);
                 return null;
             }
-            if (gesture.Release(this, x, y, LocalPoint(box, x, y))) return null;
+            if (gesture.Release(this, x, y, LocalPoint(box, x, y), interaction)) return null;
         }
-        if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null && !pressed.CanFlip && !pressed.CanDragRotate) ||
+        if (interaction != _pointerInteractionVersion ||
+            pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null && !pressed.CanFlip && !pressed.CanDragRotate) ||
             !TryGetInteractiveBox(pressed, out _))
             return null;
         return BindActivation(pressed);
@@ -147,22 +211,33 @@ public sealed partial class RenderScene
 
     public bool CancelPointer()
     {
+        ulong dispatch = ++_pointerDispatchVersion;
+        _pointerInteractionVersion++;
         bool changed = _pressed is not null || _hovered is not null || _customCapture is not null;
         bool planeChanged = PlanePointer(0, 0, false);
         changed |= planeChanged;
         if (planeChanged) InvalidateInputGeometry();
         var capture = _customCapture;
         var gesture = _pointerGesture;
+        var position = _lastPointerPosition;
         _customCapture = null;
         _pointerGesture = default;
         _pointerInScene = false;
         _hoverTooltipTarget = null;
+        // Clear ownership before notifying any synchronous callback. A nested
+        // input operation may now establish its own state without being erased.
+        _customHover = null;
+        UpdatePointerState(null, null);
         DismissTooltip();
-        UpdatePointerTargets(null, null);
-        NotifyPointer(capture, ElementPointerEventKind.Canceled, false);
+        if (dispatch == _pointerDispatchVersion)
+        {
+            UpdatePointerCursor(null);
+            ReportPointerHover();
+        }
+        NotifyPointer(capture, ElementPointerEventKind.Canceled, false, position);
         gesture.Cancel(this);
-        if (planeChanged) RevalidatePlaneFocus();
-        return changed;
+        if (planeChanged && dispatch == _pointerDispatchVersion) RevalidatePlaneFocus();
+        return changed || dispatch != _pointerDispatchVersion;
     }
 
     private void RememberPointer(float x, float y)
@@ -173,23 +248,40 @@ public sealed partial class RenderScene
 
     private void UpdatePointerTargets(LayoutBox? hit, RenderNode? pressed)
     {
-        var previous = _customHover;
         _customHover = hit?.Node.PointerHandler is null ? null : hit;
         UpdatePointerState(hit?.Node, pressed, hit?.GpuCard);
         UpdatePointerCursor(pressed);
-        if (previous?.Node == _customHover?.Node)
-            return;
-
-        NotifyPointer(previous, ElementPointerEventKind.Exited, false);
-        NotifyPointer(_customHover, ElementPointerEventKind.Entered, true);
+        ReportPointerHover();
     }
 
-    private bool NotifyPointer(LayoutBox? target, ElementPointerEventKind kind, bool isOver)
+    private void ReportPointerHover()
+    {
+        if (_notifiedHover?.Node == _customHover?.Node)
+        {
+            _notifiedHover = _customHover;
+            return;
+        }
+
+        var previous = _notifiedHover;
+        _notifiedHover = null;
+        NotifyPointer(previous, ElementPointerEventKind.Exited, false);
+        // Exit can replace the scene or move the pointer again. That call may
+        // already have delivered Enter for the final target; do not repeat it
+        // or report an Exit for a target which was never entered.
+        if (_notifiedHover is null && _customHover is { } next)
+        {
+            _notifiedHover = next;
+            NotifyPointer(next, ElementPointerEventKind.Entered, true);
+        }
+    }
+
+    private bool NotifyPointer(LayoutBox? target, ElementPointerEventKind kind, bool isOver,
+        (float X, float Y)? position = null)
     {
         if (target is not { } box || box.Node.PointerHandler is not { } handler)
             return false;
 
-        var (x, y) = _lastPointerPosition;
+        var (x, y) = position ?? _lastPointerPosition;
         handler(new ElementPointerEvent(kind, LocalPoint(box, x, y), isOver) { SceneX = x, SceneY = y });
         return true;
     }
@@ -253,9 +345,16 @@ public sealed partial class RenderScene
         var canceledGesture = canceled is null ? default : _pointerGesture;
         if (canceled is not null)
             _pointerGesture = default;
+        if (canceled is not null || (_pressed is not null && pressed is null))
+        {
+            _pointerDispatchVersion++;
+            _pointerInteractionVersion++;
+        }
+        ulong dispatch = _pointerDispatchVersion;
         UpdatePointerTargets(hit, pressed);
-        UpdatePointerTooltip(pointerMoved: false);
-        NotifyPointer(canceled, ElementPointerEventKind.Canceled, false);
+        if (dispatch == _pointerDispatchVersion)
+            UpdatePointerTooltip(pointerMoved: false);
+        NotifyPointer(canceled, ElementPointerEventKind.Canceled, false, (x, y));
         canceledGesture.Cancel(this);
     }
 

@@ -56,7 +56,7 @@ public sealed partial class RenderScene
             return true;
         }
 
-        public bool Release(RenderScene scene, float x, float y, ElementPointerPosition position)
+        public bool Release(RenderScene scene, float x, float y, ElementPointerPosition position, ulong interaction)
         {
             if (!Track(x, y, position, out var motion))
             {
@@ -70,6 +70,8 @@ public sealed partial class RenderScene
             }
             if (_dragging)
                 _node.Drag!.End?.Invoke(motion);
+            if (interaction != scene._pointerInteractionVersion)
+                return true;
             if (scene.TryGetVisibleBox(_node, out _) && scene.IsEnabled(_node) &&
                 FindSwipe(motion.DeltaX, motion.DeltaY) is { } swipe &&
                 Distance(motion.DeltaX, motion.DeltaY) >= swipe.MinimumDistance)
