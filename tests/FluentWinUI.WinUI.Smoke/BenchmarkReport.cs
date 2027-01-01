@@ -13,7 +13,7 @@ internal sealed class BenchmarkReport
     private TimeSpan _cpu;
 
     private FluentSurface? _surface;
-    private long _cachePeak;
+    private long _cachePeak, _renderStart;
 
     internal void Start(FluentSurface? surface)
     {
@@ -23,6 +23,7 @@ internal sealed class BenchmarkReport
             surface.LayoutTicks = surface.DrawTicks = surface.SubmitTicks = surface.ReusedScrollRows = 0;
             AngleGpuSurface.SwapTicks = 0;
             _cachePeak = surface.GpuCacheBytes;
+            _renderStart = surface.RenderedFrameCount;
         }
         _process.Refresh();
         _initial = _peak = _process.PrivateMemorySize64;
@@ -84,6 +85,7 @@ internal sealed class BenchmarkReport
                 writer.WriteNumber("swapMs", 1000d * AngleGpuSurface.SwapTicks / Stopwatch.Frequency);
             }
             writer.WriteNumber("skiaGpuCachePeak", _cachePeak);
+            writer.WriteNumber("renderedFrames", _surface.RenderedFrameCount - _renderStart);
         }
         for (int i = 0; i < 3; i++)
             writer.WriteNumber($"gc{i}", GC.CollectionCount(i) - _gc[i]);
