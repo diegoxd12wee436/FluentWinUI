@@ -11,13 +11,15 @@ namespace FluentWinUI.Hosting;
 
 internal sealed partial class FluentSurface : Grid, IFluentParent
 {
-    private readonly RenderScene _scene = new();
+    private readonly MotionClock _motionClock = new();
+    private readonly RenderScene _scene;
     internal event Action<RenderNode, Exception> ActionFailed
     {
         add => _scene.ActionFailed += value;
         remove => _scene.ActionFailed -= value;
     }
 
+    internal bool AutoFocusOnLoad { get; init; } = true;
     private FluentRenderBackend _renderBackend;
     private XamlRoot? _observedXamlRoot;
     private double _rasterizationScale;
@@ -32,6 +34,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     public FluentSurface()
     {
+        _scene = new RenderScene(_motionClock);
         _drawQueuedFrame = DrawQueuedFrame;
         _paintTextBox = PaintTextBox;
         Background = new SolidColorBrush(Colors.Transparent);
@@ -55,6 +58,8 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         KeyDown += OnFluentKeyDown;
         GotFocus += (_, args) =>
         {
+            if (ReferenceEquals(args.OriginalSource, this) && FocusState == FocusState.Keyboard)
+                _scene.SetFocusIndicatorVisible(true);
             if (ReferenceEquals(args.OriginalSource, this) && _scene.Focused is null && FocusState == FocusState.Keyboard)
             {
                 ArrangeScene();
@@ -74,7 +79,12 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
                 // the same native editor focused without another routed GotFocus.
                 if (args.NewFocusedElement is null && _scene.Focused?.TextBox != null)
                     DispatcherQueue.TryEnqueue(SyncEditorFocus);
-                _scene.ClearFocus();
+                // Switching to the IDE reports a null destination. Keep logical
+                // focus on the active popup or projected control until focus
+                // actually transfers to another element in this window.
+                if (args.NewFocusedElement != null ||
+                    (!_scene.IsPopupOpen && _scene.Focused?.HasProjection != true))
+                    _scene.ClearFocus();
             }
             RequestFrame();
         };
@@ -93,7 +103,11 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         foreach (var (node, native) in _textBoxes)
         {
             if (!ReferenceEquals(native.Control, editor) || !native.Visible) continue;
-            if (_scene.FocusNode(node)) RequestFrame();
+            if (_scene.FocusNodeCore(node))
+            {
+                _scene.SetFocusIndicatorVisible(editor.FocusState != FocusState.Pointer);
+                RequestFrame();
+            }
             return;
         }
     }
@@ -142,7 +156,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         ObservePeer(FrameworkElementAutomationPeer.FromElement(this) as SurfacePeer);
         _layoutDirty = true;
         RequestFrame();
-        EnsureInitialKeyboardFocus();
+        if (AutoFocusOnLoad) EnsureInitialKeyboardFocus();
     }
 
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
@@ -237,10 +251,17 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     internal void SetComposition(Action compose)
     {
+        compose();
 #if DEBUG
         _compose = compose;
 #endif
-        compose();
+    }
+
+    internal void ClearComposition()
+    {
+#if DEBUG
+        _compose = null;
+#endif
     }
 
 #if DEBUG
@@ -250,17 +271,13 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
             Volatile.Write(ref _reloadQueued, 0);
     }
 
-#if FLUENT_WINUI_TEST_HOST
-    internal void RecomposeForTest() => Recompose();
-#endif
-
     private void Recompose()
     {
         Volatile.Write(ref _reloadQueued, 0);
         if (_renderer is null || _compose is null)
             return;
 
-        var composition = new RenderScene();
+        var composition = new RenderScene(_motionClock);
         _pendingComposition = composition;
         try
         {

@@ -13,7 +13,7 @@ internal static partial class Program
         using var canvas = new SKCanvas(bitmap);
         var scene = new RenderScene();
         int clicks = 0;
-        var card = FluentElement.Card("card").Size(220, 70)
+        var card = FluentElement.Card("card").Margin(left:24,top:24).Size(220, 70)
             .Style(element => element.Background("#0000FF")).Background("#FF0000");
         FluentElement.Button("inside").Ripple().Text("Inside").OnClick(() => clicks++).Apply(card);
         card.Apply(scene);
@@ -333,8 +333,8 @@ internal static partial class Program
         var scene = new RenderScene(clock);
         double? value = .5;
         int reads = 0;
-        FluentElement.ProgressBar("bar").Text("Progress").Width(160).Progress(() => { reads++; return value; }).Apply(scene);
-        FluentElement.ProgressRing("ring", .25).Apply(scene);
+        FluentElement.ProgressBar("bar").Margin(left:24,top:24).Text("Progress").Width(160).Progress(() => { reads++; return value; }).Apply(scene);
+        FluentElement.ProgressRing("ring", .25).Margin(left:24).Apply(scene);
         scene.Arrange(bitmap.Width, bitmap.Height, renderer);
         var bar = FindBox(scene, "bar");
         var ring = FindBox(scene, "ring");
@@ -376,7 +376,7 @@ internal static partial class Program
         Require(!scene.HasActiveAnimations && reads == lastReads, "An offscreen progress binding does not run or request frames.");
 
         var spinning = new RenderScene(clock);
-        FluentElement.ProgressRing("spinner").Apply(spinning);
+        FluentElement.ProgressRing("spinner").Margin(24).Apply(spinning);
         spinning.Arrange(bitmap.Width, bitmap.Height, renderer);
         renderer.Draw(canvas, spinning);
         Require(spinning.HasActiveAnimations && bitmap.GetPixel(ringX + 9, 40 - 11) == fill,

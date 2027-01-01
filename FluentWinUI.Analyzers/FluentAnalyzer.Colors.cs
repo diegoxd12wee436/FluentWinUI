@@ -16,6 +16,7 @@ public sealed partial class FluentAnalyzer
     {
         var color = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.UiColor");
         var stop = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.GradientStop");
+        var colorRef = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.ColorRef");
         var shapes = start.Compilation.GetTypeByMetadataName("FluentWinUI.Skia.ShapeDrawingContext");
 
         start.RegisterOperationAction(ctx =>
@@ -42,6 +43,15 @@ public sealed partial class FluentAnalyzer
             };
             if (isColor) CheckColor(ctx, argument.Value, text, parameter.Name);
         }, OperationKind.Argument);
+
+        if (colorRef is not null)
+            start.RegisterOperationAction(ctx =>
+            {
+                var conversion = (IConversionOperation)ctx.Operation;
+                if (conversion.OperatorMethod is { } op && Same(op.ContainingType, colorRef) &&
+                    conversion.Operand.ConstantValue.Value is string literal)
+                    CheckColor(ctx, conversion.Operand, literal, "ColorRef");
+            }, OperationKind.Conversion);
 
         // A gradient stop can also be constructed by the implicit (string, double) conversion.
         if (stop is null) return;

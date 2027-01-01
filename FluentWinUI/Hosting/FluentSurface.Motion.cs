@@ -1,4 +1,5 @@
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Input;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Windows.UI.ViewManagement;
@@ -8,6 +9,44 @@ namespace FluentWinUI.Hosting;
 internal sealed partial class FluentSurface
 {
     private AppWindow? _motionWindow;
+    private InputActivationListener? _activation;
+
+    // Both scenes share one monotonic clock. Stop time without losing the
+    // current pose or jumping past delayed effects when the window returns.
+    private sealed class MotionClock : TimeProvider
+    {
+        private long? _pausedAt;
+        private long _excluded;
+        public bool Paused => _pausedAt.HasValue;
+        public override long GetTimestamp() => (_pausedAt ?? System.GetTimestamp()) - _excluded;
+
+        public void Pause(bool pause)
+        {
+            if (pause == Paused) return;
+            long now = System.GetTimestamp();
+            if (_pausedAt is long start) _excluded += now - start;
+            _pausedAt = pause ? now : null;
+        }
+    }
+
+    private void UpdateMotionClock()
+    {
+        bool pause = !_paintVisible || (_activation != null && _activation.State != InputActivationState.Activated);
+        if (pause == _motionClock.Paused) return;
+        _motionClock.Pause(pause);
+        if (pause) ListenForAnimationFrames(false);
+        else RequestFrame();
+    }
+
+    private void OnActivationChanged(InputActivationListener sender, InputActivationListenerActivationChangedEventArgs args) =>
+        UpdateMotionClock();
+
+    private void DetachActivation()
+    {
+        if (_activation is null) return;
+        _activation.InputActivationChanged -= OnActivationChanged;
+        _activation = null;
+    }
     private bool _paintVisible;
     private DispatcherQueueTimer? _imageTrim;
     private long _lastHeavyFrame;
@@ -65,6 +104,7 @@ internal sealed partial class FluentSurface
 
     private void ObserveMotionWindow(XamlRoot? root)
     {
+        DetachActivation();
         if (_motionWindow is not null)
         {
             _motionWindow.Changed -= OnMotionWindowChanged;
@@ -74,6 +114,9 @@ internal sealed partial class FluentSurface
         _motionWindow = id is { Value: not 0 } windowId ? AppWindow.GetFromWindowId(windowId) : null;
         if (_motionWindow is not null)
         {
+            _activation = InputActivationListener.GetForWindowId(_motionWindow.Id);
+            if (_activation != null)
+                _activation.InputActivationChanged += OnActivationChanged;
             _motionWindow.Changed += OnMotionWindowChanged;
             _motionWindow.Destroying += OnWindowDestroying;
         }
@@ -82,6 +125,7 @@ internal sealed partial class FluentSurface
 
     private void OnWindowDestroying(AppWindow sender, object args)
     {
+        DetachActivation();
         // Release automation peers and native editors while the XAML tree is still connected.
         // Unloaded also handles navigation without destroying the window.
         ObservePeer(null);
@@ -94,10 +138,10 @@ internal sealed partial class FluentSurface
     {
         bool visible = _observedXamlRoot?.IsHostVisible == true && _motionWindow?.IsVisible != false &&
             _motionWindow?.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
-        if (_paintVisible == visible)
-            return;
-
+        bool changed = _paintVisible != visible;
         _paintVisible = visible;
+        UpdateMotionClock();
+        if (!changed) return;
         _imageTrim?.Stop();
         if (visible)
         {
@@ -110,8 +154,6 @@ internal sealed partial class FluentSurface
         {
             ScheduleImageTrim();
             _scene.DismissTooltip();
-            _scene.FinishAnimations();
-            _pageBackground?.FinishAnimations();
             ListenForAnimationFrames(false);
         }
     }

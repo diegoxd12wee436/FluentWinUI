@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("FluentWinUI.Skia")]
 [assembly: InternalsVisibleTo("FluentWinUI")]
+[assembly: InternalsVisibleTo("FluentWinUI.Hosting.WinUI")]
 
 namespace FluentWinUI.Core;
 

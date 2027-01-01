@@ -54,7 +54,13 @@ internal sealed partial class FluentSurface
             ReportRenderingFailure(error);
             return true; // Keep the existing target; a drawing error is not a mapping failure.
         }
+#if FLUENT_WINUI_TEST_HOST
+        long submit = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         _bitmap.Invalidate();
+#if FLUENT_WINUI_TEST_HOST
+        SubmitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - submit;
+#endif
         return true;
     }
 

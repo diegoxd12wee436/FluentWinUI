@@ -1,10 +1,24 @@
 # FluentWinUI · Guía rápida de C#
 
+**Para código nuevo:** [guía canónica de la API compacta](docs/plan/API-COMPACTA.md). Usa un único import estático de Fluent (no lo mezcles con los imports legacy de esta guía). Los ejemplos históricos siguientes conservan su compatibilidad.
+
 1. Configura cada hijo antes de añadirlo. `Child` y `Apply` capturan su configuración.
 2. Usa `Button("Guardar", Save)` para texto y acción. `Button("save")` solo fija el ID. Si la etiqueta cambia o se repite, indica `id:` estable. Para una casilla con valor inicial usa `UI.Checkbox("Avisos", isChecked: true)`.
 3. Pasa métodos con nombre. Un clic puede devolver `Task`. Para cancelación usa `OnClickAsync`. Mantén síncronos `OnChange`, `OnSelect` y `OnKey`.
 4. Actualiza `State<T>.Value` en el hilo de interfaz. Usa `Text(estado)`, `Visible(estado)` o `Carousel(estado)`. Si una función mezcla estados y campos ordinarios, añade `PollBindings()`.
 5. Empieza con `VStack` o `HStack`. Usa `Gap` entre hijos, `Padding` dentro del contenedor y `BorderRadius` para las esquinas. Las medidas están en DIPs.
+
+### Área cliente
+La raíz interactiva empieza ahora en (0,0), sin los 24 DIP implícitos.
+Un único panel raíz sin tamaño explícito ocupa el área cliente disponible;
+sus controles siguen respetando sus medidas, alineación, padding y scroll.
+Si prefieres el margen de antes, configura `Panel("root").Padding(24)`.
+Las raíces de tamaño explícito conservan su tamaño; varias raíces conservan
+su disposición vertical y separación. No cambia el marco nativo de Windows.
+
+El indicador de teclado aparece al navegar con Tab/flechas o al enfocar
+programáticamente. Un clic lo oculta conservando el foco lógico, la
+activación y la accesibilidad. El caret de un editor nativo no se modifica.
 
 ### Nombres preferidos al escribir código nuevo
 
@@ -19,12 +33,13 @@
 | Repartir espacio por peso | `Grow(2)` | No es un alias de `FlowGrow(2)`: usa este último si el peso solo debe aplicarse en `Flow` |
 | Ejecutar un método que devuelve `Task` | `OnClick(GuardarAsync)` | `OnClickAsync(GuardarAsync)` observa la misma tarea. Usa `OnClickAsync(GuardarCancelableAsync, Observar)` para recibir el token y observar el estado |
 
-Los bloques forman un archivo con los mismos tres imports. Cada clase devuelve una vista. En una `FluentPage`, llama a `Mount(new Inicio().Build())` desde `Compose()`. Conserva la instancia como campo si quieres mantener su estado al recomponer.
+Los bloques forman un archivo con los mismos cuatro imports. Cada clase devuelve una vista. En una `FluentPage`, llama a `Mount(new Inicio().Build())` desde `Compose()`. Conserva la instancia como campo si quieres mantener su estado al recomponer.
 
 ## 1. Crear una vista
 
 ```csharp
 using FluentWinUI.Core;
+using FluentWinUI.Skia;
 using static FluentWinUI.Core.FluentElement;
 using static FluentWinUI.Core.UI;
 
@@ -129,4 +144,61 @@ sealed class Biblioteca
 }
 ```
 
-Ejecuta `pwsh -NoProfile -File tests/Check-FluentApi.ps1` desde la raíz para compilar y montar las cinco vistas. [CanteraStudio](samples/CanteraStudio.cs) muestra dibujo con Skia y mediciones.
+Ejecuta `pwsh -NoProfile -File tests/Check-FluentApi.ps1` desde la raíz para compilar y montar las vistas. [CanteraStudio](samples/CanteraStudio.cs) muestra dibujo con Skia y mediciones.
+
+## 6. Girar una tarjeta y repartir sus capas
+
+`Rotate(45)` gira el dibujo local en 2D. `Rotate(x: 20)`, `Rotate(y: 30)` y `Rotate(12, -18)` giran el panel y sus hijos en grados. Un eje omitido conserva su valor. `Pivot(0, .5)` sitúa una bisagra a la izquierda. La distancia automática de la cámara es tres veces el lado mayor, con un mínimo de 1 DIP. Puedes fijarla con `Perspective(600)`.
+
+```csharp
+sealed class Capas
+{
+    public FluentElement Build() =>
+        Card("perfil").Size(300, 200).RotateOnHover().Child(
+            UI.Text("Diego").Depth(20),
+            Panel("logo").Size(32, 32).Background("#258976").Depth(80).Float(),
+            Panel("acciones").HStack().Gap(8).Delay(400).Stagger(200).Child(
+                Button("Abrir", Abrir).Depth(50),
+                Button("Guardar", Guardar).Depth(50)));
+
+    void Abrir() { }
+    void Guardar() { }
+}
+```
+
+`RotateOnHover()` sigue al puntero. Con `RotateOnHover(x: 12, y: -18)` mantiene una orientación fija. En este grupo los botones comienzan a elevarse a los 400 y 600 ms. Fuera de una transición, `Depth(50)` coloca la capa 50 DIP hacia el observador. Los hermanos comparten la cámara del contenedor: basta con `Overlay().Child(...Depth(40), ...Depth(-30))`, sin exigir un giro. La capa más cercana recibe la pintura y la interacción. Los paneles estáticos opacos bloquean los clics sobre capas proyectadas que cubren; los transparentes no. Evita que sus planos se crucen. Un editor nativo mantiene plano su grupo.
+
+## 7. Voltear y animar
+
+```csharp
+sealed class Caras
+{
+    public FluentElement Build() => VStack(
+        Card("producto").Child(UI.Text("Frente")).Back(UI.Text("Reverso")).FlipOnClick(),
+        Panel("sello").Size(64, 64).Translate(y: Motion.PingPong(0, -6, 1)),
+        UI.Cube(72).Rotate(x: 18).Rotate(y: Motion.Loop(0, 360, 6)));
+}
+```
+
+Usa `FlipOnHover()` para mostrar la otra cara al entrar y volver al salir. `Flipped(true)` selecciona el reverso al componer. El cubo acepta seis vistas opcionales en orden frontal, derecha, trasera, izquierda, superior e inferior. Los ciclos de `Motion` se expresan en segundos.
+
+## 8. Ilustrar en el espacio local
+
+Para una ilustración completa usa `Panel("arte").Image("arte.svg", ImageFit.Contain)`. En `Shapes`, las medidas están en DIP. `X(50)` y `Y(50)` señalan el centro. `Radius(10)` calcula el 10 % del lado corto. `Animate(seconds: 2)` activa el reloj y repite el progreso de 0 a 1. Un dibujo estático no necesita reloj.
+
+```csharp
+sealed class Insignia
+{
+    public FluentElement Build() => VStack(
+        Panel("insignia").Size(160, 100).Animate(seconds: 2).Shapes(d =>
+            d.Gradient(0, 0, d.Width, d.Height, "#154666", "#097C75", radius: 12)
+             .Circle(d.X(50), d.Y(50), d.Radius(18), "#FFFFFF")
+             .Arc(d.X(50), d.Y(50), 24, -90, 360 * d.Progress, "#81F4ED", 3)
+             .Curve(10, 80, 20, 60, 30, 80).Text("A", 75, 55, 14, "#154666")),
+        Panel("marca").Size(64, 64).Shapes(d => d.Path("M8 8 L56 32 L8 56 Z", "#097C75")),
+        Panel("libre").Size(80, 32).Draw(d =>
+            d.DrawLabel("Atlas", 4, 22, 14, SkiaSharp.SKColors.Teal)));
+}
+```
+
+`Svg("arte.svg", 0, 0, 40, 40)` admite un archivo local dentro de Shapes y conserva su relación de aspecto. Si falta el archivo, no dibuja; llama a `renderer.InvalidateImage(ruta)` cuando lo reemplaces. Los trazados SVG constantes entregados a `Path(...)` se conservan en una caché acotada: usa el mismo texto para ilustraciones que se repiten. `Draw` permite usar el lienzo de Skia directamente. En ambos casos `ElapsedSeconds` da el tiempo de animación y `Progress` la fracción del ciclo actual.

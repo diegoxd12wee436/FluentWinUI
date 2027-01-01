@@ -82,7 +82,7 @@ internal sealed class TextScenario
             }
             else
             {
-                var table = FluentElement.Panel("table").VStack(0);
+                var table = FluentElement.Panel("table").Margin(24).VStack(0);
                 for (int i = 0; i < Count; i += 2)
                 {
                     var row = FluentElement.Panel($"row{i}").Size(Width * 2, Height).HStack(0);

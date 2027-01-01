@@ -36,6 +36,7 @@ public partial class FluentElement
 
     public FluentElement Background(string color)
     {
+        _compactCardBackground = false;
         _background = UiColor.Parse(color);
         _backgroundToken = null;
         _gradient = null;
@@ -46,6 +47,7 @@ public partial class FluentElement
 
     public FluentElement Background(ThemeColor color)
     {
+        _compactCardBackground = false;
         _backgroundToken = RequireThemeColor(color);
         _background = null;
         _gradient = null;
@@ -57,6 +59,7 @@ public partial class FluentElement
     /// <summary>Reads the solid background color when the element is drawn.</summary>
     public FluentElement Background(Func<UiColor> color)
     {
+        _compactCardBackground = false;
         ArgumentNullException.ThrowIfNull(color);
         _paintBackground = color;
         _background = null;
@@ -223,6 +226,7 @@ public partial class FluentElement
             ShadowLayers = layers,
             LayerColors = layers is not null && Array.Exists(layers, static s => s.Token.HasValue) ? new(layers) : null,
             Backdrop = _backdrop,
+            ThemedGlass = _themedGlass,
             HoverElevation = _hoverElevation,
             Image = _image,
             Icon = _icon

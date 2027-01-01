@@ -8,11 +8,18 @@ public sealed partial class RenderScene
     private RenderNode? _hoveredCard;
     private long _frameTime;
 
-    public bool HasActiveAnimations => HasInteractionAnimations || _hasPaintMotion;
+    public bool HasActiveAnimations => HasInteractionAnimations || _hasPaintMotion || _planesAnimating;
 
     private bool HasInteractionAnimations => _transitions.Count > 0 || _ripple is not null || _toggleAnimations.Count > 0;
 
     public void AdvanceAnimations()
+    {
+        if (_planesAnimating) SamplePlanes(_clock.GetTimestamp(), true);
+        AdvanceInteractions();
+    }
+
+    // The host samples geometry once inside BeginPaintMotionFrame.
+    internal void AdvanceInteractions()
     {
         if (!HasInteractionAnimations)
             return;

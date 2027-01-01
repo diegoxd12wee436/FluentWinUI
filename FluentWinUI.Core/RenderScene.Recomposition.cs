@@ -47,6 +47,10 @@ public sealed partial class RenderScene
         SetActionsAttachedCore(wasAttached);
         InvalidateInputGeometry();
         _boxes.Clear();
+        _planes.Clear();
+        _focusAfterFlip = null;
+        _orderLayers = false;
+        _planesAnimating = _hasPlanes = false;
         _scrollViewports.Clear();
         _scrollbarPaintOrder.Clear();
         _disabledNodes.Clear();
@@ -128,6 +132,12 @@ public sealed partial class RenderScene
                         continue;
                     var row = list.CreateRow(index);
                     state.AddRow(index, row, list.ValidateRowIds);
+                    if (old.VirtualList?.ItemHeight == list.ItemHeight &&
+                        oldState.Measures?.TryGetValue(oldIndex, out var m) == true &&
+                        row.IsVirtualTextRow && row.Plane is null && oldRow.Text == row.Text &&
+                        oldRow.IntrinsicText == row.IntrinsicText &&
+                        oldRow.Layout == row.Layout && oldRow.Style == row.Style && oldRow.IsButton == row.IsButton)
+                        (state.Measures ??= [])[index] = m;
                     MatchNode(oldRow, row);
                 }
                 (nextVirtualLists ??= []).Add(node, state);

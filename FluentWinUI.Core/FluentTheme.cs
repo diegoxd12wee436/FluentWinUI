@@ -53,7 +53,27 @@ public sealed class FluentPalette
 
     private readonly (UiColor Background, UiColor Text, UiColor Highlight, UiColor HighlightText, UiColor DisabledText)? _contrast;
 
-    private FluentPalette(bool isDark) => IsDark = isDark;
+    private readonly UiColor?[]? _overrides;
+
+    private FluentPalette(bool isDark, UiColor?[]? overrides = null)
+    {
+        IsDark = isDark;
+        _overrides = overrides;
+    }
+
+    /// <summary>Creates an independent palette with one semantic color overridden.</summary>
+    /// <remarks>System high-contrast colors cannot be overridden.</remarks>
+    public FluentPalette With(ThemeColor token, string color) => With(token, UiColor.Parse(color));
+
+    public FluentPalette With(ThemeColor token, UiColor color)
+    {
+        if (!Enum.IsDefined(token)) throw new ArgumentOutOfRangeException(nameof(token));
+        if (IsHighContrast) throw new InvalidOperationException("High-contrast system colors cannot be overridden.");
+        var overrides = _overrides is null ? new UiColor?[Enum.GetValues<ThemeColor>().Max(static x => (int)x) + 1]
+            : (UiColor?[])_overrides.Clone();
+        overrides[(int)token] = color;
+        return new FluentPalette(IsDark, overrides);
+    }
 
     private FluentPalette(UiColor background, UiColor text, UiColor highlight, UiColor highlightText, UiColor disabledText)
         : this(2 * background.Red + 5 * background.Green + background.Blue < 8 * 128)
@@ -71,6 +91,9 @@ public sealed class FluentPalette
     {
         get
         {
+            if (_overrides is { } colors && (uint)token < (uint)colors.Length && colors[(int)token] is { } value)
+                return value;
+
             if (token == ThemeColor.Scrim)
                 return (_contrast?.Background ?? new UiColor(0, 0, 0)) with { Alpha = 153 };
 

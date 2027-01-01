@@ -30,23 +30,6 @@ internal sealed class UpdateScenario
     private string _value = "0";
     private readonly bool _verify = Environment.GetEnvironmentVariable("FLUENT_VERIFY_UPDATES") == "1";
 
-    internal static void CheckPixels(SKCanvas canvas, RenderScene scene, SKColor clear)
-    {
-        var bounds = canvas.DeviceClipBounds;
-        var info = new SKImageInfo(bounds.Width, bounds.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
-        using var local = new SKBitmap(info);
-        using var full = new SKBitmap(info);
-        var surface = canvas.Surface ?? throw new InvalidOperationException("Missing target surface.");
-        if (!surface.ReadPixels(info, local.GetPixels(), info.RowBytes, 0, 0))
-            throw new InvalidOperationException("Incremental readback failed.");
-        using var reference = new SkiaRenderer();
-        canvas.Clear(clear);
-        reference.Draw(canvas, scene);
-        if (!surface.ReadPixels(info, full.GetPixels(), info.RowBytes, 0, 0) ||
-            !local.GetPixelSpan().SequenceEqual(full.GetPixelSpan()))
-            throw new InvalidOperationException("Incremental target differs from full redraw.");
-    }
-
     internal static Window Open(FluentRenderBackend? backend) => new UpdateScenario(backend)._window;
 
     private UpdateScenario(FluentRenderBackend? backend)
@@ -59,7 +42,7 @@ internal sealed class UpdateScenario
         {
             _surface = new() { RenderBackend = backend.Value, RenderProfile = FluentRenderProfile.Performance,
                 Theme = FluentTheme.Light };
-            var table = FluentElement.Panel("table").VStack(0);
+            var table = FluentElement.Panel("table").Margin(24).VStack(0);
             int index = 1;
             for (int y = 0; y < 40; y++)
             {

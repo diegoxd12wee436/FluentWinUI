@@ -100,6 +100,7 @@ internal sealed partial class FluentSurface
     {
         if (IsEditorSource(e.OriginalSource))
         {
+            if (_scene.SetFocusIndicatorVisible(false)) RequestPaintFrame();
             _scene.DismissTooltip();
             return;
         }
@@ -116,9 +117,11 @@ internal sealed partial class FluentSurface
             return;
 
         var previous = _scene.Hovered;
-        if (!_scene.PressPointer((float)point.Position.X, (float)point.Position.Y))
+        var previousVisibleFocus = _scene.VisibleFocus;
+        if (!_scene.PressPointer((float)point.Position.X, (float)point.Position.Y,
+            supportsHover: e.Pointer.PointerDeviceType != PointerDeviceType.Touch))
         {
-            if (previous != _scene.Hovered)
+            if (previous != _scene.Hovered || previousVisibleFocus != _scene.VisibleFocus)
                 RequestFrame();
             return;
         }

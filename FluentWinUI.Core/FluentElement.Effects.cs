@@ -213,13 +213,30 @@ public partial class FluentElement
     public FluentElement Acrylic(double blurAmount = 16, string tint = "#66232A36")
     {
         _backdrop = new(FluentNumber.NonNegative(blurAmount, nameof(blurAmount)), UiColor.Parse(tint));
+        _themedGlass = false;
         return this;
     }
 
-    /// <summary>Applies tinted glass, supplying a border and corner radius only when unset.</summary>
+    /// <summary>Applies glass with the current theme in compact authoring, or the original material in legacy authoring.</summary>
+    public FluentElement Glass() => Glass(16);
+
+    public FluentElement Glass(double blurAmount)
+    {
+        if (!_compactDefaults) return Glass(blurAmount, "#662C4354");
+        float blur = FluentNumber.NonNegative(blurAmount, nameof(blurAmount));
+        ClearImplicitCompactCardFill();
+        _backdrop = new(blur, new UiColor(44, 67, 84, 102));
+        _themedGlass = true;
+        if (_border is null) Border(ThemeColor.Border);
+        if (_radius is null && _cornerRadii is null) BorderRadius(12);
+        return this;
+    }
+
+    /// <summary>Applies explicit tinted glass, supplying a border and corner radius only when unset.</summary>
     public FluentElement Glass(double blurAmount = 16, string tint = "#662C4354")
     {
         Acrylic(blurAmount, tint);
+        if (_compactDefaults) ClearImplicitCompactCardFill();
         if (_border is null)
             Border("#889CC6E3");
         if (_radius is null && _cornerRadii is null)

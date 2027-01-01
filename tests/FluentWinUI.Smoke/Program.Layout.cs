@@ -20,7 +20,7 @@ internal static partial class Program
         CheckBadge(renderer);
         CheckTooltip(renderer);
         var scene = new RenderScene();
-        var grid = FluentElement.Design("grid").Grid(minColumnWidth: 80, gap: 10).Padding(12);
+        var grid = FluentElement.Design("grid").Margin(24).Grid(minColumnWidth: 80, gap: 10).Padding(12);
         string? clicked = null;
         foreach (string id in new[] { "first", "second", "third", "fourth" })
             FluentElement.Design(id).AsButton().Height(36).OnClick(() => clicked = id).Apply(grid);
@@ -85,7 +85,7 @@ internal static partial class Program
             .AtWidth(w => w >= 328, layout => layout.AutoGrid()).Apply(scene);
 
         UiRect Bounds(string id) => FindBox(scene, id).Bounds;
-        scene.Arrange(376, 300, renderer);
+        scene.Arrange(328, 300, renderer);
         foreach (string id in new[] { "auto", "legacy", "adaptive" })
         {
             var a = Bounds(id + "-a");
@@ -93,7 +93,7 @@ internal static partial class Program
             Require(a.Width == 160 && b.Width == 160 && b.X == a.Right + 8 && b.Y == a.Y,
                 "Two automatic columns fit at the exact threshold including the gap.");
         }
-        scene.Arrange(375, 300, renderer);
+        scene.Arrange(327, 300, renderer);
         Require(Bounds("auto-a").Width == 327 && Bounds("auto-b").Y == Bounds("auto-a").Bottom + 8 &&
             Bounds("legacy-b").Y == Bounds("legacy-a").Bottom + 8,
             "One DIP below the threshold both numeric grid forms wrap to one column.");
@@ -135,7 +135,7 @@ internal static partial class Program
         Require(clicked, "The spanning button receives the click.");
 
         var natural = new RenderScene();
-        FluentElement.Panel("auto-height").Grid(columns: "Auto, Auto", rows: "Auto, Auto, *, 2*", gap: 8).Child(
+        FluentElement.Panel("auto-height").Width(272).Grid(columns: "Auto, Auto", rows: "Auto, Auto, *, 2*", gap: 8).Child(
             FluentElement.Panel("first-row").Cell(0, 0).Size(30, 20),
             FluentElement.Panel("auto-span").Cell(0, 0, rowSpan: 2, columnSpan: 2).Size(108, 72),
             FluentElement.Panel("natural-star").Cell(2, 0).Height(18),
@@ -163,7 +163,7 @@ internal static partial class Program
         RequireNear(FindBox(responsive, "third").Bounds.Y - variant.Y, 10, "Column-only grids keep their natural row heights");
 
         var empty = new RenderScene();
-        FluentElement.Panel("empty-grid").Grid(columns: "*", rows: "20, 30", gap: 8).Apply(empty);
+        FluentElement.Panel("empty-grid").Width(112).Grid(columns: "*", rows: "20, 30", gap: 8).Apply(empty);
         empty.Arrange(160, 120, renderer);
         RequireNear(FindBox(empty, "empty-grid").Bounds.Height, 58, "Declared fixed rows exist without children");
 
@@ -284,9 +284,9 @@ internal static partial class Program
             var panel = FluentElement.Panel("badged").Size(100, 36).Badge(badge).Opacity(opacity).Translate(translation, 0)
                 .Child(FluentElement.Panel("cover").Size(100, 36).Background("#FF0000"));
             if (clip)
-                FluentElement.Panel("clip-box").Size(128, 64).Child(panel).Apply(scene);
+                FluentElement.Panel("clip-box").Margin(24).Size(128, 64).Child(panel).Apply(scene);
             else
-                panel.Apply(scene);
+                panel.Margin(24).Apply(scene);
             FluentElement.Button("badge-neighbor").Size(100, 30).Apply(scene);
             scene.Arrange(bitmap.Width, bitmap.Height, renderer);
             return scene;
@@ -405,7 +405,7 @@ internal static partial class Program
         RenderScene ArrangeSquare(double degrees)
         {
             var scene = new RenderScene();
-            FluentElement.Panel("frame").Size(132, 76).HStack(gap: 16)
+            FluentElement.Panel("frame").Margin(24).Size(132, 76).HStack(gap: 16)
                 .Child(
                     FluentElement.Design("square").Size(40, 40).Background("#FF0000")
                         .Rotate(degrees).OnClick(() => { }),
@@ -468,7 +468,7 @@ internal static partial class Program
         FluentElement.Panel("empty-track").Grid("*, 50", gap: 8)
             .Child(FluentElement.Panel("filled-track").Height(10)).Apply(emptyTrack);
         emptyTrack.Arrange(300, 100, renderer);
-        RequireNear(FindBox(emptyTrack, "filled-track").Bounds.Width, 194, "An explicit fixed track survives without a child");
+        RequireNear(FindBox(emptyTrack, "filled-track").Bounds.Width, 242, "An explicit fixed track survives without a child");
 
         var opacity = new RenderScene();
         FluentElement.Panel("fade").Overlay().Size(50, 50).Background("#FFFFFF").Opacity(.5)
@@ -478,8 +478,8 @@ internal static partial class Program
         using var canvas = new SKCanvas(bitmap);
         canvas.Clear(SKColors.Black);
         renderer.Draw(canvas, opacity);
-        byte overlap = bitmap.GetPixel(30, 30).Red;
-        byte parentOnly = bitmap.GetPixel(62, 62).Red;
+        byte overlap = bitmap.GetPixel(6, 6).Red;
+        byte parentOnly = bitmap.GetPixel(38, 38).Red;
         Require(overlap is >= 126 and <= 129 && parentOnly == overlap, "Opacity composites overlapping children once as a group");
 
         var carousel = new RenderScene();
@@ -488,7 +488,7 @@ internal static partial class Program
         carousel.Arrange(280, 120, renderer);
         RequireNear(FindBox(carousel, "view").Bounds.Width, 180, "The selected card keeps its minimum width in a compact strip");
         carousel.Arrange(180, 120, renderer);
-        RequireNear(FindBox(carousel, "view").Bounds.Width, 132, "The selected card fits when the strip is narrower than its minimum");
+        RequireNear(FindBox(carousel, "view").Bounds.Width, 180, "The selected card fits when the strip is narrower than its minimum");
     }
 
     private static void CheckCenteredStrip(SkiaRenderer renderer)

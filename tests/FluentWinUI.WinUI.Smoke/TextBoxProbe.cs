@@ -39,7 +39,7 @@ internal static class TextBoxProbe
         var carousel = FluentElement.Panel("carousel").Carousel(() => selection).Visible(carouselVisible).Height(28)
             .Child(UI.Text("Primero", "slide-a"), UI.Text("Segundo", "slide-b"));
         var status = new State<string>("");
-        FluentElement.Panel("form").Opacity(() => formOpacity).Child(name, notes, actions, carousel,
+        FluentElement.Panel("form").Rotate(x: 12, y: 24).Opacity(() => formOpacity).Child(name, notes, actions, carousel,
             UI.Text(status, "status").AutomationName("Estado").Height(20)).Apply(window);
         window.Activate();
         _ = VerifyAsync();
@@ -55,6 +55,8 @@ internal static class TextBoxProbe
                 var editor = FindTextBox(surface, "notes")!;
                 var nameEditor = FindTextBox(surface, "name")!;
                 LayoutBox Box(string id) => surface.ProbeScene.Boxes.ToArray().Single(b => b.Node.Id == id);
+                Require(surface.ProbeScene.FlattenedEditorGroups == 1 && !Box("notes").Node.HasProjection,
+                    "A native editor must keep its entire plane flat.");
                 float center = Box("slide-a").Bounds.X;
                 previewLabel.Value = "Abrir";
                 await WaitForAsync(() => Box("preview").Node.Text == "Abrir");
@@ -93,6 +95,12 @@ internal static class TextBoxProbe
                     "A named clickable panel must expose a focusable button, not static content.");
                 ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)previewPeer.GetPattern(PatternInterface.Invoke)).Invoke();
                 Require(previews == 1, "Invoke must activate the clickable panel once.");
+                previewPeer.SetFocus();
+                await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "preview" &&
+                    surface.ProbeScene.VisibleFocus?.Id == "preview");
+                editor.Focus(FocusState.Pointer);
+                await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "notes" &&
+                    surface.ProbeScene.VisibleFocus is null);
 
                 notes.Text = "Después de montar";
                 notes.Text = "Después de montar";
@@ -134,7 +142,7 @@ internal static class TextBoxProbe
                 Require(ReferenceEquals(clip, editor.Clip) && editor.SelectionStart == 1 && editor.SelectionLength == 3,
                     "A repeated layout must preserve the editor clip and selection.");
                 Require(surface.NavigateTab(false), "Tab from notes failed");
-                await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "save" &&
+                await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "save" && surface.ProbeScene.VisibleFocus?.Id == "save" &&
                     ReferenceEquals(FocusManager.GetFocusedElement(surface.XamlRoot), surface));
                 Require(surface.NavigateTab(false), "Tab from save failed");
                 await WaitForAsync(() => surface.ProbeScene.Focused?.Id == "preview");
@@ -150,26 +158,10 @@ internal static class TextBoxProbe
 #if DEBUG
                 if (!inspect)
                 {
-                    bool failReload = false;
-                    bool newer = false;
-                    surface.SetComposition(() =>
-                    {
-                        surface.Mount(UI.Text(newer ? "New" : "Old", "reload"));
-                        if (newer) surface.ShowPopup(UI.Text("Popup", "reload-popup"), false);
-                        if (failReload) throw new InvalidOperationException("Intentional Hot Reload failure.");
-                    });
-                    await WaitForAsync(() => surface.ProbeScene.Boxes.ToArray().Any(b => b.Node.Id == "reload"));
-                    newer = failReload = true;
-                    surface.RecomposeForTest();
-                    Require(Box("reload").Node.Text == "Old" && !surface.ProbeScene.IsPopupOpen,
-                        "A failed recomposition retains old UI and must not open a staged popup.");
-                    failReload = false;
-                    surface.RecomposeForTest();
-                    await WaitForAsync(() => surface.ProbeScene.Boxes.ToArray().Any(b => b.Node.Id == "reload" && b.Node.Text == "New") &&
-                        surface.ProbeScene.IsPopupOpen);
+                    await CheckReloadAsync(surface);
                 }
 #endif
-                report = $"PASS. Reactive text, carousel, native paint, corners, selection, enabled state, focus and peers. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}.";
+                report = $"PASS. Reactive text, carousel, native plane fallback, corners, selection, enabled state, focus and peers. Initial backend: {initialBackend}. Backend after switching: {window.ActualRenderBackend}. Scale: {surface.XamlRoot.RasterizationScale}.";
             }
             catch (Exception error)
             {
@@ -182,6 +174,77 @@ internal static class TextBoxProbe
                 window.Close();
         }
     }
+
+#if DEBUG
+    // For a real Hot Reload session, run --test-text-box --live-reload and
+    // change this return value to 1, 2 and 3 in sequence without restarting.
+    private static int ReloadRevision() => 0;
+
+    private static async Task CheckReloadAsync(FluentSurface surface)
+    {
+        bool live = Environment.GetCommandLineArgs().Contains("--live-reload");
+        int attempts = 0, clicks = 0, revision = 0, observed = -1, clickedRevision = -1;
+        LayoutBox Box(string id) => surface.ProbeScene.Boxes.ToArray().Single(b => b.Node.Id == id);
+        bool Ready(string id) => surface.ProbeScene.Boxes.ToArray().Any(b => b.Node.Id == id);
+        void Compose()
+        {
+            attempts++;
+            observed = live ? ReloadRevision() : revision;
+            int handlerRevision = observed;
+            var root = FluentElement.Button("reload").Text(observed == 0 ? "Old" : "New")
+                .Width(200).Height(50).Rotate(y: 38).OnClick(() => { clicks++; clickedRevision = handlerRevision; });
+            if (observed == 2) root.Apply(surface);
+            else surface.Mount(root);
+            if (observed != 0) surface.ShowPopup(UI.Text("Popup", "replacement"), false);
+            if (observed is 1 or 2) throw new InvalidOperationException("Intentional Hot Reload failure.");
+        }
+
+        surface.SetComposition(Compose);
+        await WaitForAsync(() => Ready("reload"));
+        Require(surface.FocusElement("reload"), "Projected button must be focusable.");
+        var original = Box("reload");
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(surface)!.GetChildren()
+            .Single(p => p.GetAutomationId() == "reload");
+        Require(original.Node.HasProjection && Math.Abs(peer.GetBoundingRectangle().Width -
+            original.ProjectedBounds.Width * surface.XamlRoot.RasterizationScale) < 1, "Projected UIA bounds.");
+        surface.ShowPopup(FluentElement.Button("prior").Text("Prior").Width(100).Height(30), true);
+        await WaitForAsync(() => Ready("prior"));
+        Require(surface.FocusElement("prior"), "Original popup must be focusable.");
+        var previous = surface.ProbeScene.Focused;
+        for (revision = 1; revision <= 3; revision++)
+        {
+            int before = attempts;
+            if (live)
+            {
+                await File.WriteAllTextAsync(Path.Combine(Path.GetTempPath(), $"FluentWinUI-live-{Environment.ProcessId}.txt"),
+                    revision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                for (int i = 0; observed != revision && i < 1200; i++) await Task.Delay(100);
+            }
+            else
+            {
+                FluentHotReload.UpdateApplication(null);
+                await WaitForAsync(() => observed == revision);
+            }
+            Require(observed == revision && attempts == before + 1, $"Reload {revision} did not run exactly once.");
+            if (revision < 3)
+                Require(Box("reload").Node == original.Node && Box("reload").Node.Text == "Old" &&
+                    surface.ProbeScene.Focused == previous && Ready("prior") && Box("prior").Node == previous &&
+                    surface.ProbeScene.IsPopupOpen && !Ready("replacement"),
+                    $"Failed composition {revision}: focus={surface.ProbeScene.Focused?.Id}, popup={surface.ProbeScene.IsPopupOpen}, " +
+                    $"prior={Ready("prior")}, replacement={Ready("replacement")}, same root={Box("reload").Node == original.Node}");
+        }
+        await WaitForAsync(() => Ready("replacement") && Box("reload").Node.Text == "New");
+        Require(!Ready("prior") && Box("reload").Node != original.Node,
+            "Successful revision must replace the old root and popup.");
+        Require(surface.DismissPopup(), "The replacement popup must close.");
+        Require(surface.FocusElement("reload") && surface.ProbeScene.Focused?.Id == "reload",
+            $"The recovered root must take focus; actual={surface.ProbeScene.Focused?.Id}, popup={surface.ProbeScene.IsPopupOpen}");
+        Require(clicks == 0, $"Unexpected activation before explicit recovery click: {clicks}.");
+        bool activated = surface.ProbeScene.ActivateFocused(FluentKey.Enter);
+        Require(activated && clicks == 1 && clickedRevision == 3,
+            $"Recovered handler: activated={activated}, clicks={clicks}, handlerRevision={clickedRevision}, focus={surface.ProbeScene.Focused?.Id}");
+    }
+#endif
 
     private static TextBox? FindTextBox(DependencyObject parent, string id)
     {

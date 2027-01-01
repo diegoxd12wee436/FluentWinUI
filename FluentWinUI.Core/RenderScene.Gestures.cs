@@ -34,15 +34,13 @@ public sealed partial class RenderScene
 
         public bool AcceptsMotion(float x, float y)
         {
-            float dx = Position((double)x - _startX);
-            float dy = Position((double)y - _startY);
+            if (!TryDelta(_startX, _startY, x, y, out float dx, out float dy)) return false;
             return _dragging || _swiping || MatchesDragAxis(dx, dy) || FindSwipe(dx, dy) is not null;
         }
 
         public bool Move(float x, float y, ElementPointerPosition position)
         {
-            var motion = Track(x, y, position);
-            if (!_dragging)
+            if (!Track(x, y, position, out var motion) || !_dragging)
                 return false;
 
             _node.Drag!.Move(motion);
@@ -51,7 +49,11 @@ public sealed partial class RenderScene
 
         public bool Release(RenderScene scene, float x, float y, ElementPointerPosition position)
         {
-            var motion = Track(x, y, position);
+            if (!Track(x, y, position, out var motion))
+            {
+                Cancel();
+                return true;
+            }
             if (_dragging)
                 _node.Drag!.End?.Invoke(motion);
             if (scene.TryGetVisibleBox(_node, out _) && scene.IsEnabled(_node) &&
@@ -69,10 +71,22 @@ public sealed partial class RenderScene
                 _node.Drag!.Cancel?.Invoke();
         }
 
-        private DragGesture Track(float x, float y, ElementPointerPosition position)
+        // Store scene coordinates through capture. A plane may have moved between samples.
+        private readonly bool TryDelta(float fromX, float fromY, float x, float y, out float dx, out float dy)
         {
-            float dx = Position((double)x - _startX);
-            float dy = Position((double)y - _startY);
+            dx = dy = 0;
+            if (_node.HasProjection &&
+                (!_node.TryUnproject(fromX, fromY, out fromX, out fromY) ||
+                 !_node.TryUnproject(x, y, out x, out y))) return false;
+            dx = Position((double)x - fromX);
+            dy = Position((double)y - fromY);
+            return true;
+        }
+
+        private bool Track(float x, float y, ElementPointerPosition position, out DragGesture motion)
+        {
+            motion = default;
+            if (!TryDelta(_startX, _startY, x, y, out float dx, out float dy)) return false;
             float distance = Distance(dx, dy);
             _dragging |= _node.Drag is { } drag && distance >= drag.Threshold && MatchesDragAxis(dx, dy);
             _swiping |= FindSwipe(dx, dy) is { } swipe && distance >= Math.Min(8, swipe.MinimumDistance);
@@ -83,17 +97,20 @@ public sealed partial class RenderScene
                 _velocityX = _velocityY = 0;
             if ((x != _sampleX || y != _sampleY) && elapsed > TimeSpan.Zero)
             {
-                if (elapsed <= VelocityWindow)
+                if (elapsed <= VelocityWindow &&
+                    TryDelta(_sampleX, _sampleY, x, y, out float sampleDx, out float sampleDy))
                 {
-                    _velocityX = Position(((double)x - _sampleX) / elapsed.TotalSeconds);
-                    _velocityY = Position(((double)y - _sampleY) / elapsed.TotalSeconds);
+                    _velocityX = Position(sampleDx / elapsed.TotalSeconds);
+                    _velocityY = Position(sampleDy / elapsed.TotalSeconds);
                 }
+                else _velocityX = _velocityY = 0;
                 _sampleX = x;
                 _sampleY = y;
                 _sampleTime = now;
             }
 
-            return new(dx, dy, _velocityX, _velocityY, position);
+            motion = new(dx, dy, _velocityX, _velocityY, position);
+            return true;
         }
 
         private bool MatchesDragAxis(float dx, float dy) => _node.Drag?.Axis switch

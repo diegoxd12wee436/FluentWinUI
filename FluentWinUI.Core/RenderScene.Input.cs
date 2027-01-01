@@ -23,9 +23,9 @@ public sealed partial class RenderScene
             return;
 
         HardwareCardsEnabled = enabled;
-        InvalidateNavigation();
+        InvalidateInputGeometry();
         CancelPointer();
-        if (Focused is { } node && !FocusNode(node))
+        if (Focused is { } node && !FocusNodeCore(node))
             ClearFocus();
     }
 
@@ -36,23 +36,26 @@ public sealed partial class RenderScene
         if (!float.IsFinite(x) || !float.IsFinite(y)) return false;
         RememberPointer(x, y);
         _pointerSupportsTooltips = supportsTooltips;
+        bool changed = PlanePointer(x, y, supportsTooltips);
+        if (changed) { InvalidateInputGeometry(); RevalidatePlaneFocus(); }
         bool sliding = false;
         if (_pressed is { Control.Kind: ControlKind.Slider } slider)
         {
-            AdjustPointerSlider(slider, x);
+            if (!slider.TryUnproject(x, y, out float sliderX, out _)) return CancelPointer();
+            AdjustPointerSlider(slider, sliderX);
             if (_customCapture is null)
                 return true;
             sliding = true;
         }
         var hit = HitTest(x, y);
-        bool changed = hit?.Node != _hovered;
+        changed |= hit?.Node != _hovered;
         UpdatePointerTargets(hit, _pressed);
         UpdatePointerTooltip(pointerMoved: true);
         var target = _customCapture ?? _customHover;
         if (_pressed is null || _customCapture is not null)
             changed |= NotifyPointer(target, ElementPointerEventKind.Moved, target?.Node == hit?.Node);
         if (_pointerGesture.Active && _customCapture is { } capture)
-            changed |= _pointerGesture.Move(x, y, LocalPoint(capture.Bounds, x, y));
+            changed |= _pointerGesture.Move(x, y, LocalPoint(capture, x, y));
         return changed || sliding;
     }
 
@@ -60,6 +63,9 @@ public sealed partial class RenderScene
     {
         bool changed = _hovered is not null;
         _pointerInScene = false;
+        bool planeChanged = PlanePointer(0, 0, false);
+        changed |= planeChanged;
+        if (planeChanged) { InvalidateInputGeometry(); RevalidatePlaneFocus(); }
         _hoverTooltipTarget = null;
         if (!_tooltipFromFocus)
             DismissTooltip();
@@ -67,14 +73,19 @@ public sealed partial class RenderScene
         return changed;
     }
 
-    public bool PressPointer(float x, float y)
+    public bool PressPointer(float x, float y) => PressPointer(x, y, _pointerSupportsTooltips);
+
+    internal bool PressPointer(float x, float y, bool supportsHover)
     {
         if (!float.IsFinite(x) || !float.IsFinite(y)) return false;
+        SetFocusIndicatorVisible(false);
         RememberPointer(x, y);
+        _pointerSupportsTooltips = supportsHover;
         DismissTooltip();
         if (IsPopupOpen && _viewport.Contains(x, y) && !ContainsActivePopup(x, y))
             return DismissPopup();
 
+        if (PlanePointer(x, y, supportsHover)) { InvalidateInputGeometry(); RevalidatePlaneFocus(); }
         var hit = HitTest(x, y);
         _customCapture = hit is { } box && (box.Node.PointerHandler is not null || box.Node.HasGestures) ? hit : null;
         _pointerGesture = hit is { Node.HasGestures: true } gestureTarget
@@ -82,10 +93,11 @@ public sealed partial class RenderScene
         UpdatePointerTargets(hit, hit?.Node);
         if (hit is { } target)
         {
-            FocusNode(target.Node);
+            FocusNodeCore(target.Node);
             if (!IsAvailable(target.Node) || !IsEnabled(target.Node) || !IsInPopupScope(target)) return false;
-            StartRipple(target.Node, x, y);
-            AdjustPointerSlider(target.Node, x);
+            if (!target.Node.TryUnproject(x, y, out float planeX, out float planeY)) return CancelPointer();
+            StartRipple(target.Node, planeX, planeY);
+            AdjustPointerSlider(target.Node, planeX);
             NotifyPointer(_customCapture, ElementPointerEventKind.Pressed, true);
         }
         return hit is not null || IsPopupOpen;
@@ -99,6 +111,7 @@ public sealed partial class RenderScene
             return null;
         }
         RememberPointer(x, y);
+        if (PlanePointer(x, y, _pointerSupportsTooltips)) { InvalidateInputGeometry(); RevalidatePlaneFocus(); }
         var hit = HitTest(x, y);
         var pressed = _pressed;
         var capture = _customCapture;
@@ -114,9 +127,9 @@ public sealed partial class RenderScene
                 gesture.Cancel();
                 return null;
             }
-            if (gesture.Release(this, x, y, LocalPoint(box.Bounds, x, y))) return null;
+            if (gesture.Release(this, x, y, LocalPoint(box, x, y))) return null;
         }
-        if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null) ||
+        if (pressed is null || pressed != hit?.Node || (pressed.Control is null && pressed.Click is null && !pressed.CanFlip) ||
             !TryGetInteractiveBox(pressed, out _))
             return null;
         return BindActivation(pressed);
@@ -135,6 +148,9 @@ public sealed partial class RenderScene
     public bool CancelPointer()
     {
         bool changed = _pressed is not null || _hovered is not null || _customCapture is not null;
+        bool planeChanged = PlanePointer(0, 0, false);
+        changed |= planeChanged;
+        if (planeChanged) InvalidateInputGeometry();
         var capture = _customCapture;
         var gesture = _pointerGesture;
         _customCapture = null;
@@ -145,6 +161,7 @@ public sealed partial class RenderScene
         UpdatePointerTargets(null, null);
         NotifyPointer(capture, ElementPointerEventKind.Canceled, false);
         gesture.Cancel();
+        if (planeChanged) RevalidatePlaneFocus();
         return changed;
     }
 
@@ -173,8 +190,42 @@ public sealed partial class RenderScene
             return false;
 
         var (x, y) = _lastPointerPosition;
-        handler(new ElementPointerEvent(kind, LocalPoint(box.Bounds, x, y), isOver) { SceneX = x, SceneY = y });
+        handler(new ElementPointerEvent(kind, LocalPoint(box, x, y), isOver) { SceneX = x, SceneY = y });
         return true;
+    }
+
+    private RenderNode? _focusAfterFlip;
+
+    partial void RefreshPlaneInput()
+    {
+        InvalidateInputGeometry();
+        if (_pointerInScene || _customCapture is not null || _pressed is not null)
+            RefreshPointerAfterLayout();
+        RevalidatePlaneFocus();
+    }
+
+    private void RevalidatePlaneFocus()
+    {
+        if (_focusAfterFlip is { } pending && (Focused != null || FocusNodeCore(pending)))
+            _focusAfterFlip = null;
+        if (Focused is not { } current || FocusNodeCore(current)) return;
+        if (!current.HasProjection) { ClearFocus(); return; }
+        if (current.CanFlip && !current.IsPlaneVisible) _focusAfterFlip = current;
+
+        // Transfer focus once when the currently focused face ceases to be visible.
+        int index = IndexOfNode(current);
+        for (int i = index - 1; i >= 0; --i)
+        {
+            var owner = _boxes[i];
+            if (owner.LastDescendantIndex < index || !owner.Node.CanFlip) continue;
+            if (!owner.Node.IsPlaneVisible) _focusAfterFlip = owner.Node;
+            if (IsFocusable(owner))
+            {
+                Focused = owner.Node;
+                return;
+            }
+        }
+        ClearFocus();
     }
 
     private void RefreshPointerAfterLayout()
@@ -189,8 +240,7 @@ public sealed partial class RenderScene
             {
                 if (box.Node != capture.Node)
                     continue;
-                var visible = box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
-                if (box.IsEnabled && IsInPopupScope(box) && !box.IsHidden && visible.Width > 0 && visible.Height > 0)
+                if (box.IsEnabled && IsInPopupScope(box) && IsExposed(box, box.Bounds))
                     _customCapture = box;
                 break;
             }
@@ -198,7 +248,8 @@ public sealed partial class RenderScene
                 canceled = capture;
         }
 
-        var pressed = canceled is null && _pressed is { } node && IsEnabled(node) && IsAvailable(node) ? node : null;
+        var pressed = canceled is null && _pressed is { } node && IsEnabled(node) && IsAvailable(node) &&
+            (!_hasPlanes || TryGetVisibleBox(node, out _)) ? node : null;
         var canceledGesture = canceled is null ? default : _pointerGesture;
         if (canceled is not null)
             _pointerGesture = default;
@@ -232,21 +283,22 @@ public sealed partial class RenderScene
     {
         InvalidateNavigation();
         _indexedCount = -1;
+        _coverageDirty = true;
     }
 
-    private void BuildHitBlocks(ReadOnlySpan<LayoutBox> boxes)
+    private void BuildHitBlocks(ReadOnlySpan<LayoutBox> boxes, ReadOnlySpan<int> order)
     {
         int count = (boxes.Length + HitBlockSize - 1) / HitBlockSize;
         if (_hitBlocks.Length < count)
             _hitBlocks = new (float, float, float, float)[count];
         for (int i = 0; i < boxes.Length; i += HitBlockSize)
         {
-            var first = boxes[i].Bounds;
+            var first = boxes[order.IsEmpty ? i : order[i]].ProjectedBounds;
             float left = first.X, top = first.Y, right = first.Right, bottom = first.Bottom;
             int end = Math.Min(i + HitBlockSize, boxes.Length);
             for (int j = i + 1; j < end; j++)
             {
-                var b = boxes[j].Bounds;
+                var b = boxes[order.IsEmpty ? j : order[j]].ProjectedBounds;
                 left = Math.Min(left, b.X);
                 top = Math.Min(top, b.Y);
                 right = Math.Max(right, b.Right);
@@ -267,10 +319,12 @@ public sealed partial class RenderScene
     {
         if (!_viewport.Contains(x, y)) return -1;
         var boxes = Boxes;
+        var order = ProjectedOrder;
         // A single pointer refresh during scroll should not build a spatial index.
         bool indexed = boxes.Length >= 128 && _indexedCount != -1;
-        if (indexed && _indexedCount != boxes.Length) BuildHitBlocks(boxes);
+        if (indexed && _indexedCount != boxes.Length) BuildHitBlocks(boxes, order);
         if (_indexedCount == -1) _indexedCount = 0;
+        int opaquePlaneAbove = -1, opaqueFlatAbove = -1;
         for (int i = boxes.Length - 1; i >= 0; i--)
         {
             if (indexed && (i == boxes.Length - 1 || (i + 1) % HitBlockSize == 0))
@@ -282,9 +336,9 @@ public sealed partial class RenderScene
                     continue;
                 }
             }
-            ref readonly var box = ref boxes[i];
-            if (!box.Bounds.Contains(x, y) || box.IsHidden || !IsInPopupScope(box) ||
-                (box.ClipBounds is { } clip && !clip.Contains(x, y))) continue;
+            int index = order.IsEmpty ? i : order[i];
+            ref readonly var box = ref boxes[index];
+            if (!ContainsPoint(box, x, y) || box.IsHidden || !IsInPopupScope(box)) continue;
             var node = box.Node;
             if (box.GpuCard is not null && !HardwareCardsEnabled)
             {
@@ -292,17 +346,81 @@ public sealed partial class RenderScene
                 continue;
             }
             bool cursorTarget = forCursor && (node.TextBox is not null || (box.IsEnabled && node.Cursor is not null));
-            if ((cursorTarget || node.PointerHandler is not null || node.HasGestures || node.Click is not null ||
+            if ((cursorTarget || node.PointerHandler is not null || node.HasGestures || node.Click is not null || node.CanFlip ||
                  node.Style.HoverBackground is not null || node.Style.HoverToken is not null ||
                  (node.IsScrollContainer && IsFocusable(box)) || node.Style.HoverScale != 1 ||
                  node.Style.HoverElevation > 0 || node.IsButton || (includeTooltips && node.TooltipText is not null)) &&
-                (node.ContainsPoint?.Invoke(LocalPoint(box.Bounds, x, y)) ?? true))
-                return box.IsEnabled ? i : -1;
+                (node.ContainsPoint?.Invoke(LocalPoint(box, x, y)) ?? true))
+            {
+                // A parent's own painted descendants are not foreign covers
+                // (a flip card, for example, receives clicks through its face).
+                int last = i + box.LastDescendantIndex - index;
+                return box.IsEnabled && opaquePlaneAbove <= last &&
+                    (!node.HasProjection || opaqueFlatAbove <= last) ? index : -1;
+            }
+            // Preserve 2D's pass-through behavior between ordinary siblings,
+            // but don't hit a projected target through a certified opaque surface.
+            if (_hasPlanes && (node.HasProjection ? opaquePlaneAbove < 0 : opaqueFlatAbove < 0) &&
+                IsOpaquePlaneOccluder(box,index,x,y))
+            {
+                if (node.HasProjection)
+                {
+                    if (opaquePlaneAbove < 0) opaquePlaneAbove = i;
+                }
+                else if (opaqueFlatAbove < 0) opaqueFlatAbove = i;
+            }
         }
 
         return -1;
     }
 
-    private static ElementPointerPosition LocalPoint(UiRect bounds, float x, float y) =>
-        new(Position((double)x - bounds.X), Position((double)y - bounds.Y), bounds.Width, bounds.Height);
+    private bool IsOpaquePlaneOccluder(in LayoutBox box, int sourceIndex, float x, float y)
+    {
+        return CertifiesOpaquePlaneCover(box, sourceIndex) &&
+            (box.Node.HasProjection || RenderNode.Inside(box.Bounds,box.Node.Style.Corners,x,y));
+    }
+
+    private bool CertifiesOpaquePlaneCover(in LayoutBox box, int sourceIndex)
+    {
+        var node = box.Node;
+        if (box.IsHidden || !node.IsPlaneVisible || box.IsPassiveTopLayer ||
+            box.EffectiveOpacity != 1 || node.Paint is not null ||
+            (box.GpuCard is not null && !HardwareCardsEnabled) || !node.Transform.IsIdentity) return false;
+        var style = node.Style;
+        if (style.HoverScale != 1 || style.PressedScale != 1 ||
+            (style.HoverToken is { } ht ? Palette[ht] : style.HoverBackground) is { Alpha: < 255 } ||
+            (style.PressedToken is { } pt ? Palette[pt] : style.PressedBackground) is { Alpha: < 255 }) return false;
+        // A dynamic gradient or custom paint cannot certify opacity cheaply.
+        // A fully opaque backdrop tint is also a certified painted occluder.
+        // The compact theme material is opaque only in system high contrast.
+        bool opaqueBackdrop = style.ThemedGlass ? Palette.IsHighContrast : style.Backdrop.Tint.Alpha == 255;
+        bool opaque = opaqueBackdrop || (style.GradientFill is { } gradient
+            ? !gradient.HasTokens && gradient.Stops.IsOpaque
+            : style.Gradient is { } linear ? linear.Start.Alpha == 255 && linear.End.Alpha == 255
+            : (!box.IsEnabled && node.IsButton ? Palette[ThemeColor.Button] :
+                style.BackgroundToken is { } bt ? Palette[bt] : style.Background).Alpha == 255);
+        if (!opaque) return false;
+        // EffectiveOpacity covers fixed layout opacity. A paint-time opacity
+        // on any ancestor can also make previously opaque pixels translucent.
+        // Conservatively decline such covers without invoking callbacks.
+        if (_hasDynamicOpacityGroups)
+            for (int i = sourceIndex - 1; i >= 0; i--)
+                if (_boxes[i].LastDescendantIndex >= sourceIndex &&
+                    _boxes[i].Node.Paint is { Opacity: not null } or { OpacityMotion: not null })
+                    return false;
+        return true;
+    }
+
+    private static bool ContainsPoint(in LayoutBox box, float x, float y) =>
+        !box.Node.IsPlaneVisible ? false : box.Node.HasProjection ? box.Node.ContainsProjected(x, y) :
+        box.Bounds.Contains(x, y) && (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
+        (box.Node.Layout.CircleDiameter is null || RenderNode.Inside(box.Bounds, box.Node.Style.Corners, x, y));
+
+    private static ElementPointerPosition LocalPoint(in LayoutBox box, float x, float y)
+    {
+        var bounds = box.Bounds;
+        if (box.Node.HasProjection && !box.Node.TryUnproject(x, y, out x, out y))
+            return new(0, 0, bounds.Width, bounds.Height);
+        return new(Position((double)x - bounds.X), Position((double)y - bounds.Y), bounds.Width, bounds.Height);
+    }
 }

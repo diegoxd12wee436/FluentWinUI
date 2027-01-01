@@ -81,7 +81,12 @@ internal static class LauncherProbe
                 Require(scene.FocusNode(node) && scene.Activate(node), $"activate {id}");
                 ContentDialog? Current() => VisualTreeHelper.GetOpenPopupsForXamlRoot(surface.XamlRoot)
                     .Select(p => Find<ContentDialog>(p.Child)).FirstOrDefault(d => d is not null);
-                await WaitAsync(() => Current()?.Title?.ToString() == title, $"open {title}");
+                // The popup can expose its title before WinUI materializes the dialog content.
+                await WaitAsync(() => Current() is { IsLoaded: true } open &&
+                    open.Title?.ToString() == title &&
+                    (id != "Ajustes" || Find<ComboBox>(open) is { IsLoaded: true }) &&
+                    (!confirm || Find<Button>(open, "PrimaryButton") is { IsLoaded: true }),
+                    $"load controls for {title}");
                 var dialog = Current()!;
                 if (id == "Ajustes")
                 {

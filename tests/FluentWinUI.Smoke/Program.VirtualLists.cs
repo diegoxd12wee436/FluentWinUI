@@ -233,7 +233,7 @@ internal static partial class Program
         FluentElement.VirtualList("stripe-list", 50, 42, index =>
             FluentElement.Design(VirtualRowId(index))
                 .Background(index % 2 == 0 ? "#F02020" : "#20E020")
-                .OnClick(() => { })).Size(130, 100).Apply(scene);
+                .OnClick(() => { })).Margin(24).Size(130, 100).Apply(scene);
         scene.Arrange(220, 160, renderer);
         var bounds = scene.ScrollViewports[0].Bounds;
         int x = (int)bounds.X + 6;
@@ -297,7 +297,7 @@ internal static partial class Program
             var row = FluentElement.Panel(VirtualRowId(index)).Padding(6, 12);
             FluentElement.Panel($"marker-{index}").Size(48, 78).Background("#F02020").Apply(row);
             return row;
-        }).Size(170, 150).Apply(scene);
+        }).Margin(24).Size(170, 150).Apply(scene);
         scene.Arrange(240, 220, renderer);
         var viewport = scene.ScrollViewports[0].Bounds;
         Require(scene.ScrollBy(viewport.X + 10, viewport.Y + 2, 70), "A tall row can be scrolled above Y zero.");

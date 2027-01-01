@@ -58,6 +58,7 @@ await CheckGridTemplates();
 await CheckSizeLimits();
 await CheckSiblingIds();
 await CheckAdversarialAnalyzer();
+await CheckCompactFacadeAnalyzer();
 
 foreach (var control in new[] { "Toggle(\"t\")", "UI.Checkbox(\"c\")", "Radio(\"r\")",
     "ValueSlider(\"s\", 10)", "TextBox(\"name\", \"Name\")" })
@@ -731,7 +732,13 @@ static void Build(RenderScene s) {
             ("A25 reassigned delegate is conservative","Action action=async()=>await Task.Yield(); action=Click; s.Mount(Button(\"x\").OnClick(action));","FW0002",false),
             ("A26 named callback observes task","Task Work()=>Task.Delay(1); s.Mount(Button(\"x\").OnClick(Work));","FW0002",false),
             ("A27 explicit IDs distinguish equal labels","s.Mount(VStack(Button(\"Save\",Click,id:\"a\"),Button(\"Save\",Click,id:\"b\")));","FW0010",false),
-            ("A28 typed handler first","s.Mount(Toggle(\"t\").Blur(3).OnClick((Action)(async()=>await Task.Yield())));","FW0002",true)
+            ("A28 typed handler first","s.Mount(Toggle(\"t\").Blur(3).OnClick((Action)(async()=>await Task.Yield())));","FW0002",true),
+            ("Back01 duplicate after Child","s.Mount(Panel().Child(Text(\"x\",id:\"id\")).Back(Text(\"y\",id:\"id\")));","FW0010",true),
+            ("Back02 duplicate before Child","s.Mount(Panel().Back(Text(\"y\",id:\"id\")).Gap(2).Child(Text(\"x\",id:\"id\")));","FW0010",true),
+            ("Back03 replaced face","s.Mount(Panel().Back(Text(\"y\",id:\"id\")).Child(Text(\"x\",id:\"id\")).Back(Text(\"z\",id:\"other\")));","FW0010",false),
+            ("Back04 positional face","s.Mount(Panel().Child(Text(\"x\")).Back(Text(\"y\")));","FW0010",false),
+            ("Back05 duplicates scoped apart","s.Mount(Panel().Child(Panel().Child(Text(\"x\",id:\"id\"))).Back(Text(\"y\",id:\"id\")));","FW0010",false),
+            ("Back06 final duplicate after replacement","s.Mount(VStack(Text(\"x\",id:\"id\")).Back(Text(\"y\",id:\"other\")).Back(Text(\"z\",id:\"id\")));","FW0010",true)
         };
     foreach (var c in cases)
     {
@@ -757,4 +764,58 @@ static void Build(RenderScene s) {
         .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning).ToArray();
     if (matrixErrors.Length != 0) throw new InvalidOperationException(string.Join("\n", matrixErrors.AsEnumerable()));
     Console.WriteLine($"PASS. {cases.Length} adversarial analyzer cases and {controls.Length * modifiers.Length * 2} typed chains.");
+}
+
+
+async Task CheckCompactFacadeAnalyzer()
+{
+    const string good = """
+        using FluentWinUI.Core;
+        using static FluentWinUI.Core.Fluent;
+        public static class CompactValid {
+            public static void Build(RenderScene scene) {
+                HStack(gap:9, Text("One",size:10,color:"#ABCDEF"),
+                    VStack(gap:0,Text("Two",color:ThemeColor.Muted),Button("Save",()=>{})))
+                    .Pad(4).Align(Center,Start).Apply(scene);
+                Checkbox("Check", id:"check").Pad(3).OnChange(v=>{}).Apply(scene);
+            }
+        }
+        """;
+    var goodCompilation = (await template.WithText(SourceText.From(good)).Project.GetCompilationAsync())!;
+    var unexpected = (await goodCompilation.WithAnalyzers([analyzer]).GetAllDiagnosticsAsync())
+        .Where(d=>d.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error).ToArray();
+    if (unexpected.Length != 0) throw new InvalidOperationException(string.Join(Environment.NewLine,unexpected.AsEnumerable()));
+
+    const string invalid = """
+        using FluentWinUI.Core;
+        using static FluentWinUI.Core.Fluent;
+        public static class CompactInvalid {
+            public static void Build(RenderScene scene) {
+                Text("discarded");
+                HStack(gap:-1, Text("x")).Apply(scene);
+                Text("bad",size:0).Apply(scene);
+                Text("bad",color:"#XYZ123").Apply(scene);
+                Overlay(Text("A",id:"same"),Text("B",id:"same")).Apply(scene);
+                VStack(Button("Repeated"),Button("Repeated")).Apply(scene);
+                Panel().Pad(-2).Apply(scene);
+                VStack(Button("a",id:"duplicate").Pad(2), Button("b",id:"duplicate").Align(Center,Start)).Apply(scene);
+                Panel().Child(Text("a",id:"chain")).Pad(2).Child(Text("b",id:"chain")).Apply(scene);
+                var item=Text("capture");
+                VStack(item).Apply(scene);
+                item.Font(12);
+                VStack(Chart("series",1,2).Bars(),Text("label",id:"series")).Apply(scene);
+                var chart=Chart(1,2);
+                VStack(chart).Apply(scene);
+                chart.Line();
+            }
+        }
+        """;
+    var compilation = (await template.WithText(SourceText.From(invalid)).Project.GetCompilationAsync())!;
+    var diagnostics=(await compilation.WithAnalyzers([analyzer]).GetAllDiagnosticsAsync())
+        .Where(d=>d.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error).ToArray();
+    var actual=diagnostics.GroupBy(d=>d.Id).ToDictionary(g=>g.Key,g=>g.Count());
+    var expected=new Dictionary<string,int> { ["FW0001"]=3,["FW0006"]=1,["FW0007"]=2,["FW0008"]=1,["FW0010"]=5 };
+    if(actual.Count!=expected.Count || expected.Any(pair=>!actual.TryGetValue(pair.Key,out int n)||n!=pair.Value))
+        throw new InvalidOperationException("Compact analyzer diagnostics differ:\n"+string.Join(Environment.NewLine,diagnostics.AsEnumerable()));
+    Console.WriteLine("PASS. Compact facade: valid typed examples and 12 exact existing diagnostics, no degradation.");
 }

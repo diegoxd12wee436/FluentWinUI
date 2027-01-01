@@ -17,18 +17,25 @@ public sealed partial class RenderScene
             _paintMotionEnabled = value;
             if (!value)
                 FinishAnimations();
+            if (_hasPlanes) SamplePlanes(_clock.GetTimestamp(), true);
         }
     }
 
     public void BeginPaintMotionFrame()
     {
+        if (_hasPlanes)
+        {
+            _paintMotionTime = _clock.GetTimestamp();
+            SamplePlanes(_paintMotionTime, true);
+        }
         _paintMotionFrame++;
         _hasPaintMotion = false;
     }
 
     public TimeSpan GetPaintMotionElapsed(in LayoutBox box)
     {
-        bool hasMotion = box.Node.Paint is { HasMotion: true } || box.Node.Style.GradientFill is { HasMotion: true } ||
+        if (box.Node.CycleSeconds > 0) box.Node.ElapsedSeconds = 0;
+        bool hasMotion = box.Node.CycleSeconds > 0 || box.Node.Paint is { HasMotion: true } || box.Node.Style.GradientFill is { HasMotion: true } ||
             box.Node.Style.Border is { IsVisible: true, Gradient.HasMotion: true };
         var control = box.Node.Control;
         bool progress = control?.IsProgressIndicator == true;
@@ -53,12 +60,16 @@ public sealed partial class RenderScene
 
         if (!_hasPaintMotion)
         {
-            _paintMotionTime = _clock.GetTimestamp();
+            if (!_hasPlanes) _paintMotionTime = _clock.GetTimestamp();
             _hasPaintMotion = true;
         }
         long start = _paintMotionClocks.TryGetValue(box.Node, out var motion) ? motion.Start : _paintMotionTime;
         _paintMotionClocks[box.Node] = (start, _paintMotionFrame);
-        return _clock.GetElapsedTime(start, _paintMotionTime);
+        var elapsed = _clock.GetElapsedTime(start, _paintMotionTime);
+        if (box.Node.Geometry is { Delay: > 0 } g)
+            elapsed = TimeSpan.FromMilliseconds(Math.Max(0, elapsed.TotalMilliseconds - g.Delay));
+        if (box.Node.CycleSeconds > 0) box.Node.ElapsedSeconds = elapsed.TotalSeconds;
+        return elapsed;
     }
 
     public void EndPaintMotionFrame()

@@ -18,7 +18,13 @@ public sealed partial class RenderScene : IFluentParent
     public FluentPalette Palette
     {
         get => _palette;
-        set => _palette = value ?? throw new ArgumentNullException(nameof(value));
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(_palette, value)) return;
+            _palette = value;
+            if (_hasPlanes) RefreshPlaneInput();
+        }
     }
 
     // Mutations requested from a synchronous cancellation/focus callback run

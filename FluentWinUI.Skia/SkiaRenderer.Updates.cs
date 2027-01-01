@@ -16,7 +16,7 @@ public sealed partial class SkiaRenderer
 
     private GRContext? _retainedContext;
     private SKCanvas? _preservedTarget;
-    private RenderNode? _retainedFocus;
+    private RenderNode? _retainedFocus, _retainedVisualFocus;
     private readonly List<PaintSample> _samples = [];
     private Dictionary<int, long>? _layerVersions;
     private readonly List<int> _rounded = [];
@@ -31,7 +31,7 @@ public sealed partial class SkiaRenderer
         _retained = null;
         _retainedContext = null;
         _preservedTarget = null;
-        _retainedFocus = null;
+        _retainedFocus = _retainedVisualFocus = null;
         _retainedScene = null;
     }
 
@@ -91,9 +91,10 @@ public sealed partial class SkiaRenderer
             if (_retained is null)
                 return false;
         }
+        bool focusChanged = _retainedFocus != scene.Focused || _retainedVisualFocus != scene.VisibleFocus;
         bool reset = _retainedScene != scene || _retainedVersion != scene.LayoutVersion ||
             _retainedEnabledVersion != scene.EnabledVersion ||
-            (_retainedFocus != scene.Focused && !scene.CanRedrawFocus) ||
+            (focusChanged && !scene.CanRedrawFocus) ||
             _retainedClear != clear || _retainedPalette != scene.Palette || _retainedMatrix != matrix;
         _retainedScene = null;
         var canvas = preserveRaster ? target : _retained!.Canvas;
@@ -120,11 +121,12 @@ public sealed partial class SkiaRenderer
                 // frame of a transition, including a leaf that became transparent.
                 var area = Union(current, _previousPaint);
                 // Include both static borders, even when the focus jumps or leaves the scene.
-                if (_retainedFocus != scene.Focused)
+                if (focusChanged)
                 {
                     foreach (ref readonly var box in scene.Boxes)
                     {
-                        if (box.Node != _retainedFocus && box.Node != scene.Focused) continue;
+                        if (box.Node != _retainedFocus && box.Node != scene.Focused &&
+                            box.Node != _retainedVisualFocus && box.Node != scene.VisibleFocus) continue;
                         var b = box.Bounds;
                         area = Union(area, matrix.MapRect(SKRect.Create(b.X, b.Y, b.Width, b.Height)));
                     }
@@ -151,6 +153,7 @@ public sealed partial class SkiaRenderer
         }
         _retainedScene = scene;
         _retainedFocus = scene.Focused;
+        _retainedVisualFocus = scene.VisibleFocus;
         _retainedVersion = scene.LayoutVersion;
         _retainedEnabledVersion = scene.EnabledVersion;
         _retainedClear = clear;
@@ -184,7 +187,7 @@ public sealed partial class SkiaRenderer
             var before = area;
             foreach (int index in _rounded)
             {
-                var b = scene.Boxes[index].Bounds;
+                var b = scene.Boxes[index].ProjectedBounds;
                 var outline = matrix.MapRect(SKRect.Create(b.X, b.Y, b.Width, b.Height));
                 outline.Inflate(2, 2);
                 if (outline.IntersectsWith(area)) area = Union(area, outline);
@@ -205,7 +208,7 @@ public sealed partial class SkiaRenderer
         {
             ref readonly var box = ref boxes[i];
             var node = box.Node;
-            if (box.IsHidden || box.EffectiveOpacity <= 0)
+            if (box.IsHidden || !node.IsPlaneVisible || box.EffectiveOpacity <= 0)
                 continue;
             bool changed = false;
             if (node.Drawing?.Target is IVersionedDrawing drawing)
@@ -219,7 +222,7 @@ public sealed partial class SkiaRenderer
             var elapsed = scene.GetPaintMotionElapsed(box);
             float opacity = box.LayerOpacity * node.ResolvePaintOpacity(elapsed);
             var b = box.Bounds;
-            bool visible = opacity > 0 && b.Width > 0 && b.Height > 0 && box.ClipBounds is not ({ Width: <= 0 } or { Height: <= 0 });
+            bool visible = opacity > 0 && b.Width > 0 && b.Height > 0 && (node.HasProjection || box.ClipBounds is not ({ Width: <= 0 } or { Height: <= 0 }));
             var transform = visible ? node.ResolvePaintTransform(elapsed) : ElementTransform.Identity;
             _samples.Add(new(i, elapsed, transform, opacity));
             if (!visible) continue;
@@ -265,7 +268,7 @@ public sealed partial class SkiaRenderer
                 }
             }
             float opacity = sampled ? sample.Opacity : box.LayerOpacity;
-            if (box.IsHidden || opacity <= 0) continue;
+            if (box.IsHidden || !box.Node.IsPlaneVisible || opacity <= 0) continue;
             bool keepOrigin = !all && opacity < 1;
             if (opacity < 1)
             {

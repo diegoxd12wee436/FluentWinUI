@@ -36,7 +36,7 @@ internal static partial class Program
         Require(!HasBox(scene, "absent") && FindBox(scene, "shown").Bounds.Y < item.Bounds.Bottom,
             "A collapsed responsive element releases its grid placement.");
         scene.Arrange(290, 250, renderer);
-        Require(!HasBox(scene, "narrow-cell") && observedWidth == 222 && calls == 2,
+        Require(!HasBox(scene, "narrow-cell") && observedWidth == 270 && calls == 2,
             "The condition sees the reduced parent content width after padding.");
     }
 
@@ -63,7 +63,7 @@ internal static partial class Program
             FindBox(scene, "first-variant").Bounds.Right,
             "The default grid resumes between breakpoints.");
 
-        scene.Arrange(350, 200, renderer);
+        scene.Arrange(302, 200, renderer);
         var stackedFirst = FindBox(scene, "first-variant");
         var stackedSecond = FindBox(scene, "second-variant");
         Require(stackedSecond.Bounds.X == stackedFirst.Bounds.X && stackedSecond.Bounds.Y == stackedFirst.Bounds.Bottom + 9,
@@ -80,7 +80,7 @@ internal static partial class Program
 
         foreach (var width in new[] { 413, 414, 415, 693, 694, 695 })
         {
-            scene.Arrange(width + 156, 700, renderer);
+            scene.Arrange(width + 108, 700, renderer);
             Require(HasBox(scene, "expedition-status") == (width >= 414) &&
                 HasBox(scene, "pilot-card") == (width >= 694), "Cantera uses the inner width at each breakpoint.");
         }
@@ -94,17 +94,17 @@ internal static partial class Program
                 HasBox(alternatives, "full") == (width >= 400), "Complementary width rules must not overlap.");
         }
 
-        scene.Arrange(569, 700, renderer);
+        scene.Arrange(521, 700, renderer);
         Require(!HasBox(scene, "expedition-status") && !HasBox(scene, "pilot-card"),
             "Cantera's compact layout hides both secondary regions.");
-        scene.Arrange(570, 700, renderer);
+        scene.Arrange(522, 700, renderer);
         Require(HasBox(scene, "expedition-status") && !HasBox(scene, "pilot-card"),
             "The expedition status returns at 414 DIPs of header content.");
-        scene.Arrange(849, 700, renderer);
+        scene.Arrange(801, 700, renderer);
         var compactFeature = FindBox(scene, "copper-pass");
         Require(!HasBox(scene, "pilot-card") && compactFeature.Bounds.Width == 693,
             "The compact hero fills the available width below the profile breakpoint.");
-        scene.Arrange(850, 700, renderer);
+        scene.Arrange(802, 700, renderer);
         var wideFeature = FindBox(scene, "copper-pass");
         var profile = FindBox(scene, "pilot-card");
         Require(profile.Bounds.Width == 196 && profile.Bounds.X - wideFeature.Bounds.Right == 13 &&
@@ -113,7 +113,7 @@ internal static partial class Program
 
         var profileButton = FindBox(scene, "open-profile").Node;
         Require(scene.FocusNode(profileButton), "The wide layout can focus the profile card action.");
-        scene.Arrange(849, 700, renderer);
+        scene.Arrange(801, 700, renderer);
         Require(scene.Focused is null && !HasBox(scene, "open-profile") && !scene.Activate(profileButton),
             "When the focused profile card collapses, its action leaves the focus and activation paths.");
         Require(scene.MoveFocus(reverse: false) && scene.Focused?.Id == "Jugar" &&
@@ -123,7 +123,7 @@ internal static partial class Program
         var sidebarProfile = FindBox(scene, "Perfil").Node;
         Require(scene.Activate(sidebarProfile) && profileOpens == 1, "The sidebar profile action remains available.");
 
-        scene.Arrange(850, 700, renderer);
+        scene.Arrange(802, 700, renderer);
         Require(scene.Focused == sidebarProfile && FindBox(scene, "open-profile").Node == profileButton &&
             scene.MoveFocus(reverse: false) && scene.Focused?.Id == "Ajustes" &&
             scene.MoveFocus(reverse: false) && scene.Focused?.Id == "prepare" &&

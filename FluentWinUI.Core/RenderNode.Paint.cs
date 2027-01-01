@@ -2,10 +2,10 @@ namespace FluentWinUI.Core;
 
 internal sealed record PaintBindings(Func<double>? Rotation, Func<(double X, double Y)>? Translation,
     Func<double>? Scale, Func<double>? Opacity, Func<UiColor>? Background, Func<UiColor>? Foreground,
-    Motion? RotationMotion, Motion? ScaleMotion, Motion? OpacityMotion)
+    Motion? RotationMotion, Motion? ScaleMotion, Motion? OpacityMotion, Motion? TranslateX, Motion? TranslateY)
 {
     internal bool HasMotion { get; } = RotationMotion is { IsAnimated: true } || ScaleMotion is { IsAnimated: true } ||
-        OpacityMotion is { IsAnimated: true };
+        OpacityMotion is { IsAnimated: true } || TranslateX is { IsAnimated: true } || TranslateY is { IsAnimated: true };
 }
 
 public sealed partial class RenderNode
@@ -47,6 +47,8 @@ public sealed partial class RenderNode
             transform = transform with { Rotation = (float)(degrees % 360) };
         if (paint.Translation?.Invoke() is { } offset && IsCoordinate(offset.X) && IsCoordinate(offset.Y))
             transform = transform with { TranslationX = (float)offset.X, TranslationY = (float)offset.Y };
+        if (paint.TranslateX is { } mx) transform = transform with { TranslationX = (float)mx.Sample(elapsed) };
+        if (paint.TranslateY is { } my) transform = transform with { TranslationY = (float)my.Sample(elapsed) };
         if ((paint.ScaleMotion?.Sample(elapsed) ?? paint.Scale?.Invoke()) is double factor && factor <= float.MaxValue && (float)factor > 0)
             transform = transform with { ScaleX = (float)factor, ScaleY = (float)factor };
         return transform;

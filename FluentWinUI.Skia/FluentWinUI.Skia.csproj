@@ -4,9 +4,17 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <Authors>diegoxd12wee436</Authors>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/diegoxd12wee436/FluentWinUI</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/diegoxd12wee436/FluentWinUI</PackageProjectUrl>
+    <Description>Renderizador SkiaSharp para escenas declarativas FluentWinUI.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>skia;graphics;csharp;ui</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="../docs/plan/DISTRIBUCION.md" Pack="true" PackagePath="README.md" />
     <ProjectReference Include="..\FluentWinUI.Core\FluentWinUI.Core.csproj" />
     <PackageReference Include="SkiaSharp" Version="4.158.1" />
     <PackageReference Include="Svg.Skia" Version="5.2.5" />

@@ -48,7 +48,8 @@ internal sealed partial class FluentSurface
         {
             var viewport = viewports[i];
             if (viewport.MaximumOffset <= 0 ||
-                (!touch && (viewport.TrackBounds.Width < 6 || !viewport.TrackBounds.Contains(x, y))) ||
+                !viewport.Node.TryUnproject(x, y, out float planeX, out float planeY) ||
+                (!touch && (viewport.TrackBounds.Width < 6 || !viewport.TrackBounds.Contains(planeX, planeY))) ||
                 !_scene.CanScrollAt(viewport, x, y))
                 continue;
             if (!CapturePointer(e.Pointer))
@@ -57,19 +58,20 @@ internal sealed partial class FluentSurface
             float grabOffset = 0;
             if (touch)
             {
-                _scene.PressPointer(x, y);
+                _scene.PressPointer(x, y, supportsHover: false);
             }
             else
             {
                 _scene.CancelPointer();
-                if (_scene.FocusNode(viewport.Node))
+                _scene.SetFocusIndicatorVisible(false);
+                if (_scene.FocusNodeCore(viewport.Node))
                     Focus(Microsoft.UI.Xaml.FocusState.Pointer);
                 var thumb = viewport.ThumbBounds;
-                grabOffset = thumb.Contains(x, y) ? y - thumb.Y : thumb.Height / 2;
-                ScrollThumbTo(viewport, y, grabOffset);
+                grabOffset = thumb.Contains(planeX, planeY) ? planeY - thumb.Y : thumb.Height / 2;
+                ScrollThumbTo(viewport, planeY, grabOffset);
             }
 
-            _scrollGesture = new ScrollGesture(viewport.Node, touch, y, y, grabOffset, Dragging: !touch);
+            _scrollGesture = new ScrollGesture(viewport.Node, touch, x, y, grabOffset, Dragging: !touch);
             _activePointer = e.Pointer.PointerId;
             e.Handled = true;
             RequestFrame();
@@ -88,26 +90,29 @@ internal sealed partial class FluentSurface
         if (gesture is { Touch: true, Dragging: false } && _scene.RoutesTouchToGesture(x, y))
             return false;
 
-        if (_scene.TryGetScrollViewport(gesture.List, out var viewport))
+        if (_scene.TryGetScrollViewport(gesture.List, out var viewport) &&
+            gesture.List.TryUnproject(x, y, out _, out float planeY))
         {
             if (!gesture.Touch)
             {
-                ScrollThumbTo(viewport, y, gesture.ThumbGrabOffset);
+                ScrollThumbTo(viewport, planeY, gesture.ThumbGrabOffset);
             }
-            else if (gesture.Dragging || Math.Abs(y - gesture.StartY) >= TouchDragThreshold)
+            else if (gesture.Dragging ||
+                (gesture.List.TryUnproject(gesture.LastX, gesture.LastY, out _, out float startY) &&
+                 Math.Abs(planeY - startY) >= TouchDragThreshold))
             {
                 if (!gesture.Dragging)
                 {
                     _scene.CancelPointer();
                     RequestFrame();
                 }
-                if (_scene.ScrollFrom(viewport.Node, gesture.LastY - y, out var scrolled))
+                if (_scene.ScrollDragFrom(viewport.Node, gesture.LastX, gesture.LastY, x, y, out var scrolled))
                 {
                     _layoutDirty = true;
                     RequestFrame();
                     gesture = gesture with { List = scrolled! };
                 }
-                _scrollGesture = gesture with { Dragging = true, LastY = y };
+                _scrollGesture = gesture with { Dragging = true, LastX = x, LastY = y };
             }
 
             e.Handled = true;
@@ -138,6 +143,6 @@ internal sealed partial class FluentSurface
         RequestFrame();
     }
 
-    private readonly record struct ScrollGesture(RenderNode List, bool Touch, float StartY, float LastY,
+    private readonly record struct ScrollGesture(RenderNode List, bool Touch, float LastX, float LastY,
         float ThumbGrabOffset, bool Dragging);
 }

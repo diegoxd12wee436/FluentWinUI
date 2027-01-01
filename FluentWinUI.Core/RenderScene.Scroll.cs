@@ -78,11 +78,23 @@ public sealed partial class RenderScene
         return false;
     }
 
+    // Touch deltas are different for each plane in a nested scroll chain.
+    internal bool ScrollDragFrom(RenderNode node, float fromX, float fromY, float x, float y, out RenderNode? scrolled)
+    {
+        int index = FindScrollViewport(node);
+        if (index >= 0 && IsEnabled(node) && IsAvailable(node) &&
+            IsInPopupScope(_boxes[_scrollViewports[index].OwnerBoxIndex]))
+            return TryScrollChain(index, 0, false, out scrolled, (fromX, fromY, x, y));
+        scrolled = null;
+        return false;
+    }
+
     /// <summary>Moves a page in the innermost viewport containing keyboard focus.</summary>
     public bool ScrollFocusedPage(bool forward)
     {
         if (Focused is null)
             return false;
+        SetFocusIndicatorVisible(true);
         for (int boxIndex = 0; boxIndex < _boxes.Count; boxIndex++)
         {
             if (_boxes[boxIndex].Node != Focused)
@@ -122,7 +134,8 @@ public sealed partial class RenderScene
         return -1;
     }
 
-    private bool TryScrollChain(int index, double delta, bool byPage, out RenderNode? scrolled)
+    private bool TryScrollChain(int index, double delta, bool byPage, out RenderNode? scrolled,
+        (float FromX, float FromY, float X, float Y)? touch = null)
     {
         var start = _scrollViewports[index];
         for (int i = index; i >= 0; i--)
@@ -132,6 +145,12 @@ public sealed partial class RenderScene
                 continue;
 
             double distance = byPage ? delta * viewport.Bounds.Height : delta;
+            if (touch is { } drag)
+            {
+                if (!viewport.Node.TryUnproject(drag.FromX, drag.FromY, out _, out float fromY) ||
+                    !viewport.Node.TryUnproject(drag.X, drag.Y, out _, out float toY)) continue;
+                distance = (double)fromY - toY;
+            }
             if (GetScrollPosition(viewport.Node) is { } position &&
                 ScrollTo(viewport.Node, position.Offset + distance))
             {
@@ -151,16 +170,23 @@ public sealed partial class RenderScene
             (uint)viewport.PaintAfterBoxIndex >= (uint)_boxes.Count ||
             viewport.PaintAfterBoxIndex < viewport.OwnerBoxIndex ||
             _boxes[viewport.OwnerBoxIndex].Node != viewport.Node ||
-            !viewport.Bounds.Contains(x, y) || !IsEnabled(viewport.Node) || !IsAvailable(viewport.Node) ||
+            !viewport.Node.TryUnproject(x, y, out float planeX, out float planeY) ||
+            !viewport.Bounds.Contains(planeX, planeY) ||
+            (viewport.Node.HasProjection && !viewport.Node.ContainsProjected(x, y)) ||
+            !IsEnabled(viewport.Node) || !IsAvailable(viewport.Node) ||
             !IsInPopupScope(_boxes[viewport.OwnerBoxIndex]))
             return false;
 
-        for (int i = viewport.PaintAfterBoxIndex + 1; i < _boxes.Count; i++)
+        var order = ProjectedOrder;
+        // A reordered subtree remains contiguous in paint order, but its last child can change.
+        int after = viewport.PaintAfterBoxIndex;
+        if (!order.IsEmpty)
+            after = order.IndexOf(viewport.OwnerBoxIndex) + viewport.PaintAfterBoxIndex - viewport.OwnerBoxIndex;
+        for (int i = after + 1; i < _boxes.Count; i++)
         {
-            var box = _boxes[i];
-            if (!box.IsPassiveTopLayer && !box.IsHidden && box.Bounds.Contains(x, y) &&
-                (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
-                (box.Node.Click is not null || box.EffectiveOpacity > 0 && CoversScrollViewport(box.Node.Style)))
+            var box = _boxes[order.IsEmpty ? i : order[i]];
+            if (!box.IsPassiveTopLayer && !box.IsHidden && ContainsPoint(box, x, y) &&
+                (box.Node.Click is not null || box.Node.CanFlip || box.EffectiveOpacity > 0 && CoversScrollViewport(box.Node.Style)))
                 return false;
         }
         return true;
@@ -201,7 +227,8 @@ public sealed partial class RenderScene
             _virtualLists.Add(node, state);
         }
 
-        var visible = area.Intersect(ancestorClip ?? _viewport).Intersect(_viewport);
+        // Preserve the local slot until the owner and ancestor clips can be projected.
+        var visible = node.InPlaneGroup ? area : area.Intersect(ancestorClip ?? _viewport).Intersect(_viewport);
         bool shown = visible.Width > 0 && visible.Height > 0;
         double viewportEnd = shown ? (double)visible.Bottom - area.Y : area.Height;
         var position = state.Position;
@@ -231,16 +258,25 @@ public sealed partial class RenderScene
                 row.SetActionsAttached(!_bindingsDetached);
             }
 
+            // Realized rows are not part of Children, so propagate the plane
+            // explicitly before arranging/caching their geometry.
+            row.InPlaneGroup |= node.InPlaneGroup;
             float y = Position((double)area.Y + (double)i * definition.ItemHeight - position.Offset);
             var rowArea = new UiRect(area.X, y, area.Width, definition.ItemHeight);
             var rowClip = visible.Intersect(rowArea);
-            if (state.Measures is { } measures && measures.TryGetValue(i, out var cached) &&
+            // Keep the slot clip on the opt-in projection state: 2D LayoutBox
+            // stays unchanged in size and in the fast retained-row path.
+            if (node.InPlaneGroup)
+                (row.Geometry ??= new(row)).SlotClip = rowClip;
+            if (row.Plane is null && state.Measures is { } measures && measures.TryGetValue(i, out var cached) &&
                 cached.Version == version && cached.Text == row.Text && cached.Width == area.Width &&
                 ReferenceEquals(cached.Measurer, textMeasurer))
             {
                 _boxes.Add(new LayoutBox(row, rowArea, cached.Height)
                 {
-                    LastDescendantIndex = _boxes.Count, ClipBounds = rowClip
+                    LastDescendantIndex = _boxes.Count, ClipBounds = rowClip,
+                    PopupRoot = _arrangingPopup,
+                    IsPassiveTopLayer = _arrangingPopup is not null && _arrangingPopup == _tooltipContent
                 });
                 continue;
             }
@@ -258,7 +294,7 @@ public sealed partial class RenderScene
                 rowHeight: aligns ? null : (float)Math.Min(height, definition.ItemHeight),
                 alignmentHeight: aligns ? definition.ItemHeight : null, containerWidth: area.Width);
             // A simple template occupies the whole slot and its content starts at the slot origin.
-            if (version.HasValue && row.IsVirtualTextRow && row.Bindings is null && _boxes.Count == before + 1 && _boxes[before].Bounds == rowArea &&
+            if (version.HasValue && row.Plane is null && row.IsVirtualTextRow && row.Bindings is null && _boxes.Count == before + 1 && _boxes[before].Bounds == rowArea &&
                 row.Cursor is null && row.TooltipText is null && layout.Padding == default &&
                 layout.Margin == default && layout.Width is null && layout.HorizontalAlignment is null &&
                 !aligns && layout.MaximumWidth is null && layout.Visibility == ElementVisibility.Visible &&

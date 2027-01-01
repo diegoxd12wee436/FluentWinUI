@@ -7,6 +7,16 @@ public sealed partial class RenderScene
     private readonly Dictionary<RenderNode, (float From, long Start)> _toggleAnimations = [];
     private (RenderNode Node, float X, float Y, long Start)? _ripple;
     private RenderNode? _focused;
+    private bool _focusVisual = true;
+    /// <summary>Focused element whose keyboard/programmatic indicator is visible.</summary>
+    public RenderNode? VisibleFocus => _focusVisual ? Focused : null;
+    /// <summary>Changes only the indicator; never changes logical focus or FocusChanged.</summary>
+    public bool SetFocusIndicatorVisible(bool visible)
+    {
+        bool changed = _focusVisual != visible && Focused is not null;
+        _focusVisual = visible;
+        return changed;
+    }
 
     public RenderNode? Focused
     {
@@ -30,37 +40,44 @@ public sealed partial class RenderScene
     {
         foreach (var box in _boxes)
             if (box.Node == node)
-                return !box.IsHidden && (HardwareCardsEnabled || box.GpuCard is null);
+                return node.IsPlaneVisible && !box.IsHidden && (HardwareCardsEnabled || box.GpuCard is null);
         return false;
     }
 
     public bool IsInteractive(LayoutBox box) => box.IsEnabled && IsButtonVisible(box);
 
-    public bool IsButtonVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.IsActionable && IsVisible(box, box.Bounds);
+    public bool IsButtonVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.IsActionable && IsExposed(box, box.Bounds);
 
-    public bool IsTextBoxVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.TextBox is not null && IsVisible(box, box.ContentBounds);
+    public bool IsTextBoxVisible(LayoutBox box) => IsInPopupScope(box) && box.Node.TextBox is not null && IsExposed(box, box.ContentBounds);
 
     public bool IsFocusable(LayoutBox box) => TryGetFocusBounds(box, out _);
 
     private bool TryGetFocusBounds(in LayoutBox box, out UiRect bounds)
     {
         bounds = default;
-        if (!box.IsEnabled || box.IsHidden || !IsInPopupScope(box) ||
+        if (!box.IsEnabled || box.IsHidden || !box.Node.IsPlaneVisible || !IsInPopupScope(box) ||
             (!HardwareCardsEnabled && box.GpuCard is not null)) return false;
         var node = box.Node;
         if (node.TextBox is null && !node.IsActionable && !(node.IsScrollContainer &&
             TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0)) return false;
         bounds = FocusBounds(box);
-        return bounds.Width > 0 && bounds.Height > 0;
+        return bounds.Width > 0 && bounds.Height > 0 && !IsCompletelyCovered(box, bounds);
     }
+
+    private bool IsExposed(in LayoutBox box, UiRect bounds) =>
+        IsVisible(box, bounds) && !IsCompletelyCovered(box, VisibleBounds(box, bounds));
 
     private bool IsVisible(LayoutBox box, UiRect bounds)
     {
-        if (box.IsHidden || (!HardwareCardsEnabled && box.GpuCard is not null))
+        if (box.IsHidden || !box.Node.IsPlaneVisible || (!HardwareCardsEnabled && box.GpuCard is not null))
             return false;
-        var visible = bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
+        var visible = VisibleBounds(box, bounds);
         return visible.Width > 0 && visible.Height > 0;
     }
+
+    private UiRect VisibleBounds(in LayoutBox box, UiRect bounds) =>
+        box.Node.HasProjection ? box.ProjectedBounds.Intersect(_viewport) :
+        bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
 
     public bool TryGetInteractiveBox(RenderNode node, out LayoutBox box)
     {
@@ -100,7 +117,7 @@ public sealed partial class RenderScene
         {
             foreach (var candidate in _boxes)
             {
-                if (candidate.Node == node && IsInPopupScope(candidate) && IsVisible(candidate, candidate.Bounds))
+                if (candidate.Node == node && IsInPopupScope(candidate) && IsExposed(candidate, candidate.Bounds))
                 {
                     box = candidate;
                     return true;
@@ -112,6 +129,14 @@ public sealed partial class RenderScene
     }
 
     public bool FocusNode(RenderNode node)
+    {
+        if (!FocusNodeCore(node)) return false;
+        SetFocusIndicatorVisible(true);
+        return true;
+    }
+
+    // Internal revalidation/pointer paths preserve modality.
+    internal bool FocusNodeCore(RenderNode node)
     {
         foreach (var box in _boxes)
         {
@@ -134,6 +159,7 @@ public sealed partial class RenderScene
         if (Focused?.Control is not { ChoiceSelection: { } group } control || control.Kind != kind)
             return false;
 
+        SetFocusIndicatorVisible(true);
         int index = control.ChoiceIndex;
         int step = reverse ? -1 : 1;
         int remaining = group.Options.Length - 1;
@@ -153,7 +179,7 @@ public sealed partial class RenderScene
                 index = 0;
 
             var option = group.Options[index];
-            if (FocusNode(option))
+            if (FocusNodeCore(option))
             {
                 if (Focused == option && TryGetInteractiveBox(option, out _))
                     SetValue(option, option.Control!, 1);
@@ -224,6 +250,7 @@ public sealed partial class RenderScene
     {
         if (!TryGetInteractiveBox(node, out _))
             return;
+        if (node.CanFlip) TryFlip(node);
         if (node.Control is { } control)
         {
             switch (control.Kind)

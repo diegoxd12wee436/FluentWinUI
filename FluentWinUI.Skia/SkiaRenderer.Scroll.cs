@@ -10,7 +10,7 @@ public sealed partial class SkiaRenderer
     public int ReusedRows { get; private set; }
     private byte[] _rowBackdrop = [];
 
-    private readonly record struct RowKey(RenderNode Node, string Text, FluentPalette Palette,
+    private readonly record struct RowKey(ElementStyle Style, bool IsButton, string Text, FluentPalette Palette,
         SKColorType Format, float ScaleX, float ScaleY, float PhaseX, float PhaseY,
         float Width, float Height, float ContentHeight, int PixelsX, int PixelsY);
 
@@ -59,7 +59,10 @@ public sealed partial class SkiaRenderer
                     _rowBackdrop = new byte[first.Length];
                 first.CopyTo(_rowBackdrop);
             }
-            var key = new RowKey(node, node.Text, scene.Palette, pixels.ColorType, matrix.ScaleX, matrix.ScaleY,
+            // Cache only the eligible static row's visual inputs, never its
+            // mounted identity. Equivalent recompositions can reuse pixels
+            // without reusing old actions, focus, or automation state.
+            var key = new RowKey(node.Style, node.IsButton, node.Text, scene.Palette, pixels.ColorType, matrix.ScaleX, matrix.ScaleY,
                 device.Left - area.Left, device.Top - area.Top, b.Width, b.Height, box.ContentHeight,
                 area.Width, area.Height);
             _rowPixels ??= new(64, static image => image.Dispose(), maxWeight: RowPixelBudget,

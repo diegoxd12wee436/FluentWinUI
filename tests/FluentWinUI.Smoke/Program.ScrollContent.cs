@@ -70,11 +70,11 @@ internal static partial class Program
             .Child(FluentElement.Panel("long-content").Height(420)).Apply(auto);
         auto.Arrange(380, 160, renderer);
         var automatic = auto.ScrollViewports[0];
-        Require(automatic.Bounds.Height == 126 && automatic.MaximumOffset == 294,
+        Require(automatic.Bounds.Height == 150 && automatic.MaximumOffset == 270,
             "An automatic viewport uses the remaining height after padding.");
         auto.ScrollTo(automatic.Node, double.PositiveInfinity);
         auto.Arrange(380, 300, renderer);
-        Require(auto.ScrollViewports[0] is { Offset: 154, MaximumOffset: 154 },
+        Require(auto.ScrollViewports[0] is { Offset: 130, MaximumOffset: 130 },
             "Increasing the viewport height clamps an old offset to the new end.");
 
         RenderScene BuildPage()

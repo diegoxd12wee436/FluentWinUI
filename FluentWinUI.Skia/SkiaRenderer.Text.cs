@@ -414,9 +414,42 @@ public sealed partial class SkiaRenderer
                 key.Weight >= TextWeight.Bold && face.FontWeight < (int)TextWeight.Bold,
             SkewX = fileFace is not null && key.Italic && face.FontSlant == SKFontStyleSlant.Upright ? -.2f : 0
         };
+        font = EnsureUsableFont(font, key.Size, (int)key.Weight,
+            key.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright, key.Family);
         var data = new FontData(font);
         _fonts.Add(key, data);
         return data;
+    }
+
+    // Some font managers return a non-null but unusable face (for example,
+    // a font format their native decoder cannot read). Retrying only on bad
+    // metrics preserves all healthy fonts and keeps the hot path cached.
+    private static SKFont EnsureUsableFont(SKFont font, float size, int weight,
+        SKFontStyleSlant slant, string requested)
+    {
+        if (HasUsableMetrics(font)) return font;
+        font.Dispose();
+        foreach (string family in new[] { "Segoe UI", "Arial", "Liberation Sans", "DejaVu Sans", "sans-serif" })
+        {
+            using var face = SKTypeface.FromFamilyName(family, weight, (int)SKFontStyleWidth.Normal, slant);
+            if (face is null) continue;
+            var fallback = new SKFont(face, size) { Edging = SKFontEdging.Antialias };
+            if (HasUsableMetrics(fallback))
+            {
+                Trace.TraceWarning("FluentWinUI font '{0}' has unusable metrics; using '{1}'.", requested, face.FamilyName);
+                return fallback;
+            }
+            fallback.Dispose();
+        }
+        throw new InvalidOperationException(
+            $"No usable system font for '{requested}'. Install a supported TrueType/OpenType font or supply FontFile(path).");
+
+        static bool HasUsableMetrics(SKFont candidate)
+        {
+            var metrics = candidate.Metrics;
+            float ink = metrics.Descent - metrics.Ascent;
+            return float.IsFinite(ink) && ink > 0 && float.IsFinite(candidate.Spacing) && candidate.Spacing > 0;
+        }
     }
 
     private static SKTypeface? ApplyFileFontWeight(SKTypeface face, FontKey key)

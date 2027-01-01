@@ -52,11 +52,12 @@ public partial class FluentElement : IFluentParent
     public static FluentElement Card() => CreateCard(Panel());
     public static FluentElement Card(string id) => CreateCard(Panel(id));
 
-    private static FluentElement CreateCard(FluentElement card)
+    internal static FluentElement CreateCard(FluentElement card, bool gpuCard = true)
     {
         card.Padding(Space.L).Background(ThemeColor.SurfaceRaised).BorderRadius(Radius.Card)
             .Elevation(2).Animate(AnimationCurve.EaseOut);
-        card._isCard = true;
+        card._isCard = gpuCard;
+        if (!gpuCard) card.TextColor(ThemeColor.Text);
         return card;
     }
 
@@ -171,6 +172,8 @@ public partial class FluentElement : IFluentParent
 
     internal RenderNode CreateNode(bool asTemplate = false)
     {
+        ValidateCompactLayout();
+        ValidateBack();
         if (this is FluentTextBox && (_isButton || _click != null || _clickAsync != null || _children?.Count > 0))
             throw new InvalidOperationException("A native text field cannot be a button or a container.");
         if (_radioGroup is { } group)
@@ -178,6 +181,7 @@ public partial class FluentElement : IFluentParent
         if (_tabs is { } tabs)
             return CreateTabs(tabs.Items, tabs.SelectedIndex, tabs.Changed, asTemplate);
         var children = _children?.ToArray() ?? [];
+        if (_back is not null) children = [.. children, _back.CaptureBackIdentity(children)];
         if (!asTemplate)
             for (int i = 0; i < children.Length; i++)
                 children[i] = children[i].CopyForMount();
@@ -189,6 +193,7 @@ public partial class FluentElement : IFluentParent
         {
             AutomationName = _automationName,
             IsSemanticText = IsSemanticText,
+            IntrinsicText = _intrinsicText,
             TooltipText = _tooltipText,
             BadgeText = _badgeText,
             TabIndex = _tabIndex,
@@ -197,11 +202,13 @@ public partial class FluentElement : IFluentParent
             Transition = _transition,
             Layout = _layout,
             Transform = _transform,
+            CycleSeconds = _cycleSeconds,
+            Plane = _plane is null ? null : _plane with { },
             Paint = _paintRotation is null && _paintTranslation is null && _paintScale is null &&
                 _paintOpacity is null && _paintBackground is null && _paintForeground is null &&
-                _rotationMotion is null && _scaleMotion is null && _opacityMotion is null
+                _rotationMotion is null && _scaleMotion is null && _opacityMotion is null && _translateX is null && _translateY is null
                 ? null : new(_paintRotation, _paintTranslation, _paintScale, _paintOpacity, _paintBackground, _paintForeground,
-                    _rotationMotion, _scaleMotion, _opacityMotion),
+                    _rotationMotion, _scaleMotion, _opacityMotion, _translateX, _translateY),
             VirtualList = _virtualList,
             ScrollPosition = _scrolls ? _scrollPosition ?? new ScrollPosition() : null,
             UsesSharedScrollPosition = _scrolls && _scrollPosition is not null,

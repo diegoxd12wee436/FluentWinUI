@@ -14,7 +14,10 @@ public sealed partial class RenderNode
         Bindings = bindings;
         _hasMountedState = click?.Target is FluentAction || bindings?.Text is not null;
         foreach (var child in children)
-            if (child._hasMountedState) { _hasMountedState = true; break; }
+        {
+            _hasMountedState |= child._hasMountedState;
+            SharesChildDepth |= child.Plane is { Depth: not 0 };
+        }
     }
 
     // Only initialized at construction. Uniform rows share these two large values.
@@ -28,6 +31,20 @@ public sealed partial class RenderNode
     // Standalone nodes (e.g. popup content) occupy the first position.
     public string Id => _id ?? "@auto:0";
     internal void SetRowKey(string key) => _id = key;
+    // Back is captured before all front children may have been added. Give
+    // its anonymous root a face-specific stable identity without changing
+    // the reusable template or depending on the number of front children.
+    internal RenderNode CaptureBackIdentity(ReadOnlySpan<RenderNode> front)
+    {
+        string id = _id ?? "@auto:back";
+        foreach (var sibling in front)
+            if (StringComparer.Ordinal.Equals(sibling.Id, id))
+                throw new InvalidOperationException($"An element named '{id}' already exists in this parent. Give the back face a distinct ID.");
+        if (_id is not null) return this;
+        var result = (RenderNode)MemberwiseClone();
+        result._id = id;
+        return result;
+    }
     public string Text { get; internal set; }
     public string DisplayText => Control?.SelectedLabel ?? Text;
     public string? AutomationName
@@ -36,11 +53,12 @@ public sealed partial class RenderNode
         internal init;
     }
     internal bool IsSemanticText { get; init; }
+    internal bool IntrinsicText { get; init; }
     public string? TooltipText { get; internal init; }
     public string? BadgeText { get; internal init; }
     public bool IsButton { get; }
     /// <summary>Participates in button activation without requiring button styling or sizing.</summary>
-    public bool IsActionable => IsButton ||
+    public bool IsActionable => CanFlip || IsButton ||
         (Click is not null && Control is null && ChoiceSelection is null && !IsScrollContainer);
     public bool IsCard { get; internal init; }
     public ElementControl? Control { get; internal set; }
@@ -77,6 +95,9 @@ public sealed partial class RenderNode
     internal RenderNode CopyForMount(ChoiceSelection? group = null)
     {
         var result = (RenderNode)MemberwiseClone();
+        result.Geometry = null;
+        result.InPlaneGroup = false;
+        result._front = null;
         if (AsyncAction is { } action) result.Click = action.Copy().Activate;
         if (ScrollPosition is { } position && !UsesSharedScrollPosition)
             result.ScrollPosition = new ScrollPosition(position.Offset);

@@ -9,7 +9,7 @@ internal static partial class Program
     private static void CheckShadows()
     {
         using var renderer = new SkiaRenderer();
-        var element = FluentElement.Panel("card").Size(112, 70).BorderRadius(13).Background("#FFFFFF")
+        var element = FluentElement.Panel("card").Margin(24).Size(112, 70).BorderRadius(13).Background("#FFFFFF")
             .Shadow("#FF0000", offsetX: -10, offsetY: 3, blur: 3)
             .Shadow("#0000FF", inset: false, offsetX: 10, offsetY: 3, blur: 3)
             .Shadow("#CC000000", inset: true, offsetX: 8, offsetY: 0, blur: 2)
@@ -68,7 +68,7 @@ internal static partial class Program
 
         int retained = renderer.CachedShadowImages;
         var oversized = new RenderScene();
-        FluentElement.Panel("wide").Size(4600, 42).Background("#FFFFFF")
+        FluentElement.Panel("wide").Margin(24).Size(4600, 42).Background("#FFFFFF")
             .Shadow("#000000", inset: true, offsetX: 8, offsetY: 0, blur: 1).Apply(oversized);
         oversized.Arrange(4700, budgetBitmap.Height, renderer);
         budgetCanvas.Clear(SKColors.Transparent);

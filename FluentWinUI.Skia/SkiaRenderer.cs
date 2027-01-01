@@ -9,7 +9,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     private readonly SKPaint _opacityPaint = new();
     private SKPaint? _shapePaint;
     private SKFont? _labelFont;
-    internal SKFont LabelFont => _labelFont ??= new SKFont(SKTypeface.Default, 13);
+    internal SKFont LabelFont => _labelFont ??= EnsureUsableFont(new SKFont(SKTypeface.Default, 13),
+        13, (int)SKFontStyleWeight.Normal, SKFontStyleSlant.Upright, "system default");
     internal SKPaint ShapePaint => _shapePaint ??= new SKPaint
     {
         IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round
@@ -26,7 +27,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         var boxes = scene.Boxes;
         _backdropSlot = 0;
         _rootCanvas = canvas.SaveCount == 1;
-        var scrollbars = scene.ScrollbarPaintOrder;
+        var scrollbars = scene.PaintedScrollbars;
         int nextScrollbar = 0;
         float inheritedOpacity = 1;
         scene.BeginPaintMotionFrame();
@@ -34,7 +35,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         {
             for (int i = 0; i < boxes.Length; i++)
             {
-                ref readonly var box = ref boxes[i];
+                var sorted = scene.ProjectedOrder.IsEmpty ? default : scene.PaintedBox(i);
+                ref readonly var box = ref (scene.ProjectedOrder.IsEmpty ? ref boxes[i] : ref sorted);
                 // Hidden branches cannot paint. Still finish any ancestor layers
                 // and decorations due at the end of the skipped range.
                 if (box.IsHidden && paintTextBox is null && box.LastDescendantIndex > i &&
@@ -47,7 +49,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                     continue;
                 }
                 UiColor? foreground = null;
-                bool visible = !box.IsHidden && box.EffectiveOpacity > 0 && inheritedOpacity > 0;
+                bool visible = box.Node.IsPlaneVisible && !box.IsHidden && box.EffectiveOpacity > 0 && inheritedOpacity > 0;
                 if (visible)
                 {
                     var elapsed = scene.GetPaintMotionElapsed(box);
@@ -63,7 +65,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                         _opacityLayers.Push((i, box.LastDescendantIndex, inheritedOpacity, saved));
                     inheritedOpacity *= dynamicOpacity;
                     visible = inheritedOpacity > 0;
-                    if (visible && (!box.Node.CanCacheRowPixels ||
+                    if (visible && (box.Node.HasProjection || !box.Node.CanCacheRowPixels ||
                         !TryDrawRetainedRow(canvas, scene, box, elapsed)))
                         foreground = DrawClippedBox(canvas, scene, box, elapsed, i);
                 }
@@ -99,13 +101,13 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         ElementTransform? sampledTransform = null)
     {
         var bounds = box.Bounds;
-        var clip = box.ClipBounds;
+        var clip = box.Node.HasProjection ? null : box.ClipBounds;
         if (bounds.Width <= 0 || bounds.Height <= 0 || clip is { Width: <= 0 } or { Height: <= 0 })
             return null;
 
         var transform = sampledTransform ?? box.Node.ResolvePaintTransform(elapsed);
         bool transformed = !transform.IsIdentity;
-        bool restore = clip is not null || transformed;
+        bool restore = clip is not null || transformed || box.Node.HasProjection;
         int saved = restore ? canvas.Save() : 0;
 
         try
@@ -138,9 +140,10 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         }
     }
 
-    private static void ApplyClipAndTransform(SKCanvas canvas, in LayoutBox box, ElementTransform transform)
+    private void ApplyClipAndTransform(SKCanvas canvas, in LayoutBox box, ElementTransform transform)
     {
-        if (box.ClipBounds is { } ancestor)
+        if (box.Node.Geometry is { Flat: false } plane) ApplyPlane(canvas,plane);
+        else if (box.ClipBounds is { } ancestor)
             canvas.ClipRect(SKRect.Create(ancestor.X, ancestor.Y, ancestor.Width, ancestor.Height));
         if (transform.IsIdentity)
             return;
@@ -196,14 +199,14 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             if (scaled) canvas.Scale(scale, scale, rect.MidX, rect.MidY);
 
             DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed);
-            if (box.Node.Drawing is Action<SkiaDrawingContext> draw)
-                DrawCustom(canvas, rect, box.Node, scene, style, draw);
+            if (box.Node.Drawing is Action<SkiaDrawingContext> or Func<ChartDrawing>)
+                DrawCustom(canvas, rect, box.Node, scene, style, box.Node.Drawing);
             var content = box.ContentBounds;
             var labelBounds = SKRect.Create(content.X, content.Y, content.Width, content.Height);
             DrawControl(canvas, rect, box.Node, scene, elapsed, ref labelBounds);
             if (labelBounds.Width > 0 && labelBounds.Height > 0)
                 DrawLabel(canvas, box, labelBounds, style);
-            if (scene.Focused == box.Node)
+            if (scene.VisibleFocus == box.Node)
             {
                 var corners = style.Corners;
                 if (style.Border is { IsVisible: true, Gradient.Kind: GradientKind.Conic } border)
@@ -224,21 +227,25 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     }
 
     private void DrawCustom(SKCanvas canvas, SKRect rect, RenderNode node, RenderScene scene, ElementStyle style,
-        Action<SkiaDrawingContext> draw)
+        Delegate drawing)
     {
         int saved = canvas.Save();
         try
         {
             ClipOutline(canvas, rect, style.Corners);
             canvas.Translate(rect.Left, rect.Top);
-            draw(new SkiaDrawingContext(canvas, rect.Width, rect.Height,
+            var context = new SkiaDrawingContext(canvas, rect.Width, rect.Height,
                 scene.Hovered == node, scene.Pressed == node, scene.Focused == node)
             {
                 Interaction = scene.GetVisualState(node),
+                ElapsedSeconds = node.ElapsedSeconds,
+                Progress = node.Progress,
                 Owner = this,
                 Palette = scene.Palette,
                 Foreground = style.Foreground
-            });
+            };
+            if (drawing.Target is ChartDrawing chart) DrawChart(context, chart);
+            else ((Action<SkiaDrawingContext>)drawing)(context);
         }
         finally
         {
@@ -273,11 +280,16 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     {
         _retained?.Dispose();
         _rowPixels?.Clear();
+        _chartLabels.Clear();
         DisposeTextResources();
         DisposeImages();
         DisposeEffects();
         _paint.Dispose();
         _opacityPaint.Dispose();
+        _nearClip?.Dispose();
+        _shapePaths.Clear();
+        _curves.Clear();
+        _svgPaths.Clear();
         _shapePaint?.Dispose();
         _labelFont?.Dispose();
     }

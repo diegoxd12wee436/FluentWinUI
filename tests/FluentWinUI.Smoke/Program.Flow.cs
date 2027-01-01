@@ -9,7 +9,7 @@ internal static partial class Program
     {
         CheckStackGrowth(renderer);
         var scene = new RenderScene();
-        FluentElement.Panel("flow").Flow(10).Padding(10).Child(
+        FluentElement.Panel("flow").Margin(24).Flow(10).Padding(10).Child(
             FluentElement.Button("fixed").Size(52, 30).Margin(5, 2, 3, 4).FlowGrow(),
             FluentElement.Design("one").MinWidth(40).MaxWidth(70).Height(20).Margin(2, 1, 3, 2)
                 .VAlign(Align.End).FlowGrow(),
@@ -51,7 +51,7 @@ internal static partial class Program
             "Reflow preserves node identity, focus, and keyboard reading order.");
 
         var scroller = new RenderScene();
-        FluentElement.Panel("scroll-flow").Height(30).Scroll(ScrollAxis.Vertical)
+        FluentElement.Panel("scroll-flow").Margin(24).Height(30).Scroll(ScrollAxis.Vertical)
             .VStack().When(width => width >= 80, layout => layout.Flow(5)).Child(
                 FluentElement.Design("scroll-first").Size(40, 20),
                 FluentElement.Design("scroll-second").Size(40, 20).VisibleWhen(width => width >= 80)).Apply(scroller);
@@ -71,7 +71,7 @@ internal static partial class Program
     private static void CheckStackGrowth(SkiaRenderer renderer)
     {
         var scene = new RenderScene();
-        FluentElement.Panel("row").HStack(5).Padding(5).Child(
+        FluentElement.Panel("row").Margin(24).HStack(5).Padding(5).Child(
             FluentElement.Panel("fixed").Size(30, 24).Grow(9),
             FluentElement.Panel("flow-only").MinWidth(20).Height(24).FlowGrow(9),
             FluentElement.Panel("small").Width(min: 30, max: 90).Margin(x: 5).Height(24).Grow(),

@@ -13,8 +13,8 @@ internal static partial class Program
         FluentElement.Panel("frame").Width(min: 200, max: 640).HAlign(Align.Center)
             .Padding(10).Child(FluentElement.Button("action").Size(80, 36).HAlign(Align.End)).Apply(centered);
         CheckCentered(1200, 640);
-        CheckCentered(400, 352);
-        CheckCentered(180, 132);
+        CheckCentered(400, 400);
+        CheckCentered(180, 180);
 
         var sizes = new RenderScene();
         FluentElement.Panel("min").Size(12, 14).MinWidth(65).MinHeight(25).Apply(sizes);
@@ -80,7 +80,7 @@ internal static partial class Program
             FluentElement.Panel("auto-child").Width(175).MaxWidth(90).Height(20),
             FluentElement.Panel("star-child").Height(20)).Apply(autoTrack);
         autoTrack.Arrange(350, 110, renderer);
-        RequireNear(FindBox(autoTrack, "star-child").Bounds.X, 114, "Auto measures the constrained preferred width");
+        RequireNear(FindBox(autoTrack, "star-child").Bounds.X, 90, "Auto measures the constrained preferred width");
 
         var list = new RenderScene();
         FluentElement.VirtualList("list", 100, 44, index =>

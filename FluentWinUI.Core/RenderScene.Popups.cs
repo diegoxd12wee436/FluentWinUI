@@ -45,7 +45,7 @@ public sealed partial class RenderScene
         DetachSubtree(dismissed.Content);
         ClearFocus();
         if (dismissed.PreviousFocus is { } previous)
-            FocusNode(previous);
+            FocusNodeCore(previous);
         CancelPointer();
         PopupChanged?.Invoke(this, EventArgs.Empty);
         return true;
@@ -65,6 +65,16 @@ public sealed partial class RenderScene
         _boxes.RemoveRange(start, _boxes.Count - start);
         _scrollViewports.RemoveAll(viewport => viewport.OwnerBoxIndex >= start);
         _scrollbarPaintOrder.RemoveAll(viewport => viewport.OwnerBoxIndex >= start);
+        if (_hasPlanes)
+        {
+            // The dismissed tail may contain complete plane groups. Retire them
+            // now, not on a later layout, so painting/input cannot sample stale
+            // box indices or leave an invisible popup's animation running.
+            _hasPlanes = false;
+            foreach (ref readonly var box in Boxes)
+                if (box.Node.InPlaneGroup) { _hasPlanes = true; break; }
+            PreparePlanes();
+        }
         _lastTextIndex = -1;
         _regionSafe = null;
         LayoutVersion++;
@@ -77,8 +87,7 @@ public sealed partial class RenderScene
     {
         foreach (var box in _boxes)
         {
-            var visible = box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
-            if (IsInPopupScope(box) && IsVisible(box, box.Bounds) && visible.Contains(x, y))
+            if (IsInPopupScope(box) && IsVisible(box, box.Bounds) && ContainsPoint(box, x, y))
                 return true;
         }
         return false;
@@ -87,7 +96,11 @@ public sealed partial class RenderScene
     private void ArrangePopups(ITextMeasurer? textMeasurer)
     {
         foreach (var popup in _popups)
+        {
+            int start = _boxes.Count;
             ArrangeTopLayer(popup.Content, GetPopupAnchor(popup.Anchor), gap: 0, textMeasurer, popup.Dropdown);
+            if (_boxes.Count != start) RegisterPlanesFrom(start);
+        }
     }
 
     private void ArrangeTopLayer(RenderNode content, UiRect? anchorBounds, float gap, ITextMeasurer? textMeasurer,
@@ -146,7 +159,7 @@ public sealed partial class RenderScene
         foreach (var box in _boxes)
         {
             if (box.Node == anchor && (!requireActiveScope || IsInPopupScope(box)) && IsVisible(box, box.Bounds))
-                return box.Bounds.Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
+                return VisibleBounds(box, box.Bounds);
         }
         return null;
     }

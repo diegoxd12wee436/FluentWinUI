@@ -41,13 +41,14 @@ public sealed partial class RenderScene
     }
 
     private float MeasureSlotHeight(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer, UiRect? clip,
-        bool fillWidth, float? containerWidth = null)
+        bool fillWidth, float? containerWidth = null, bool overlayChild = false, float? rowHeight = null)
     {
         bool wasMeasuring = _measuring;
         _measuring = true;
         try
         {
-            return ArrangeNode(node, slot, textMeasurer, clip, fillWidth, containerWidth: containerWidth).Height;
+            return ArrangeNode(node, slot, textMeasurer, clip, fillWidth, rowHeight: rowHeight,
+                containerWidth: containerWidth, overlayChild: overlayChild).Height;
         }
         finally
         {
@@ -62,6 +63,20 @@ public sealed partial class RenderScene
                 if (node.Layout.VerticalAlignment is not null)
                     return true;
         return false;
+    }
+
+    private static (double Lead, double Gap) JustifySpace(Justify mode, double freeSpace, int count)
+    {
+        if (count == 0 || freeSpace <= 0) return default;
+        return mode switch
+        {
+            Justify.Center => (freeSpace / 2, 0),
+            Justify.End => (freeSpace, 0),
+            Justify.Between when count > 1 => (0, freeSpace / (count - 1)),
+            Justify.Around => (freeSpace / (2 * count), freeSpace / count),
+            Justify.Evenly => (freeSpace / (count + 1d), freeSpace / (count + 1d)),
+            _ => default
+        };
     }
 
     private static double AlignmentOffset(float freeSpace, Align? alignment) => alignment switch

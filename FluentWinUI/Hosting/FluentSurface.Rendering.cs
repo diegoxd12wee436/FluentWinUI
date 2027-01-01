@@ -26,6 +26,36 @@ internal sealed partial class FluentSurface
 #if FLUENT_WINUI_TEST_HOST
     internal long LayoutTicks, DrawTicks, SubmitTicks, ReusedScrollRows;
     internal long UpdatedBoxes, PaintedBoxes, UpdateDrawTicks;
+    internal bool BenchmarkWasPartial { get; private set; }
+    internal long NativeRasterBytes => _pixels?.Length ?? 0;
+    internal bool BenchmarkPaused => _motionClock.Paused;
+
+    internal void VerifyBenchmarkFrame(bool expectPartial)
+    {
+        bool paused = _motionClock.Paused;
+        _motionClock.Pause(true);
+        try
+        {
+            int before = VerifiedUpdates;
+            VerifyNextUpdate = true;
+            PaintBenchmarkFrame();
+            if (BenchmarkWasPartial != expectPartial)
+                throw new InvalidOperationException($"Unexpected damage path, partial = {BenchmarkWasPartial}");
+            if (VerificationError != null || VerifiedUpdates != before + 1)
+                throw new InvalidOperationException(VerificationError ?? "Missing pixel comparison");
+        }
+        finally { _motionClock.Pause(paused); }
+    }
+
+    internal void PaintBenchmarkFrame(bool full = false)
+    {
+        long before = RenderedFrameCount;
+        _fullFrame = full;
+        _damage = default(UiRect);
+        bool painted = _renderBackend == FluentRenderBackend.Gpu ? DrawSelectedGpuFrame() : TryPaintPersistentRaster();
+        if (!painted || RenderedFrameCount != before + 1 || ActualRenderBackend != _renderBackend)
+            throw new InvalidOperationException($"Missing benchmark frame. {GpuSelectionDetail} {LastRenderError}");
+    }
     internal bool VerifyNextUpdate;
     internal long ImageBytes => _renderer?.RasterImageCacheBytes ?? 0;
     internal int VerifiedUpdates;
@@ -42,7 +72,7 @@ internal sealed partial class FluentSurface
 
     internal void SetPageBackground(FluentElement background, BackdropMaterial material)
     {
-        var scene = new RenderScene { Palette = Palette, PaintMotionEnabled = _scene.PaintMotionEnabled };
+        var scene = new RenderScene(_motionClock) { Palette = Palette, PaintMotionEnabled = _scene.PaintMotionEnabled };
         background.Apply(scene);
 #if DEBUG
         if (_pendingComposition is not null)
@@ -372,7 +402,8 @@ internal sealed partial class FluentSurface
 
         ArrangeScene();
         _lastHeavyFrame = Environment.TickCount64;
-        _scene.AdvanceAnimations();
+        _scene.AdvanceInteractions();
+        _pageBackground?.AdvanceInteractions();
         var damage = _fullFrame ? null : _damage;
         _damage = null;
         _fullFrame = false;
@@ -384,6 +415,7 @@ internal sealed partial class FluentSurface
         {
             canvas.Scale(scaleX, scaleY);
 #if FLUENT_WINUI_TEST_HOST
+            BenchmarkWasPartial = false;
             long updateStart = Stopwatch.GetTimestamp();
 #endif
             if (damage is not { } rect || _pageBackground is not null ||
@@ -407,14 +439,17 @@ internal sealed partial class FluentSurface
             }
 #if FLUENT_WINUI_TEST_HOST
             else
+            {
+                BenchmarkWasPartial = true;
                 PaintedBoxes += painted;
+            }
             UpdateDrawTicks += Stopwatch.GetTimestamp() - updateStart;
             if (VerifyNextUpdate)
             {
                 VerifyNextUpdate = false;
                 try
                 {
-                    Tests.UpdateScenario.CheckPixels(canvas, _scene, clearColor);
+                    ProbeCheckPixels(canvas, _scene, clearColor);
                     VerifiedUpdates++;
                 }
                 catch (Exception e) { VerificationError = e.ToString(); }
@@ -432,7 +467,7 @@ internal sealed partial class FluentSurface
         ActualRenderBackend = backend;
         RenderedFrameCount++;
         ScheduleImageTrim();
-        ListenForAnimationFrames(_paintVisible &&
+        ListenForAnimationFrames(_paintVisible && !_motionClock.Paused &&
             (_scene.HasActiveAnimations || _pageBackground?.HasActiveAnimations == true));
     }
 
@@ -526,15 +561,15 @@ internal sealed partial class FluentSurface
     {
         foreach (ref readonly var box in _scene.Boxes)
         {
-            if (box.IsHidden || box.EffectiveOpacity == 0 || !box.Node.Style.Backdrop.HasBlur)
+            if (box.IsHidden || box.EffectiveOpacity == 0 || !box.Node.Style.Backdrop.HasBlur || !box.Node.IsPlaneVisible)
                 continue;
 
-            var bounds = box.Bounds;
+            var bounds = box.Node.HasProjection ? box.ProjectedBounds : box.Bounds;
             float left = Math.Max(bounds.X, 0);
             float top = Math.Max(bounds.Y, 0);
             float right = Math.Min(bounds.Right, width);
             float bottom = Math.Min(bounds.Bottom, height);
-            if (box.ClipBounds is { } clip)
+            if (!box.Node.HasProjection && box.ClipBounds is { } clip)
             {
                 left = Math.Max(left, clip.X);
                 top = Math.Max(top, clip.Y);

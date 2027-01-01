@@ -45,8 +45,12 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
             var element = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentElement");
             if (element == null) return;
             var ui = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.UI");
-            start.RegisterOperationAction(ctx => CheckDiscardedElement(ctx, element, ui), OperationKind.ExpressionStatement);
-            RegisterSiblingIdChecks(start, element, ui);
+            var fluent = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.Fluent");
+            var compactExtensions = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.FluentCompactExtensions");
+            var chartFactory = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.ChartFactory");
+            var chartExtensions = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.ChartExtensions");
+            start.RegisterOperationAction(ctx => CheckDiscardedElement(ctx, element, ui, fluent, chartFactory), OperationKind.ExpressionStatement);
+            RegisterSiblingIdChecks(start, element, ui, fluent, compactExtensions, chartFactory, chartExtensions);
             var responsive = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.ResponsiveLayout");
             var extensions = start.Compilation.GetTypeByMetadataName("FluentWinUI.Skia.SkiaDrawingExtensions");
             RegisterColorChecks(start, element, extensions);
@@ -54,9 +58,11 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
             var scene = start.Compilation.GetTypeByMetadataName("FluentWinUI.Core.RenderScene");
             var page = start.Compilation.GetTypeByMetadataName("FluentWinUI.Hosting.FluentPage");
             var window = start.Compilation.GetTypeByMetadataName("FluentWinUI.Hosting.FluentWindow");
+            var host = start.Compilation.GetTypeByMetadataName("FluentWinUI.Hosting.FluentHost");
+            var hostingExtensions = start.Compilation.GetTypeByMetadataName("FluentWinUI.Hosting.FluentHostingExtensions");
             start.RegisterOperationAction(ctx =>
             {
-                var walker = new CaptureWalker(ctx, element, editor, extensions, ui, scene, page, window);
+                var walker = new CaptureWalker(ctx, element, editor, extensions, ui, fluent, compactExtensions, chartExtensions, scene, page, window, host, hostingExtensions);
                 foreach (var statement in ((IBlockOperation)ctx.Operation).Operations)
                     walker.Visit(statement);
             }, OperationKind.Block);
@@ -85,7 +91,7 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
                     }
                     return;
                 }
-                if (!IsOrDerivesFrom(type, element) && !Same(type, responsive)) return;
+                if (!IsOrDerivesFrom(type, element) && !Same(type, responsive) && !Same(type, fluent) && !Same(type, compactExtensions) && !Same(type, ui)) return;
                 if (SingleLimit(method.Name) is { } limit)
                     CheckChainedLimit(ctx, call, limit, element);
                 if (method.Name is "Width" or "Height" && call.Arguments.Length == 2 &&
@@ -151,6 +157,14 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
                         constant = (double)integer;
                     string? expected = (method.Name, constant) switch
                     {
+                        ("Text", double v) when Same(type, fluent) && argument.Parameter?.Name == "size" &&
+                            !((float)v > 0 && v <= float.MaxValue) => "a positive finite text size",
+                        ("Text", double v) when Same(type, fluent) && argument.Parameter?.Name == "height" &&
+                            !(v >= 0 && v <= float.MaxValue) => "a finite nonnegative layout dimension",
+                        ("HStack" or "VStack", double v) when argument.Parameter?.Name == "gap" &&
+                            !(v >= 0 && v <= float.MaxValue) => "a finite nonnegative gap",
+                        ("Circle", double v) when argument.Parameter?.Name == "diameter" &&
+                            !(v > 0 && v <= float.MaxValue) => "a positive finite diameter",
                         ("Opacity", double v) when !(v >= 0 && v <= 1) => "between 0 and 1",
                         ("Slider" or "ValueSlider", double v) when argument.Parameter?.Name == "step" &&
                             !(v > 0 && v <= double.MaxValue) => "a positive finite step",
@@ -159,7 +173,7 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
                         ("AutoGrid" or "Grid", double v) when argument.Parameter?.Name == "minColumnWidth" &&
                             !(v > 0 && v <= float.MaxValue) => "a positive finite column width",
                         ("Size" or "Width" or "Height" or "MinWidth" or "MinHeight" or "MaxWidth" or "MaxHeight" or
-                            "Grow" or "FlowGrow" or "Padding" or "Margin" or "Gap" or "AutoGrid" or "Grid",
+                            "Grow" or "FlowGrow" or "Padding" or "Pad" or "Margin" or "Gap" or "AutoGrid" or "Grid",
                             double v) when !(v >= 0 && v <= float.MaxValue) => "a finite nonnegative layout dimension",
                         ("BorderRadius" or "Round", double v) when !(v >= 0 && v <= float.MaxValue) =>
                             "a finite nonnegative radius",
@@ -188,7 +202,7 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    private static void CheckDiscardedElement(OperationAnalysisContext context, INamedTypeSymbol element, INamedTypeSymbol? ui)
+    private static void CheckDiscardedElement(OperationAnalysisContext context, INamedTypeSymbol element, INamedTypeSymbol? ui, INamedTypeSymbol? fluent, INamedTypeSymbol? chartFactory)
     {
         var expression = ((IExpressionStatementOperation)context.Operation).Operation;
         if (expression is ISimpleAssignmentOperation { Target: IDiscardOperation } discard)
@@ -212,7 +226,7 @@ public sealed partial class FluentAnalyzer : DiagnosticAnalyzer
             if (current is not IInvocationOperation call) return;
 
             var method = call.TargetMethod;
-            if (method.IsStatic && (Same(method.ContainingType, element) || Same(method.ContainingType, ui)))
+            if (method.IsStatic && (Same(method.ContainingType, element) || Same(method.ContainingType, ui) || Same(method.ContainingType, fluent) || Same(method.ContainingType, chartFactory)))
             {
                 context.ReportDiagnostic(Diagnostic.Create(DiscardedElement, expression.Syntax.GetLocation(), method.Name));
                 return;

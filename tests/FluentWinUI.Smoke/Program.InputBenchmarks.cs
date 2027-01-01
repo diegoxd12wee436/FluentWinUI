@@ -46,10 +46,10 @@ internal static partial class Program
         Run("pointer", i => PointAt(scene, i * 37 % 2000));
         Run("drag", i =>
         {
-            scene.PressPointer(48, 96);
-            scene.MovePointer(90, 96);
+            scene.PressPointer(24, 72);
+            scene.MovePointer(66, 72);
             if (i % 2 == 0) scene.CancelPointer();
-            else scene.ReleasePointer(90, 96);
+            else scene.ReleasePointer(66, 72);
         });
         scene.CancelPointer();
         Run("layout", i => scene.Arrange(848 + i % 2, 688), steps: 128);
@@ -99,7 +99,7 @@ internal static partial class Program
     };
 
     private static void PointAt(RenderScene scene, int i) =>
-        scene.MovePointer(32 + i % 50 * 16, 32 + i / 50 * 16);
+        scene.MovePointer(8 + i % 50 * 16, 8 + i / 50 * 16);
 
     private static string InputTrace(bool rebuild = false)
     {
@@ -120,10 +120,10 @@ internal static partial class Program
         }
         for (int i = 0; i < 8; i++)
         {
-            scene.PressPointer(48, 96);
-            scene.MovePointer(90, 96);
+            scene.PressPointer(24, 72);
+            scene.MovePointer(66, 72);
             if (i % 2 == 0) scene.CancelPointer();
-            else scene.ReleasePointer(90, 96);
+            else scene.ReleasePointer(66, 72);
         }
         output.Flush();
         return Convert.ToHexString(SHA256.HashData(stream.ToArray()));

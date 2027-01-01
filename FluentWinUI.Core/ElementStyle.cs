@@ -47,6 +47,7 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     internal ThemeColor? PressedToken { get; init; }
     internal ThemeColor? BorderToken { get; init; }
     internal bool ThemedFocus { get; init; }
+    internal bool ThemedGlass { get; init; }
     internal ElementShadow[]? ShadowLayers { get; init; }
     internal ShadowPalette? LayerColors { get; init; }
     internal ElementIcon? Icon { get; init; }
@@ -55,7 +56,7 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     {
         if (BackgroundToken is null && ForegroundToken is null && HoverToken is null &&
             PressedToken is null && BorderToken is null && !ThemedFocus && Shadow.Token is null &&
-            LayerColors is null && GradientFill?.HasTokens != true && Border.Gradient?.HasTokens != true)
+            !ThemedGlass && LayerColors is null && GradientFill?.HasTokens != true && Border.Gradient?.HasTokens != true)
             return this;
 
         return this with
@@ -69,7 +70,11 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
             ShadowLayers = LayerColors?.Resolve(palette) ?? ShadowLayers,
             Border = BorderToken is { } border ? Border with { Color = palette[border] } :
                 Border.Gradient is { } gradient ? Border with { Gradient = gradient.Resolve(palette) } : Border,
-            FocusColor = ThemedFocus ? palette[ThemeColor.Focus] : FocusColor
+            FocusColor = ThemedFocus ? palette[ThemeColor.Focus] : FocusColor,
+            Backdrop = ThemedGlass ? new BackdropMaterial(
+                palette.IsHighContrast ? 0 : Backdrop.BlurAmount,
+                palette[ThemeColor.SurfaceRaised] with { Alpha = palette.IsHighContrast ? (byte)255 : (byte)(palette.IsDark ? 144 : 168) })
+                : Backdrop
         };
     }
 }

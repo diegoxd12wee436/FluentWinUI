@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <EnablePriGenTooling>false</EnablePriGenTooling>
+    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <FluentPackageVersion Condition="'$(FluentPackageVersion)' == ''">0.0.0-local</FluentPackageVersion>
+    <DefineConstants Condition="'$(Negative)' == 'true'">$(DefineConstants);NEGATIVE_PACKAGE_TEST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The standard WinUI template pins its SDK build tools. This also avoids
+         minimum-version fallback on the offline test feed. Only one Fluent reference. -->
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
+    <PackageReference Include="FluentWinUI.Hosting.WinUI" Version="$(FluentPackageVersion)" />
+  </ItemGroup>
+</Project>

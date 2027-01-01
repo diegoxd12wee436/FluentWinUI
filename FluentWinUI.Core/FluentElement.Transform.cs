@@ -2,6 +2,15 @@ namespace FluentWinUI.Core;
 
 public partial class FluentElement
 {
+    private double _cycleSeconds;
+
+    /// <summary>Requests frames for a custom drawing, with a repeating cycle in seconds.</summary>
+    public FluentElement Animate(double seconds)
+    {
+        _cycleSeconds = FluentNumber.Positive(seconds, nameof(seconds));
+        return this;
+    }
+
     private ElementTransform _transform = ElementTransform.Identity;
     private Func<double>? _paintRotation;
     private Func<(double X, double Y)>? _paintTranslation;
@@ -46,6 +55,7 @@ public partial class FluentElement
             TranslationX = FluentNumber.Finite(x, nameof(x)),
             TranslationY = FluentNumber.Finite(y, nameof(y))
         };
+        _translateX = _translateY = null;
         _paintTranslation = null;
         return this;
     }
@@ -54,6 +64,7 @@ public partial class FluentElement
     public FluentElement Translate(Func<(double X, double Y)> offset)
     {
         ArgumentNullException.ThrowIfNull(offset);
+        _translateX = _translateY = null;
         _paintTranslation = offset;
         return this;
     }

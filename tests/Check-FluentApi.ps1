@@ -21,6 +21,7 @@ $examples = ($blocks | ForEach-Object { $_.Groups[1].Value }) -join [Environment
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../FluentWinUI.Core/FluentWinUI.Core.csproj" />
+    <ProjectReference Include="../../../FluentWinUI.Skia/FluentWinUI.Skia.csproj" />
     <ProjectReference Include="../../../FluentWinUI.Analyzers/FluentWinUI.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
@@ -55,6 +56,9 @@ static class GuideProbe
             scene.Arrange(800, 1800);
             if (scene.NeedsBindingPoll) throw new InvalidOperationException("Unexpected polling in the guide.");
         }
+        Show(new Capas().Build());
+        Show(new Caras().Build());
+        Show(new Insignia().Build());
         Show(new Inicio().Build());
         if (Node("libro").Text != "Atlas") throw new InvalidOperationException("Missing initial book.");
         Show(new Ficha().Build());

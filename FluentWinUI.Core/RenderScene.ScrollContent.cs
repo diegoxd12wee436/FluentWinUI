@@ -43,7 +43,8 @@ public sealed partial class RenderScene
     private static bool CanRetainScrollRow(RenderNode node)
     {
         var layout = node.Layout;
-        return node.Children.Length == 0 && !node.IsScrollContainer && !node.IsCard &&
+        return !node.InPlaneGroup && node.Plane is null &&
+            node.Children.Length == 0 && !node.IsScrollContainer && !node.IsCard &&
             node.Control is null && node.TextBox is null && node.TabPanelOwner is null &&
             node.Cursor is null && node.TooltipText is null && layout.Rows is null &&
             layout.IsEnabled && layout.ResolveEnabled is null && layout.Opacity == 1 &&
@@ -90,7 +91,9 @@ public sealed partial class RenderScene
 
             position.MaximumOffset = Math.Max(0, (double)extent - viewportHeight);
             position.Offset = Math.Min(position.Offset, position.MaximumOffset);
-            var viewport = (area with { Height = viewportHeight }).Intersect(ancestorClip ?? _viewport).Intersect(_viewport);
+            var viewport = area with { Height = viewportHeight };
+            if (!node.InPlaneGroup)
+                viewport = viewport.Intersect(ancestorClip ?? _viewport).Intersect(_viewport);
             int viewportIndex = _scrollViewports.Count;
             bool visible = viewport.Width > 0 && viewport.Height > 0;
             if (visible)

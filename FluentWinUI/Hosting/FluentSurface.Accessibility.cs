@@ -50,6 +50,7 @@ internal sealed partial class FluentSurface
     {
         if (args.Key == VirtualKey.Escape && _scene.IsPopupOpen)
         {
+            if (_scene.SetFocusIndicatorVisible(true)) RequestPaintFrame();
             if (!args.KeyStatus.WasKeyDown)
             {
                 _scene.DismissPopup();
@@ -82,7 +83,12 @@ internal sealed partial class FluentSurface
     internal bool NavigateTab(bool reverse)
     {
         ArrangeScene();
-        if (!_scene.MoveFocus(reverse)) return false;
+        var previousVisual = _scene.VisibleFocus;
+        if (!_scene.MoveFocus(reverse))
+        {
+            if (previousVisual != _scene.VisibleFocus) RequestPaintFrame();
+            return false;
+        }
         FocusSceneTarget();
         _scene.RequestFocusedTooltip();
         RequestPaintFrame();
@@ -96,6 +102,8 @@ internal sealed partial class FluentSurface
 
         ArrangeScene();
         var key = ToFluentKey(args.Key);
+        if ((key.HasValue || args.Key is VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End) &&
+            _scene.SetFocusIndicatorVisible(true)) RequestPaintFrame();
         if (key is { } custom && TryHandleCustomKey(args, custom))
             return;
         if ((args.Key is VirtualKey.PageUp or VirtualKey.PageDown) &&
@@ -191,6 +199,8 @@ internal sealed partial class FluentSurface
     private UiRect VisibleAutomationBounds(in LayoutBox box)
     {
         var viewport = new UiRect(0, 0, (float)ActualWidth, (float)ActualHeight);
+        if (box.Node.HasProjection)
+            return box.Node.IsPlaneVisible ? box.ProjectedBounds.Intersect(viewport) : default;
         return box.Bounds.Intersect(box.ClipBounds ?? viewport).Intersect(viewport);
     }
 
@@ -309,6 +319,7 @@ internal sealed partial class FluentSurface
             for (int i = first; i < end; i++)
             {
                 ref readonly var box = ref boxes[i];
+                if (!box.Node.IsPlaneVisible) continue;
                 if (box.Node.TabPanelOwner is not null)
                 {
                     i = box.LastDescendantIndex;
@@ -325,7 +336,7 @@ internal sealed partial class FluentSurface
                 if (!surface._scene.IsButtonVisible(box) && !surface._scene.TryGetRadioGroupBox(box.Node, out _) &&
                     !surface._scene.TryGetDropdownBox(box.Node, out _) && !surface._scene.TryGetTabBox(box.Node, out _) &&
                     !surface._scene.TryGetProgressBox(box.Node, out _) && !IsVisibleNamedContent(box.Node) &&
-                    !(box.Node.IsScrollContainer && surface._scene.TryGetScrollViewport(box.Node, out var viewport) && viewport.MaximumOffset > 0))
+                    !(box.Node.IsScrollContainer && surface._scene.TryGetVisibleBox(box.Node, out _) && surface._scene.TryGetScrollViewport(box.Node, out var viewport) && viewport.MaximumOffset > 0))
                     continue;
                 children.Add(PeerFor(box.Node));
             }
@@ -344,7 +355,7 @@ internal sealed partial class FluentSurface
             surface._scene.TryGetDropdownBox(node, out _) ||
             surface._scene.TryGetTabBox(node, out _) ||
             surface._scene.TryGetProgressBox(node, out _) || IsVisibleNamedContent(node) ||
-            (node.IsScrollContainer && surface._scene.TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0);
+            (node.IsScrollContainer && surface._scene.TryGetVisibleBox(node, out _) && surface._scene.TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0);
 
         private bool IsVisibleNamedContent(RenderNode node) => IsNamedContent(node) && surface._scene.TryGetVisibleBox(node, out _);
     }
@@ -445,11 +456,12 @@ internal sealed partial class FluentSurface
                 bounds = surface.VisibleAutomationBounds(box);
                 return bounds.Width > 0 && bounds.Height > 0;
             }
-            if (node.IsScrollContainer && surface._scene.TryGetScrollViewport(node, out var viewport) &&
+            if (node.IsScrollContainer && surface._scene.TryGetVisibleBox(node, out _) && surface._scene.TryGetScrollViewport(node, out var viewport) &&
                 viewport.MaximumOffset > 0)
             {
-                bounds = viewport.Bounds;
-                return true;
+                var owner = surface._scene.Boxes[viewport.OwnerBoxIndex];
+                bounds = owner.Node.HasProjection ? surface.VisibleAutomationBounds(owner) : viewport.Bounds;
+                return bounds.Width > 0 && bounds.Height > 0;
             }
             bounds = default;
             return false;

@@ -21,6 +21,9 @@
     <DefineConstants>$(DefineConstants);FLUENT_WINUI_TEST_HOST</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(FluentWinUITestHost)' == 'true'">
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\ApplyHostScenario.cs" Link="Tests\ApplyHostScenario.cs" />
+    <Page Include="..\tests\FluentWinUI.WinUI.Smoke\ApplyHostProbePage.xaml" Link="Tests\ApplyHostProbePage.xaml" />
+    <Page Include="..\tests\FluentWinUI.WinUI.Smoke\ApplyHostOtherPage.xaml" Link="Tests\ApplyHostOtherPage.xaml" />
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\LauncherProbe.cs" Link="Tests\LauncherProbe.cs" />
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\TextBoxProbe.cs" Link="Tests\TextBoxProbe.cs" />
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\MotionProbe.cs" Link="Tests\MotionProbe.cs" />
@@ -76,7 +79,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.8.0" />
     <PackageReference Include="SkiaSharp.Views.WinUI" Version="4.158.1" />
-    <ProjectReference Include="..\FluentWinUI.Skia\FluentWinUI.Skia.csproj" />
+    <Compile Remove="Hosting/**/*.cs" />
+    <ProjectReference Include="..\FluentWinUI.Hosting.WinUI\FluentWinUI.Hosting.WinUI.csproj" />
     <ProjectReference Include="..\FluentWinUI.Analyzers\FluentWinUI.Analyzers.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishTrimmed;PublishReadyToRun" />

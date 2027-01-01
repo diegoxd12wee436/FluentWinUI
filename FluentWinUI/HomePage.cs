@@ -212,8 +212,13 @@ public sealed partial class HomePage : FluentPage
             .Height(108).Background(ThemeColor.SurfaceInset).Border(ThemeColor.Border).BorderRadius(Radius.Control));
 
     private static string RowLabel(int index) => $"Elemento {index + 1:D6}";
-    private void SelectActivity(int index) =>
-        _ = ObserveSelectionDialogAsync(index);
+    private Task _selectionDialog = Task.CompletedTask;
+
+    private void SelectActivity(int index)
+    {
+        if (_selectionDialog.IsCompleted)
+            _selectionDialog = ObserveSelectionDialogAsync(index);
+    }
 
     private async Task ObserveSelectionDialogAsync(int index)
     {

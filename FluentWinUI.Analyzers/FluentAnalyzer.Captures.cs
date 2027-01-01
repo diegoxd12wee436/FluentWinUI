@@ -14,8 +14,9 @@ public sealed partial class FluentAnalyzer
     // Each block is analyzed independently. Track identities, not names, so reassigning
     // one local does not discard the capture of a different local pointing to the same builder.
     private sealed partial class CaptureWalker(OperationAnalysisContext context, INamedTypeSymbol element,
-        INamedTypeSymbol? editor, INamedTypeSymbol? extensions, INamedTypeSymbol? ui,
-        INamedTypeSymbol? scene, INamedTypeSymbol? page, INamedTypeSymbol? window) : OperationWalker
+        INamedTypeSymbol? editor, INamedTypeSymbol? extensions, INamedTypeSymbol? ui, INamedTypeSymbol? fluent,
+        INamedTypeSymbol? compactExtensions, INamedTypeSymbol? chartExtensions, INamedTypeSymbol? scene, INamedTypeSymbol? page, INamedTypeSymbol? window,
+        INamedTypeSymbol? host, INamedTypeSymbol? hostingExtensions) : OperationWalker
     {
         private sealed class Builder
         {
@@ -99,9 +100,16 @@ public sealed partial class FluentAnalyzer
                 if (Variable(call.Instance, followChain: true) is { } source)
                     Track(source).Capture = call;
             }
-            else if ((method.Name == "Mount" && (Same(method.ContainingType, scene) ||
-                         Same(method.ContainingType, page) || Same(method.ContainingType, window))) ||
-                     (method.Name is "VStack" or "HStack" && method.IsStatic && Same(method.ContainingType, ui)))
+            else if (method.Name is "Apply" or "SetFluentContent" && Same(method.ContainingType, hostingExtensions))
+            {
+                foreach (var argument in call.Arguments)
+                    if (argument.Value.Type is INamedTypeSymbol sourceType && IsOrDerivesFrom(sourceType, element))
+                        CaptureChildren(argument.Value, call);
+            }
+            else if ((method.Name is "Mount" or "SetFluentContent" && (Same(method.ContainingType, scene) ||
+                         Same(method.ContainingType, page) || Same(method.ContainingType, window) || Same(method.ContainingType, host))) ||
+                     (method.Name is "VStack" or "HStack" or "Overlay" && method.IsStatic &&
+                         (Same(method.ContainingType, ui) || Same(method.ContainingType, fluent))))
             {
                 foreach (var argument in call.Arguments)
                     if (argument.Parameter?.Name is "root" or "children")
@@ -168,7 +176,7 @@ public sealed partial class FluentAnalyzer
             if (call.Type is not INamedTypeSymbol result || !IsOrDerivesFrom(result, element)) return null;
             var owner = call.TargetMethod.ContainingType;
             if (IsOrDerivesFrom(owner, element)) return call.Instance;
-            return Same(owner, extensions) && call.TargetMethod.IsExtensionMethod ? call.Arguments[0].Value : null;
+            return (Same(owner, extensions) || Same(owner, compactExtensions) || Same(owner, chartExtensions)) && call.TargetMethod.IsExtensionMethod ? call.Arguments[0].Value : null;
         }
 
         private ISymbol? Variable(IOperation? value, bool followChain = false)

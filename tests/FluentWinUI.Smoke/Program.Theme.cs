@@ -134,6 +134,8 @@ internal static partial class Program
             scene.PressPointer(x, y);
             CheckPixel((int)x, (int)y, palette[ThemeColor.DangerButtonPressed]);
             Require(scene.Focused == danger.Node, "Press gives the styled button focus.");
+            CheckPixel((int)danger.Bounds.X, (int)y, palette[ThemeColor.DangerButtonPressed]);
+            Require(scene.ActivateFocused(FluentKey.Enter, repeat: true), "Keyboard modality restores the focus indicator without repeating activation.");
             CheckPixel((int)danger.Bounds.X, (int)y, palette[ThemeColor.Focus]);
             enabled = false;
             scene.RefreshEnabled();

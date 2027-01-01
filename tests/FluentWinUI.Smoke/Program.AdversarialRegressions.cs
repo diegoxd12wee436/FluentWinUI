@@ -214,7 +214,7 @@ internal static partial class Program
         renderer.Draw(a.Canvas, AdversarialScene(Panel("round").Size(100).BorderRadius(30).Draw(Fill), 160, 160));
         renderer.Draw(b.Canvas, AdversarialScene(Panel("round").Size(100).BorderRadius(30, 30, 30, 30).Draw(Fill), 160, 160));
         using var pa = a.PeekPixels(); using var pb = b.PeekPixels();
-        Require(pa.GetPixelSpan().SequenceEqual(pb.GetPixelSpan()) && pa.GetPixelColor(24, 24).Alpha == 0,
+        Require(pa.GetPixelSpan().SequenceEqual(pb.GetPixelSpan()) && pa.GetPixelColor(0, 0).Alpha == 0,
             "Uniform custom radius clips exactly like four equal radii.");
 
         var scene = AdversarialScene(Button("bad").Size(100).Hover(scale: 1.2)

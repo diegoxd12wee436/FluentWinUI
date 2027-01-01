@@ -3,14 +3,20 @@ namespace FluentWinUI.Core;
 public sealed partial class RenderScene
 {
     /// <summary>Handles Enter and Space after custom key handlers, suppressing automatic repeats.</summary>
-    public bool ActivateFocused(FluentKey key, bool repeat = false) =>
-        key is FluentKey.Enter or FluentKey.Space && Focused is { } node && (repeat || Activate(node));
+    public bool ActivateFocused(FluentKey key, bool repeat = false)
+    {
+        if (key is not (FluentKey.Enter or FluentKey.Space) || Focused is not { } node) return false;
+        SetFocusIndicatorVisible(true);
+        return repeat || Activate(node);
+    }
 
     /// <summary>Runs the focused element's handler, if it registered the key.</summary>
     public bool HandleKey(FluentKey key, bool repeat = false)
     {
-        if (Focused is not { KeyHandlers: { } handlers } node || !IsEnabled(node) || !handlers.TryGetValue(key, out var action))
+        if (Focused is not { KeyHandlers: { } handlers } node || !node.IsPlaneVisible ||
+            !IsEnabled(node) || !handlers.TryGetValue(key, out var action))
             return false;
+        SetFocusIndicatorVisible(true);
         if (!repeat || key is not (FluentKey.Enter or FluentKey.Space or FluentKey.Escape))
             action();
         return true;
@@ -32,6 +38,12 @@ public sealed partial class RenderScene
     }
 
     public bool MoveFocus(bool reverse)
+    {
+        SetFocusIndicatorVisible(true);
+        return MoveFocusCore(reverse);
+    }
+
+    private bool MoveFocusCore(bool reverse)
     {
         int step = reverse ? -1 : 1;
         if (_stableOrder && !IsPopupOpen && _lastStop >= 0 && _stops[_lastStop].Node == Focused)
@@ -118,6 +130,7 @@ public sealed partial class RenderScene
         if (direction is not (FluentKey.Left or FluentKey.Right or FluentKey.Up or FluentKey.Down) ||
             Focused is not { } focused)
             return false;
+        SetFocusIndicatorVisible(true);
         int originIndex = IndexOfNode(focused);
         if (originIndex < 0)
             return false;
@@ -167,8 +180,8 @@ public sealed partial class RenderScene
         return true;
     }
 
-    private UiRect FocusBounds(in LayoutBox box) => (box.Node.TextBox is null ? box.Bounds : box.ContentBounds)
-        .Intersect(box.ClipBounds ?? _viewport).Intersect(_viewport);
+    private UiRect FocusBounds(in LayoutBox box) =>
+        VisibleBounds(box, box.Node.TextBox is null ? box.Bounds : box.ContentBounds);
 
     private static int GetTabIndex(RenderNode node) => node.ResolveTabIndex?.Invoke() ?? node.TabIndex;
 

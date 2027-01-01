@@ -109,6 +109,20 @@ public abstract class FluentControl<T> : FluentElement where T : FluentControl<T
     public new T ShowAtWidth(Func<double, bool> condition) { base.ShowAtWidth(condition); return (T)this; }
     public new T Cursor(CursorKind? kind) { base.Cursor(kind); return (T)this; }
     public new T Gap(double gap) { base.Gap(gap); return (T)this; }
+    public new T Rotate(double? x = null, double? y = null) { base.Rotate(x, y); return (T)this; }
+    public new T Rotate(Motion? x = null, Motion? y = null) { base.Rotate(x, y); return (T)this; }
+    public new T Perspective(double distance) { base.Perspective(distance); return (T)this; }
+    public new T Depth(double dip) { base.Depth(dip); return (T)this; }
+    public new T Delay(double milliseconds) { base.Delay(milliseconds); return (T)this; }
+    public new T Stagger(double milliseconds) { base.Stagger(milliseconds); return (T)this; }
+    public new T Float(double amplitude = 6, double seconds = 2) { base.Float(amplitude, seconds); return (T)this; }
+    public new T RotateOnHover(double? x = null, double? y = null) { base.RotateOnHover(x, y); return (T)this; }
+    public new T Back(FluentElement content) { base.Back(content); return (T)this; }
+    public new T FlipOnHover() { base.FlipOnHover(); return (T)this; }
+    public new T FlipOnClick() { base.FlipOnClick(); return (T)this; }
+    public new T Flipped(bool value = true) { base.Flipped(value); return (T)this; }
+    public new T Translate(Motion? x = null, Motion? y = null) { base.Translate(x, y); return (T)this; }
+    public new T Animate(double seconds) { base.Animate(seconds); return (T)this; }
     public new T Rotate(double degrees) { base.Rotate(degrees); return (T)this; }
     public new T Rotate(Func<double> degrees) { base.Rotate(degrees); return (T)this; }
     public new T Rotate(Motion motion) { base.Rotate(motion); return (T)this; }
@@ -188,6 +202,8 @@ public abstract class FluentControl<T> : FluentElement where T : FluentControl<T
     public new T HoverElevation(double level) { base.HoverElevation(level); return (T)this; }
     public new T Blur(double amount) { base.Blur(amount); return (T)this; }
     public new T Acrylic(double blurAmount = 16, string tint = "#66232A36") { base.Acrylic(blurAmount, tint); return (T)this; }
+    public new T Glass() { base.Glass(); return (T)this; }
+    public new T Glass(double blurAmount) { base.Glass(blurAmount); return (T)this; }
     public new T Glass(double blurAmount = 16, string tint = "#662C4354") { base.Glass(blurAmount, tint); return (T)this; }
     public new T RadialGradient((double X, double Y) center, double radius, params ReadOnlySpan<GradientStop> stops)
     { base.RadialGradient(center, radius, stops); return (T)this; }

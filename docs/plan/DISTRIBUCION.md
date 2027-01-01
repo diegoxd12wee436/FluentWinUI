@@ -44,3 +44,30 @@ host público; ejecutarlas empaquetadas y sin empaquetar. Repetir Raster, GPU
 (incluido fallback), escalado, Hot Reload, foco, accesibilidad, carga de nativos,
 notificaciones y sonda de vida de escenas. Verificar publicación y trimming
 antes de cambiar la solución de la galería. Publicar externamente queda fuera.
+
+
+## Host WinUI separado (candidato local, no publicado)
+
+El ejecutable de galería utiliza ahora la biblioteca `FluentWinUI.Hosting.WinUI`.
+La fuente de Hosting se compila una sola vez (incluida mediante Link en el host).
+El espacio de nombres y firmas se conservan. El proyecto del host es de código
+C# puro: no genera recursos PRI propios. La configuración, recursos, identidad
+y arranque WinUI/MSIX permanecen en el ejecutable consumidor.
+
+El paquete candidato lleva dependencias transitivas `FluentWinUI.Skia` y
+`FluentWinUI.Core` (incluye el analizador), Windows App SDK 2.7.2 y
+SkiaSharp.Views.WinUI 4.158.1. El paquete nativo de Skia trae librerías EGL/GLES
+para RID win-x86, win-x64 y win-arm64; su presencia en el grafo no certifica el
+funcionamiento físico de GPU.
+
+La puerta `tests/Check-HostPackage.ps1` empaqueta las tres bibliotecas en un
+feed local, restaura un consumidor sin referencias a proyectos, compila la API
+normal Window/Page/Grid/UserControl y exige FW0010 en el caso negativo.
+No ejecuta una ventana; el runtime físico, XAML/MSIX, GPU/Raster, UIA y trimming
+requieren validación independiente en Windows.
+El paquete Release no conserva las suscripciones de Hot Reload del build Debug;
+para ello usa la solución fuente Debug. El ejecutable fuente incluye un puente
+de MetadataUpdateHandler hacia el host, pendiente de comprobación física con VS.
+
+La metadata del paquete señala el repositorio y autor; no se ha decidido una
+licencia de distribución. No se publicó en NuGet.org ni se definió release pública.

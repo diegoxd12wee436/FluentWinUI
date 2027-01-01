@@ -244,7 +244,7 @@ internal static partial class Program
         string? background = null)
     {
         var scene = new RenderScene();
-        var image = UI.Image(path, fit, id: "image").Size(96, 96).BorderRadius(radius);
+        var image = UI.Image(path, fit, id: "image").Margin(24).Size(96, 96).BorderRadius(radius);
         if (background is not null)
             image.Background(background);
         image.Apply(scene);

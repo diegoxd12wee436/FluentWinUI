@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Input;
 using Windows.Foundation;
 
 namespace FluentWinUI.Hosting;
@@ -118,10 +119,11 @@ internal sealed partial class FluentSurface
 
     private void FocusSceneTarget()
     {
+        var state = _scene.Focused is null || _scene.VisibleFocus is not null ? FocusState.Keyboard : FocusState.Pointer;
         if (_scene.Focused is { } node && _textBoxes.TryGetValue(node, out var editor))
-            editor.Control.Focus(FocusState.Keyboard);
+            editor.Control.Focus(state);
         else
-            Focus(FocusState.Keyboard);
+            Focus(state);
     }
 
     private void ClearTextBoxes()
@@ -146,6 +148,7 @@ internal sealed partial class FluentSurface
         private bool _syncing;
 
         private readonly RoutedEventHandler _gotFocus;
+        private readonly PointerEventHandler _pointerPressed;
         private RectangleGeometry? _clip;
         private UiRect _bounds, _clipBounds;
         private bool _enabled = true;
@@ -186,9 +189,15 @@ internal sealed partial class FluentSurface
                 // A delayed GotFocus must not undo a newer Tab movement.
                 if (surface.XamlRoot is not { } root || !ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root), sender))
                     return;
-                surface._scene.FocusNode(node);
+                if (surface._scene.FocusNodeCore(node))
+                    surface._scene.SetFocusIndicatorVisible(Control.FocusState != FocusState.Pointer);
                 surface.RequestFrame();
             };
+            _pointerPressed = (_, _) =>
+            {
+                if (surface._scene.SetFocusIndicatorVisible(false)) surface.RequestPaintFrame();
+            };
+            Control.AddHandler(UIElement.PointerPressedEvent, _pointerPressed, true);
             Control.GotFocus += _gotFocus;
             Control.TextChanged += OnNativeTextChanged;
             _field.TextChanged += OnFieldTextChanged;
@@ -302,6 +311,7 @@ internal sealed partial class FluentSurface
         public void Dispose()
         {
             _peer = null;
+            Control.RemoveHandler(UIElement.PointerPressedEvent, _pointerPressed);
             Control.GotFocus -= _gotFocus;
             Control.TextChanged -= OnNativeTextChanged;
             _field.TextChanged -= OnFieldTextChanged;

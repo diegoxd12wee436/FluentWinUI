@@ -10,14 +10,6 @@ using Microsoft.UI.Xaml.Media;
 
 namespace FluentWinUI.Hosting;
 
-internal sealed partial class FluentSurface
-{
-    internal TextBox ProbeEditor(FluentTextBox field) =>
-        _textBoxes.Single(pair => pair.Key.TextBox == field).Value.Control;
-    internal int ProbeEditorCount => _textBoxes.Count;
-    internal void ProbeArrangeEditors() => ArrangeTextBoxes((float)ActualWidth, (float)ActualHeight);
-}
-
 internal sealed partial class HostScenario(FluentRenderBackend? backend)
 {
     private const int Count = 50, Row = 64, View = Row * 6, Width = 432;
@@ -156,7 +148,7 @@ internal sealed partial class HostScenario(FluentRenderBackend? backend)
         {
             _surface = new() { RenderBackend = backend.Value, RenderProfile = FluentRenderProfile.Performance,
                 Theme = FluentTheme.Light };
-            var form = FluentElement.Panel("form").Size(Width, View).VStack(0).Scroll(ScrollAxis.Vertical, _position);
+            var form = FluentElement.Panel("form").Margin(24).Size(Width, View).VStack(0).Scroll(ScrollAxis.Vertical, _position);
             StartSlice();
             for (int i = 0; i < Count; i++)
             {

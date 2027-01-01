@@ -44,14 +44,15 @@ public sealed partial class RenderScene
     /// <summary>Retaining a second GPU surface for shadowed cards can cost more
     /// than replaying their already baked textures. Raster can still reuse pixels.</summary>
     public bool CanRedrawGpuRegion => CanRedrawRegion && !_hasShadows;
-    public bool HasDynamicPaint => _hasPaintSources || _transitions.Count != 0 ||
+    public bool HasDynamicPaint => _hasPlanes || _hasPaintSources || _transitions.Count != 0 ||
         Hovered != null || Pressed != null;
 
-    public bool NeedsPaintSample(RenderNode node) => node.Paint is not null || !node.Transform.IsIdentity ||
+    public bool NeedsPaintSample(RenderNode node) => node.HasProjection || node.Paint is not null || !node.Transform.IsIdentity ||
         node == Hovered || node == Pressed || _transitions.ContainsKey(node);
 
     private bool CheckRegionSafety()
     {
+        if (_orderLayers) return false;
         _hasPaintSources = false;
         _hasShadows = _hasLayers = false;
         var boxes = Boxes;
@@ -60,6 +61,13 @@ public sealed partial class RenderScene
             ref readonly var box = ref boxes[i];
             var node = box.Node;
             var style = node.Style;
+            if (node.Geometry is { } geometry)
+            {
+                var h = geometry.Matrix;
+                var b = box.Bounds;
+                if (h.W(h.G < 0 ? b.Right : b.X, h.H < 0 ? b.Bottom : b.Y) < PlaneProjection.Near ||
+                    box.LayerOpacity != 1 || node.CanFlip) return false;
+            }
             bool sampled = node.Paint is not null || !node.Transform.IsIdentity;
             bool versioned = node.Drawing?.Target is IVersionedDrawing;
             _hasPaintSources |= sampled || versioned;
@@ -69,7 +77,7 @@ public sealed partial class RenderScene
             // Opacity on a group needs its complete SaveLayer and all descendants.
             if ((box.LastDescendantIndex != i && (box.LayerOpacity != 1 || sampled)) || (node.Drawing is not null && !versioned) ||
                 node.TextBox is not null || node.Control is not null || node.BadgeText is not null ||
-                node.IsScrollContainer || node.IsCard || style.HoverElevation != 0 || style.Backdrop.HasBlur ||
+                node.IsScrollContainer || (node.IsCard && !node.HasProjection) || style.HoverElevation != 0 || style.Backdrop.HasBlur ||
                 (box.LastDescendantIndex != i && shadows) ||
                 style.GradientFill is { HasMotion: true } || style.Border.Gradient is { HasMotion: true })
                 return false;
@@ -111,7 +119,7 @@ public sealed partial class RenderScene
         SetNodeText(target, text);
         // A fixed panel isolates intrinsic size changes from its ancestors. Its
         // children are clipped by ArrangeNode even when their content overflows.
-        if (!IsPopupOpen && _tooltipContent is null && !_hasEnabledRules)
+        if (!_hasPlanes && !IsPopupOpen && _tooltipContent is null && !_hasEnabledRules)
         {
             for (int first = index; first >= 0; first--)
             {
@@ -186,7 +194,7 @@ public sealed partial class RenderScene
             var layout = node.Layout;
             if (node.IsScrollContainer || node.TextBox is not null || node.IsCard ||
                 layout.ResolveVisibility is not null || layout.WidthVisibility is not null ||
-                layout.ResponsiveRules is not null || layout.Mode == LayoutMode.CenteredStrip)
+                layout.ResponsiveRules is not null || layout.Placement is not null || layout.Mode == LayoutMode.CenteredStrip)
                 return false;
             foreach (var child in node.Children)
                 if (!IsLocalTree(child))

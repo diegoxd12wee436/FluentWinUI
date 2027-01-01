@@ -10,6 +10,25 @@ internal static partial class Program
     {
         try
         {
+            CheckReviewBackIdentity();
+            CheckReviewLayoutChart();
+            CheckReviewProjectedPopups();
+            CheckReviewTextFallback();
+            if (args.Contains("--review-popups", StringComparer.Ordinal)) return 0;
+            CheckCompactChart();
+            if (args.Contains("--compact-chart", StringComparer.Ordinal)) return 0;
+            CheckCompactRegressions();
+            if (args.Contains("--compact-extra", StringComparer.Ordinal)) return 0;
+            CheckCompactLayout();
+            if (args.Contains("--compact-layout", StringComparer.Ordinal)) return 0;
+            CheckCompactText();
+            if (args.Contains("--compact-text", StringComparer.Ordinal)) return 0;
+            CheckRootClient();
+            CheckFocusVisibleModality();
+            CheckReviewOcclusion();
+            if (args.Contains("--review-occlusion", StringComparer.Ordinal)) return 0;
+            CheckPlanes();
+            if (args.Contains("--planes", StringComparer.Ordinal)) return 0;
             if (args.Contains("--benchmark-input", StringComparer.Ordinal))
             {
                 BenchmarkInput();

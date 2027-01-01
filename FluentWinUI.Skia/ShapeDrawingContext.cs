@@ -23,6 +23,68 @@ public readonly struct ShapeDrawingContext
     public bool IsHovered => _context.IsHovered;
     public bool IsPressed => _context.IsPressed;
     public bool IsFocused => _context.IsFocused;
+    public double ElapsedSeconds => _context.ElapsedSeconds;
+    public double Progress => _context.Progress;
+
+    /// <summary>Percentage of local width, height, or shortest side. Other distances stay in DIPs.</summary>
+    public double X(double percent) => Width * (FluentNumber.Finite(percent,nameof(percent)) / 100d);
+    public double Y(double percent) => Height * (FluentNumber.Finite(percent,nameof(percent)) / 100d);
+    public double Radius(double percent) => Math.Min(Width,Height) * (FluentNumber.NonNegative(percent,nameof(percent)) / 100d);
+
+    public ShapeDrawingContext Text(string text, double x, double baseline, double size = 14, string? color = null)
+    {
+        _context.DrawLabel(text,Coord(x),Coord(baseline),FluentNumber.Positive(size,nameof(size)),Fill(color).Color);
+        return this;
+    }
+
+    public ShapeDrawingContext Arc(double x, double y, double radius, double start, double sweep,
+        string? color = null, double width = 1)
+    {
+        float r = FluentNumber.NonNegative(radius,nameof(radius));
+        _context.Canvas.DrawArc(Rect(x-r,y-r,2d*r,2d*r),Coord(start),Coord(sweep),false,Stroke(color,width));
+        return this;
+    }
+
+    public ShapeDrawingContext Curve(double x, double y, double cx, double cy, double endX, double endY,
+        string? color = null, double width = 1) =>
+        Curve(x,y,cx,cy,cx,cy,endX,endY,color,width,quadratic: true);
+
+    public ShapeDrawingContext Curve(double x, double y, double cx, double cy, double cx2, double cy2,
+        double endX, double endY, string? color = null, double width = 1) =>
+        Curve(x,y,cx,cy,cx2,cy2,endX,endY,color,width,quadratic: false);
+
+    private ShapeDrawingContext Curve(double x, double y, double cx, double cy, double cx2, double cy2,
+        double endX, double endY, string? color, double width, bool quadratic)
+    {
+        var path = _context.Owner!.CurvePath(new(Coord(x),Coord(y)),new(Coord(cx),Coord(cy)),
+            new(Coord(cx2),Coord(cy2)),new(Coord(endX),Coord(endY)),quadratic);
+        _context.Canvas.DrawPath(path,Stroke(color,width));
+        return this;
+    }
+
+    public ShapeDrawingContext Gradient(double x, double y, double width, double height, string from, string to,
+        double angle = 0, double radius = 0)
+    {
+        if (width == 0 || height == 0) return this;
+        _context.Owner!.ShapeGradient(_context.Canvas,Rect(x,y,width,height),FluentNumber.NonNegative(radius,nameof(radius)),
+            new(UiColor.Parse(from),UiColor.Parse(to),Coord(angle % 360)));
+        return this;
+    }
+
+    /// <summary>Fills cached SVG path data in local coordinates.</summary>
+    public ShapeDrawingContext Path(string data, string? fill = null)
+    {
+        _context.Canvas.DrawPath(_context.Owner!.ShapePath(data),Fill(fill));
+        return this;
+    }
+
+    public ShapeDrawingContext Svg(string path, double x, double y, double width, double height)
+    {
+        _context.Owner!.ShapeSvg(_context.Canvas,Rect(x,y,width,height),path);
+        return this;
+    }
+
+    private static float Coord(double value) => FluentNumber.Finite(value,nameof(value));
 
     public ShapeDrawingContext Line(double x1, double y1, double x2, double y2, double width = 1) =>
         Line(x1, y1, x2, y2, null, width);

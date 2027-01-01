@@ -67,8 +67,12 @@ public sealed partial class RenderScene
     public bool MoveDropdownFocus(bool reverse, bool toEdge = false)
     {
         if (ActiveDropdown is not { } menu)
-            return !toEdge && Focused is { } node && ExpandDropdown(node);
-
+        {
+            bool opened = !toEdge && Focused is { } node && ExpandDropdown(node);
+            if (opened) SetFocusIndicatorVisible(true);
+            return opened;
+        }
+        SetFocusIndicatorVisible(true);
         int last = menu.Options.Length - 1;
         int current = menu.PendingIndex ?? Array.IndexOf(menu.Options, Focused);
         if (current < 0)
@@ -85,7 +89,7 @@ public sealed partial class RenderScene
             return;
 
         menu.PendingIndex = null;
-        if (FocusNode(menu.Options[index]))
+        if (FocusNodeCore(menu.Options[index]))
             menu.LastFocusedIndex = index;
     }
 

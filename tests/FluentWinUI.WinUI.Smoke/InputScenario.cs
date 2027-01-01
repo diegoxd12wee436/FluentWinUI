@@ -49,7 +49,7 @@ internal sealed class InputScenario
         {
             _root = _surface = new FluentSurface { RenderBackend = backend.Value,
                 RenderProfile = FluentRenderProfile.Performance, Theme = FluentTheme.Light };
-            var table = FluentElement.Panel("table").VStack(0);
+            var table = FluentElement.Panel("table").Margin(24).VStack(0);
             for (int y = 0; y < Count / Columns; y++)
             {
                 var row = FluentElement.Panel($"row{y}").Size(Columns * Cell, Cell).HStack(0);

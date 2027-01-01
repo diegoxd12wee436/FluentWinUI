@@ -129,7 +129,7 @@ internal static partial class Program
         Action<FluentElement> configure)
     {
         var scene = new RenderScene();
-        var element = FluentElement.Design("effect").Size(width - 64, height - 64);
+        var element = FluentElement.Design("effect").Margin(24).Size(width - 64, height - 64);
         configure(element);
         element.Apply(scene);
         scene.Arrange(width, height, renderer);

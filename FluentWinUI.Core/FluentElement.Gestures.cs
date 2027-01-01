@@ -3,7 +3,9 @@ namespace FluentWinUI.Core;
 public enum DragAxis { Any, Horizontal, Vertical }
 public enum SwipeDirection { Left, Right, Up, Down }
 
-/// <summary>Scene-relative displacement in DIPs and recent velocity in DIPs per second.</summary>
+/// <summary>Displacement in DIPs and recent velocity in DIPs per second.
+/// On projected elements both endpoints use the current plane's inverse, so rotating the plane
+/// beneath a stationary pointer does not create a drag.</summary>
 public readonly record struct DragGesture(
     float DeltaX, float DeltaY, float VelocityX, float VelocityY, ElementPointerPosition Position);
 

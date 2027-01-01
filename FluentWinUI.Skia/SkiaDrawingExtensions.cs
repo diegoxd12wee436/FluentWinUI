@@ -10,6 +10,10 @@ public readonly record struct SkiaDrawingContext(
     public FluentPalette Palette { get; init; } = FluentPalette.Light;
     public UiColor Foreground { get; init; }
     public ElementVisualState Interaction { get; init; }
+    /// <summary>Seconds sampled by the scene for an explicitly animated drawing. Zero for static drawings.</summary>
+    public double ElapsedSeconds { get; init; }
+    /// <summary>Fraction of the current Animate cycle, from zero up to (but excluding) one.</summary>
+    public double Progress { get; init; }
     internal SkiaRenderer? Owner { get; init; }
 
     private SKPaint Fill(SKColor color)

@@ -68,7 +68,7 @@ internal static partial class Program
         Require(!clipped.HasActiveAnimations, "Neither a fully clipped nor offscreen motion requests frames.");
 
         var pulse = new RenderScene(clock);
-        FluentElement.Design("pulse").Size(20, 20).Background("#FF0000")
+        FluentElement.Design("pulse").Margin(24).Size(20, 20).Background("#FF0000")
             .Opacity(Motion.PingPong(0, 1, seconds: .6)).Scale(Motion.PingPong(1, 2, seconds: .6))
             .Apply(pulse);
         pulse.Arrange(bitmap.Width, bitmap.Height, renderer);

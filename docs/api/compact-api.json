@@ -1,0 +1,5650 @@
+{
+  "schema": 1,
+  "assembly": "FluentWinUI.Core",
+  "version": "1.0.0.0",
+  "canonicalImport": "using static FluentWinUI.Core.Fluent;",
+  "extensionNamespace": "FluentWinUI.Core",
+  "factories": [
+    {
+      "name": "Button",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Button",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "State\u003Cstring\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "click",
+          "type": "Action",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Button",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "click",
+          "type": "Action",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Button",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "click",
+          "type": "Func\u003CTask\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Caption",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Card",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Chart",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "values",
+          "type": "ReadOnlySpan\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Chart",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "values",
+          "type": "ReadOnlySpan\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Checkbox",
+      "returns": "FluentCheckbox",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "isChecked",
+          "type": "bool?",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        },
+        {
+          "name": "isThreeState",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Circle",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "diameter",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "ColorRef?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Cube",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "size",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "faces",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Dropdown",
+      "returns": "FluentSelection",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "items",
+          "type": "ReadOnlySpan\u003Cstring\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "selectedIndex",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "selectionChanged",
+          "type": "Action\u003Cint\u003E",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "HStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "HStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "HStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "HStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Icon",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "16",
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Image",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "fit",
+          "type": "ImageFit",
+          "optional": true,
+          "defaultValue": "Cover",
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "List",
+      "returns": "FluentElement",
+      "generic": [
+        "T",
+        "TKey"
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "items",
+          "type": "IEnumerable\u003CT\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "row",
+          "type": "Func\u003CT, FluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "height",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "key",
+          "type": "Func\u003CT, TKey\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Overlay",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Overlay",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Panel",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ProgressBar",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "value",
+          "type": "Func\u003Cdouble?\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ProgressBar",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "value",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ProgressRing",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "value",
+          "type": "Func\u003Cdouble?\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ProgressRing",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "value",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Radio",
+      "returns": "FluentRadio",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "isSelected",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "RadioGroup",
+      "returns": "FluentSelection",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "labels",
+          "type": "ReadOnlySpan\u003Cstring\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "selectedIndex",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "selectionChanged",
+          "type": "Action\u003Cint\u003E",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Slider",
+      "returns": "FluentSlider",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "minimum",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "maximum",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "step",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "value",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Spacer",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Subtitle",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Tabs",
+      "returns": "FluentSelection",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "items",
+          "type": "ReadOnlySpan\u003CFluentTab\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "selectedIndex",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "selectionChanged",
+          "type": "Action\u003Cint\u003E",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Text",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "State\u003Cstring\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "weight",
+          "type": "TextWeight?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "ColorRef?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "height",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "wrap",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Text",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "Func\u003Cstring\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "weight",
+          "type": "TextWeight?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "ColorRef?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "height",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "wrap",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Text",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "weight",
+          "type": "TextWeight?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "ColorRef?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "height",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "wrap",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TextBox",
+      "returns": "FluentTextBox",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TextList",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "count",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "height",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "label",
+          "type": "Func\u003Cint, string\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "row",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "alternate",
+          "type": "FluentElement",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "onClick",
+          "type": "Action\u003Cint\u003E",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TextRows",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "items",
+          "type": "IEnumerable\u003Cstring\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "height",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Title",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Toggle",
+      "returns": "FluentToggle",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "isOn",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "VStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "VStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "VStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "VStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "ValueSlider",
+      "returns": "FluentSlider",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "value",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "min",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "max",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "100",
+          "params": false
+        },
+        {
+          "name": "step",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "VirtualList",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemCount",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemHeight",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "createItem",
+          "type": "Func\u003Cint, FluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "VirtualTextList",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemCount",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemHeight",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "label",
+          "type": "Func\u003Cint, string\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "row",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "alternate",
+          "type": "FluentElement",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "onClick",
+          "type": "Action\u003Cint\u003E",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "cachePixels",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        }
+      ]
+    }
+  ],
+  "compactModifiers": [
+    {
+      "name": "Align",
+      "returns": "T",
+      "generic": [
+        "T"
+      ],
+      "parameters": [
+        {
+          "name": "element",
+          "type": "T",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "horizontal",
+          "type": "Align",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "vertical",
+          "type": "Align",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Pad",
+      "returns": "T",
+      "generic": [
+        "T"
+      ],
+      "parameters": [
+        {
+          "name": "element",
+          "type": "T",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "all",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Pad",
+      "returns": "T",
+      "generic": [
+        "T"
+      ],
+      "parameters": [
+        {
+          "name": "element",
+          "type": "T",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "horizontal",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "vertical",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Pad",
+      "returns": "T",
+      "generic": [
+        "T"
+      ],
+      "parameters": [
+        {
+          "name": "element",
+          "type": "T",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "left",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "top",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "right",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "bottom",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Pad",
+      "returns": "T",
+      "generic": [
+        "T"
+      ],
+      "parameters": [
+        {
+          "name": "element",
+          "type": "T",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "left",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "top",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "right",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "bottom",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    }
+  ],
+  "chartModifiers": [
+    {
+      "name": "Axes",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "visible",
+          "type": "bool",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Axes",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "labels",
+          "type": "ReadOnlySpan\u003Cstring\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Bars",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gradient",
+          "type": "LinearGradient",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "radius",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "3",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Bars",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "radius",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "3",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Bars",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "angle",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "radius",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "3",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Domain",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "min",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "max",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "GridLines",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "lines",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "4",
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "inset",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Line",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "2",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Order",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "order",
+          "type": "PlotOrder",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Percent",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "PlotInsets",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "left",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "top",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "right",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "bottom",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Points",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "chart",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "radius",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "3",
+          "params": false
+        }
+      ]
+    }
+  ],
+  "elementModifiers": [
+    {
+      "name": "Accent",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "Acrylic",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "blurAmount",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "16",
+          "params": false
+        },
+        {
+          "name": "tint",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "#66232A36",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "AddShadow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "inset",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        },
+        {
+          "name": "offsetX",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "offsetY",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "4",
+          "params": false
+        },
+        {
+          "name": "blur",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "8",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "AddShadow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "inset",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
+          "params": false
+        },
+        {
+          "name": "offsetX",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "offsetY",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "4",
+          "params": false
+        },
+        {
+          "name": "blur",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "8",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Animate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "Animate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "seconds",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Animate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "curve",
+          "type": "AnimationCurve",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "durationMs",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "160",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Apply",
+      "returns": "void",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "parent",
+          "type": "IFluentParent",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "AsButton",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "AtWidth",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "Func\u003Cdouble, bool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "configure",
+          "type": "Action\u003CResponsiveLayout\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "AutoGrid",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "minColumnWidth",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "160",
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "AutomationName",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Back",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "content",
+          "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Background",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Background",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "Func\u003CUiColor\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Background",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Badge",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Bg",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Bg",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "Func\u003CUiColor\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Bg",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Bind",
+      "returns": "FluentElement",
+      "generic": [
+        "T"
+      ],
+      "parameters": [
+        {
+          "name": "state",
+          "type": "State\u003CT\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Blur",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "amount",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Bold",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "True",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Border",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Border",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Border",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "lineStyle",
+          "type": "BorderLineStyle",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Border",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "lineStyle",
+          "type": "BorderLineStyle",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "BorderRadius",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "radius",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "BorderRadius",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "topLeft",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "topRight",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "bottomRight",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "bottomLeft",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Carousel",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "selection",
+          "type": "State\u003Cint\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemWidthRatio",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0.5",
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "12",
+          "params": false
+        },
+        {
+          "name": "minimumItemWidth",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Carousel",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "selection",
+          "type": "Func\u003Cint\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemWidthRatio",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0.5",
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "12",
+          "params": false
+        },
+        {
+          "name": "minimumItemWidth",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Carousel",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "selection",
+          "type": "State\u003Cint\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "offset",
+          "type": "State\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemWidthRatio",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0.5",
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "12",
+          "params": false
+        },
+        {
+          "name": "minimumItemWidth",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Carousel",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "selection",
+          "type": "Func\u003Cint\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "offset",
+          "type": "Func\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemWidthRatio",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0.5",
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "12",
+          "params": false
+        },
+        {
+          "name": "minimumItemWidth",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Cell",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "row",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "column",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "rowSpan",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        },
+        {
+          "name": "columnSpan",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Center",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "CenteredStrip",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "selection",
+          "type": "Func\u003Cint\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemWidthRatio",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0.5",
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "12",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "CenteredStrip",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "selection",
+          "type": "Func\u003Cint\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "offset",
+          "type": "Func\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemWidthRatio",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0.5",
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "12",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "CenteredStrip",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "selection",
+          "type": "Func\u003Cint\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "offset",
+          "type": "Func\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "itemWidthRatio",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "minimumItemWidth",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Child",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Color",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Color",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "Func\u003CUiColor\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Color",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ConicBorder",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "angle",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "ConicBorder",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "angle",
+          "type": "Motion",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "ConicGradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "degrees",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "center",
+          "type": "ValueTuple\u003Cdouble, double\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "ConicGradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "angle",
+          "type": "Motion",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "center",
+          "type": "ValueTuple\u003Cdouble, double\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "ConicGradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "center",
+          "type": "ValueTuple\u003Cdouble, double\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "startAngle",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "ConicGradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "center",
+          "type": "ValueTuple\u003Cdouble, double\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "startAngle",
+          "type": "Motion",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Cursor",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "kind",
+          "type": "CursorKind?",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Danger",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "Delay",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "milliseconds",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Depth",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "dip",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Distribute",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "distribute",
+          "type": "Justify",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Elevation",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "level",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Ellipsis",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "True",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Enabled",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Enabled",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "enabled",
+          "type": "Func\u003Cbool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "FlipOnClick",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "FlipOnHover",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "Flipped",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "value",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "True",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Float",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "amplitude",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "6",
+          "params": false
+        },
+        {
+          "name": "seconds",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "2",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Flow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "gap",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "FlowGrow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "weight",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Font",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "size",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "weight",
+          "type": "TextWeight?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Font",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "family",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "FontFile",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "faceIndex",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "FontSize",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "size",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "FontWeight",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "weight",
+          "type": "TextWeight",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Gap",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Glass",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "Glass",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "blurAmount",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Glass",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "blurAmount",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "16",
+          "params": false
+        },
+        {
+          "name": "tint",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "#662C4354",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Glow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "radius",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "12",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Glow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "radius",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "12",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Gradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "angle",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Gradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "angle",
+          "type": "Motion",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Gradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "degrees",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "from",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "to",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Gradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "degrees",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Gradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "from",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "to",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "angle",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Gradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "from",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "angle",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "GradientBorder",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "angle",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "GradientBorder",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "angle",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "lineStyle",
+          "type": "BorderLineStyle",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Grid",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "minColumnWidth",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "160",
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Grid",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "columns",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double?",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Grid",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "columns",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "rows",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Grow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "weight",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "HAlign",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "alignment",
+          "type": "Align",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "HStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "gap",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Height",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "height",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Height",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "min",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "max",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "HitTest",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "containsPoint",
+          "type": "Func\u003CElementPointerPosition, bool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Hover",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "scale",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "elevation",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Hover",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "bg",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "scale",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "elevation",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "HoverElevation",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "level",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Icon",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "16",
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "8",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Image",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "fit",
+          "type": "ImageFit",
+          "optional": true,
+          "defaultValue": "Cover",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ImageFile",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "fit",
+          "type": "ImageFit",
+          "optional": true,
+          "defaultValue": "Cover",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Italic",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "True",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "LetterSpacing",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "spacing",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "LineHeight",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "height",
+          "type": "double?",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Margin",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "all",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Margin",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "horizontal",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "vertical",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Margin",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "left",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "top",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "right",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "bottom",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Margin",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "left",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "top",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "right",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "bottom",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "x",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "MaxHeight",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "height",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "MaxWidth",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "MinHeight",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "height",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "MinWidth",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnCheckedChanged",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "handler",
+          "type": "Action\u003Cbool?\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnClick",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "click",
+          "type": "Action",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnClick",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "click",
+          "type": "Func\u003CTask\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnClickAsync",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "click",
+          "type": "Func\u003CTask\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnClickAsync",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "click",
+          "type": "Func\u003CCancellationToken, Task\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "changed",
+          "type": "Action\u003CFluentAction\u003E",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnDrag",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "onMove",
+          "type": "Action\u003CDragGesture\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "onEnd",
+          "type": "Action\u003CDragGesture\u003E",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "onCancel",
+          "type": "Action",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "axis",
+          "type": "DragAxis",
+          "optional": true,
+          "defaultValue": "Any",
+          "params": false
+        },
+        {
+          "name": "threshold",
+          "type": "float",
+          "optional": true,
+          "defaultValue": "8",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnKey",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "key",
+          "type": "FluentKey",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "action",
+          "type": "Action",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnPointer",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "handler",
+          "type": "Action\u003CElementPointerEvent\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnSwipe",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "direction",
+          "type": "SwipeDirection",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "action",
+          "type": "Action",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "minimumDistance",
+          "type": "float",
+          "optional": true,
+          "defaultValue": "32",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnToggled",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "handler",
+          "type": "Action\u003Cbool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "OnValueChanged",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "handler",
+          "type": "Action\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Opacity",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "value",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Opacity",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "motion",
+          "type": "Motion",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Opacity",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "value",
+          "type": "Func\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Outline",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "Overlay",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "Padding",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "all",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Padding",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "horizontal",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "vertical",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Padding",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "left",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "top",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "right",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "bottom",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Padding",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "left",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "top",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "right",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "bottom",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "x",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Perspective",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "distance",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Pivot",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "x",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Place",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "left",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "top",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "right",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "bottom",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "PollBindings",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "Pressed",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "scale",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Pressed",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "scale",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "PressedColor",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Progress",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "source",
+          "type": "Func\u003Cdouble?\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "RadialGradient",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "center",
+          "type": "ValueTuple\u003Cdouble, double\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "radius",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "stops",
+          "type": "ReadOnlySpan\u003CGradientStop\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "Ripple",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Ripple",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "#42FFFFFF",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Rotate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "degrees",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Rotate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "motion",
+          "type": "Motion",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Rotate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "degrees",
+          "type": "Func\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Rotate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "x",
+          "type": "Motion?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "Motion?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Rotate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "x",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "RotateOnHover",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "x",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Round",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "radius",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Round",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "topLeft",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "topRight",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "bottomRight",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "bottomLeft",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Scale",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "factor",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Scale",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "motion",
+          "type": "Motion",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Scale",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "factor",
+          "type": "Func\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Scale",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "x",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Scroll",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "position",
+          "type": "ScrollPosition",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Scroll",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "axis",
+          "type": "ScrollAxis",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "position",
+          "type": "ScrollPosition",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Shadow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "offsetX",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "offsetY",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "4",
+          "params": false
+        },
+        {
+          "name": "blur",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "8",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Shadow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "#40000000",
+          "params": false
+        },
+        {
+          "name": "offsetX",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "offsetY",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "4",
+          "params": false
+        },
+        {
+          "name": "blur",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "8",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Shadow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "inset",
+          "type": "bool",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "offsetX",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "0",
+          "params": false
+        },
+        {
+          "name": "offsetY",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "4",
+          "params": false
+        },
+        {
+          "name": "blur",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "8",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ShowAtWidth",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "Func\u003Cdouble, bool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ShowBelow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ShowFrom",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Size",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "side",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Size",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "height",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "StackBelow",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Stagger",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "milliseconds",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Style",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "configure",
+          "type": "Action\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Subtle",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "TabIndex",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "index",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TabIndex",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "index",
+          "type": "Func\u003Cint\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Text",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "State\u003Cstring\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Text",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "Func\u003Cstring\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Text",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TextAlign",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "alignment",
+          "type": "TextAlignment",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TextColor",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ThemeColor",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TextColor",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "Func\u003CUiColor\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TextColor",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TextEllipsis",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "True",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ToggleColors",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "on",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "off",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "thumb",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ToggleSize",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "height",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "radius",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "thumbInset",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Tooltip",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Translate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "offset",
+          "type": "Func\u003CValueTuple\u003Cdouble, double\u003E\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Translate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "x",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Translate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "x",
+          "type": "Motion?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "Motion?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "UseButtonTheme",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "variant",
+          "type": "FluentButtonVariant",
+          "optional": true,
+          "defaultValue": "Standard",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "VAlign",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "alignment",
+          "type": "Align",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "VStack",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "gap",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Variant",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "variant",
+          "type": "ToggleVariant",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Visibility",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "visibility",
+          "type": "ElementVisibility",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Visibility",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "visibility",
+          "type": "Func\u003CElementVisibility\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Visible",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "visible",
+          "type": "bool",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Visible",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "State\u003Cbool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Visible",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "Func\u003Cbool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "VisibleWhen",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "Func\u003Cdouble, bool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "When",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "Func\u003Cdouble, bool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "configure",
+          "type": "Action\u003CResponsiveLayout\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Width",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "width",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Width",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "min",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "max",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Wrap",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "True",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "WrapText",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "True",
+          "params": false
+        }
+      ]
+    }
+  ],
+  "aliases": [
+    {
+      "prefer": "Bg",
+      "legacy": "Background"
+    },
+    {
+      "prefer": "Color",
+      "legacy": "TextColor"
+    },
+    {
+      "prefer": "BorderRadius",
+      "legacy": "Round"
+    },
+    {
+      "prefer": "Pad",
+      "legacy": "Padding"
+    }
+  ],
+  "hosting": {
+    "source": "FluentWinUI/Hosting/FluentHostingExtensions.cs",
+    "requiredImport": "using FluentWinUI.Hosting;",
+    "applyTargets": [
+      "Window",
+      "Page",
+      "UserControl",
+      "Grid",
+      "FluentHost"
+    ],
+    "returns": "AppliedElement",
+    "contract": "Apply appends to empty or existing Fluent destination; SetFluentContent explicitly replaces native content; Mount replaces Fluent roots"
+  },
+  "semantics": [
+    "Fluent.Text intrinsic height unless explicitly fixed; UI.Text legacy",
+    "Fluent.Card semantic raster\u002BGPU; FluentElement.Card legacy GPU card",
+    "HStack/VStack gap required overload; no implicit Spacer",
+    "Place named physical edges in Overlay; opposite edges conflict with fixed size",
+    "Chart takes immutable data; Percent uses percentage points 0..100",
+    "No 13B per-data tooltip, distinct series, dynamic chart buffer; generic SizeMode deferred"
+  ]
+}

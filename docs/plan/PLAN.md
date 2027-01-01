@@ -1,5 +1,121 @@
 # Plan de FluentWinUI
 
+
+## Objetivos 11A–13A · Fluent API compacta (candidato aislado)
+API canónica opt-in en [API-COMPACTA.md](API-COMPACTA.md), manifiesto de metadata en [compact-api.json](../api/compact-api.json). Host normal Apply, gap en apertura, texto intrínseco, paleta, Glass semántico, Distribute, Place, Circle, Overlay y Chart de cantidades/números naturales. Se mantiene la API legacy. Suites Core/Skia/Smoke y Analyzer integradas aprobadas en nube, 8/8 pruebas físicas WinUI x64 Debug/Release × Raster/GPU × unpackaged/packaged desarrollo loose, exit 0 y siete grupos; Hot Reload físico Debug. Control WinUI sin Fluent confirmó AV de Frame.Navigate a Page C#-only; fixture usa Page XAML-backed. Self-contained/MSIX distribución firmado no probado (precaución de almacenamiento). No incluye SizeMode genérico, 13B (series diferentes/tooltip por dato), 3D real, recipes o Figma.
+
+## Objetivos 9–10 · Rotación, profundidad y dibujo sencillo
+
+**Implementación en copia aislada de 96fb164 con las seis correcciones previas.** Se conserva el inicio de la aplicación. Las mediciones siguientes pertenecen a 9–10 y se mantienen separadas de las históricas de M9.
+
+- **9A–9E.** Smoke prueba cámara compartida, pivote, inversa, rechazo de singularidades, firmas antiguas y tipadas, subárboles, caras, oclusión por paneles opacos estáticos, captura, gestos, foco y scroll. Se separaron los relojes de seguimiento, profundidad y cambio de cara. Con movimientos continuos, Delay(400) y Depth(50) alcanzan 0, 25 y 50 DIP a los 400, 560 y 720 ms.
+- **9F.** Pasaron 160 comparaciones Raster de render parcial y completo a escalas 1, 1,25, 1,5 y 2, más 135 cerca de la cámara sin redibujo completo de respaldo. Se verificaron el recorte de filas virtuales y la reutilización de cuatro capturas compatibles al recomponer. Se reserva el repintado parcial para escenas compatibles. Reordenación, opacidad de grupo, scroll, controles, badges y desenfoque pueden exigir redibujo completo.
+- **9G.** TestHost en Windows al 125 % con TextBox nativo en grupo plano, selección, foco, límites UIA y cambio de backend. En la versión previa al último ajuste portable también se verificaron Launcher, pausa al minimizar, ocultar o desactivar y Hot Reload en Visual Studio Community (PID 13980) y dotnet watch (PID 14760). El host conserva el foco lógico de popup o plano si WinUI comunica destino nulo al volver al IDE. En un intento anterior desapareció un popup sin causa identificada.
+- **Recuperación en el candidato combinado.** Al fallar Mount y Apply se mantienen escena, foco y popup. El primer intento con dotnet watch (PID 6440) falló en una aserción compuesta tras la tercera edición. En cinco repeticiones se verificó recuperación, cuatro con salida 0 confirmada. La prueba reforzada (PID 4232) recibió tres deltas en el mismo proceso y comprobó una única activación del manejador de la revisión 3. Sigue abierta la intermitencia inicial. Falta repetir en IDE con el último ajuste portable, además de IME manual, Narrador y cambio físico de monitor.
+- **9H.** Pasaron Run-FluentChecks.ps1 -BuildWinUI, AnalyzerTests, consumidor NuGet, ocho bloques de guía y compilaciones x64. Persiste IL2104 de SkiaSharp.Views.WinUI.Native.Projection. En Windows, 16/16 pruebas de TestHost combinaron Debug y Release, identidad MSIX de desarrollo y sin empaquetar, Raster y GTX 1650. Hubo 160 comparaciones exactas del host y 1.440 frames incrementales con repintado parcial efectivo. Ninguna de 7.200 muestras superó 16,67 ms. Los MSIX se probaron con registro temporal de desarrollo, sin firma de distribución.
+- **10A–10D.** Shapes y Draw usan reloj explícito. Se probaron medidas relativas, curvas, arco, degradado, SVG a tres tamaños y su invalidación, Path reutilizable, parallax y cubo en diez orientaciones con interacción. El dibujo caliente de SVG y trazados registró 0 B gestionados en 256 llamadas. Dos variantes temporales de Cantera se comprobaron a 480 y 1100 DIP.
+
+#### Medición de 9H en Release x64 sin empaquetar
+
+20 tarjetas proyectadas, 180 muestras por serie tras calentamiento. Tiempos en ms. GPU incluye Present. Raster mide hasta Invalidate del bitmap y excluye la latencia posterior del compositor.
+
+| Backend | p50 total | p95 total | p99 total | p95 dibujo | B gestionados en 180 frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GTX 1650 | 8,317 | 8,450 | 8,576 | 1,234 | 0 |
+| Raster | 3,449 | 4,948 | 5,811 | 4,922 | 96 |
+
+Siete de ocho series proyectadas midieron 0 B gestionados. Con cuatro tarjetas de cristal, la memoria privada de Raster creció inicialmente entre 53,40 y 61,70 MiB. En una prueba prolongada previa, seis lotes de 180 frames sumaron 127.045.632 B de incremento privado y 22.032 B gestionados. El crecimiento se concentró en los dos primeros lotes. Falta comprobar la estabilización prolongada del candidato combinado. Para repetir en Debug sin empaquetar usa `pwsh -File benchmarks/Measure-Planes.ps1 -OutputDirectory <carpeta-nueva> -Soak`.
+
+### Experiencia de uso
+
+El desarrollador indica qué se mueve. FluentWinUI resuelve cámara, pivote, recorte, perspectiva, puntero y reloj. Ejemplos de la API en revisión:
+
+```csharp
+Card("rueda").Rotate(45);                        // Giro plano existente
+Card("tapa").Rotate(x: 20);                      // Como la tapa de un portátil
+Card("puerta").Pivot(0, .5).Rotate(y: 30);       // Bisagra izquierda
+Card("perfil").Rotate(12, -18).Child(
+    Text("Nora"), Button("Ver perfil", OpenProfile));
+Card("perfil").RotateOnHover();                  // Sigue al puntero y vuelve al centro
+Card("estado").Back(Text("Listo")).FlipOnClick();
+Panel("logo").Float();
+```
+
+- Usar un solo verbo, `Rotate`. Conservar las firmas de un argumento `degrees`, `Func<double>` y `Motion`, incluida su semántica 2D de pintura local. Dos números significan X e Y en grados. La cámara automática depende del tamaño del panel. `.Perspective(600)` fija opcionalmente la distancia en DIP.
+- Se implementó `Rotate(double? x = null, double? y = null)` y el equivalente con `Motion?`. Un eje omitido conserva el valor anterior y cero lo restablece. Permitir encadenar X fijo e Y animado. Evitar llamadas vacías y ambigüedades con el API anterior. Probar control tipado, argumentos nombrados, enteros, decimales, delegados y conversión a grupo de métodos antes de congelar las firmas.
+- El opt-in X/Y afecta al subárbol. El giro Z existente sigue siendo local. Para rotar Z con todo el plano, definir un parámetro explícito en la sobrecarga de plano solo si un caso real lo requiere. Sin alias Tilt, RotateX ni RotateY.
+- Las recetas funcionan sin fórmulas, lambdas ni temporizadores propios. Ofrecer control manual del giro y del estado de la cara para teclado, táctil y lógica externa. Sin obligar a crear un panel por cada detalle de un icono.
+
+### Objetivos 9 · Paneles completos y profundidad
+
+| Goal | Objetivo 1 | Objetivo 2 | Prueba de cierre |
+| --- | --- | --- | --- |
+| 9A | Implementar en Core la proyección de un plano en DIP, pivote y cámara automática | Calcular inversa, orientación y dominio visible | Identidad, pivote excéntrico, tamaños extremos, ambas direcciones de giro, 89°/90°/91° y 180°. Error de ida y vuelta ≤ 0,01 DIP en el conjunto bien condicionado. Ningún NaN ni infinito llega al renderer |
+| 9B | Integrar Rotate y Perspective en FluentElement y controles tipados | Conservar valores en Child, Apply, Mount y recomposición | Compilar los ejemplos y cadenas antiguas, probar órdenes y ejes omitidos. Las vistas 2D mantienen layout, píxeles y clics |
+| 9C | Dibujar panel, hijos y adornos con un ámbito hasta LastDescendantIndex | Resolver clips anidados, BorderRadius, sombras, opacidad, cristal y caras | Probar dos tarjetas superpuestas y una anidada con texto, botón, badge y scrollbar. Ningún efecto escapa al hermano siguiente |
+| 9D | Compartir geometría visible con HitIndex, bloques de búsqueda y foco | Mapear captura, arrastre, scroll, gestos, cursor y anclaje de menús | Aceptar un punto visible fuera del rectángulo original y rechazar sus esquinas vacías. Solo la cara superior visible recibe eventos. Probar listas largas y teclado |
+| 9E | Muestrear Motion para X/Y y Translate con el mismo reloj | Añadir seguimiento del puntero, retorno suave, Flip y movimiento reducido | Sin relayout por giro. Interrumpir, invertir y reanudar sin saltos. Evitar que el propio hover oscile en un borde. El reverso cambia foco y acciones una sola vez |
+| 9F | Invalidar unión de extensiones previas y nuevas del subárbol | Actualizar culling, cachés, índices y repintado parcial | Comparar cada frame incremental con redibujo completo del mismo backend. Incluir oclusión, desaparición de canto, sombra móvil y cambios de DPI. Registrar fallbacks |
+| 9G | Asegurar editor nativo, foco, bounds UIA y popups | Validar Hot Reload real y recuperación ante error | En Debug, editar Compose con Apply y Mount, solicitar popup y lanzar excepción. Persisten escena, foco y popup previos. La siguiente edición válida se aplica sin reiniciar y sin duplicar handlers |
+| 9H | Verificar Raster y GPU efectivos con las mismas escenas | Medir coste de CPU, presentación, memoria administrada y nativa | Registrar p50/p95/p99, frames fuera de presupuesto, bytes por frame y backend efectivo tras calentamiento. Objetivo de 0 B gestionados por frame estable. Comparar con la base plana y guardar datos crudos |
+
+### Contrato técnico de 9A–9H
+
+1. **Espacio y cámara.** Mantener medida, scroll y virtualización en DIP. Definir X hacia la derecha, Y hacia abajo y Z hacia el observador. Trasladar al pivote, aplicar X y luego Y, reponer pivote y proyectar. Documentar signo y orden mediante esquinas de referencia. Separar transformación espacial y proyección. Para profundidad compartida componer matrices 4×4 padre/hijo antes de reducir cada plano a una homografía 3×3. Multiplicar homografías ya proyectadas solo para grupos deliberadamente aplanados.
+2. **Seguridad geométrica.** Recortar en coordenadas homogéneas antes de dividir cerca de la cámara, con almacenamiento acotado reutilizable. Descartar planos singulares, invisibles o sin área para dibujo e input. Ocultar por defecto la cara posterior. El reverso explícito se orienta para que su texto sea legible. Resolver empates por orden de pintura estable e invertir ese orden para los clics. Acotar el primer soporte a planos sin intersecciones arbitrarias.
+3. **Pintura.** Usar Save/Concat/Restore de Skia y pilas reutilizables. Clipping exterior en espacio del ancestro y clipping interior en el plano dueño. Conservar cada clip con su transformación. Un rectángulo acumulado previo a proyectar pierde información. No crear texturas ni SaveLayer por tarjeta de forma predeterminada. Validar por separado el coste de opacidad de grupo y filtros de fondo. Si un material no admite proyección, documentar una alternativa sólida segura.
+4. **Una geometría por frame.** Guardar proyección, inversa y envolvente de contenido y efectos para el frame presentado. Usar la envolvente solo para descartar candidatos y comprobar luego contorno, clips y puntos locales. Recalcular bloques de hit-test y visibilidad de hijos que se proyectan dentro del viewport. Convertir ambos extremos de un gesto al mismo espacio. Popups en capa superior plana con ancla proyectada.
+5. **Editor nativo.** Inicialmente mantener plano el grupo que contiene un TextBox nativo montado, con diagnóstico explícito. No superponer un editor plano a texto inclinado. Probar selección, caret, IME, foco y recuperación. Conservar pruebas de peers. Narrador manual es secundario. Ejecutar 125 % físico y otras escalas simuladas. Cambio real entre monitores cuando haya dos pantallas.
+6. **Pruebas y coste.** Usar escenas mínimas y Cantera existente. Separar dibujo de presentación y comparar las mismas dimensiones, escalas y duración. Evitar asignaciones por frame, arrays temporales y muestreo duplicado. Limitar trabajo a grupos activos, detener reloj con vista oculta o inactiva y dejar intacta la ruta plana. No declarar cifras sin medirlas.
+
+### Objetivos 10 · Dibujo y recetas
+
+| Goal | Objetivo 1 | Objetivo 2 | Prueba de cierre |
+| --- | --- | --- | --- |
+| 10A | Exponer tiempo transcurrido y progreso en Shapes y Draw con animación explícita | Añadir Translate animado por eje reutilizando Motion de 9E | Un dibujo animado sin reloj propio. Una figura estática no solicita frames. Probar pausa, reanudación y movimiento reducido |
+| 10B | Incorporar coordenadas relativas opcionales, texto, arco, curvas y degradados en Shapes | Reutilizar SVG e incorporar trazados reutilizables para ilustraciones completas | Centrar al 50 % en tres tamaños sin multiplicar por Width. Mantener DIP por defecto, geometría de círculos y caché de trazados. Probar SVG ausente y escalado |
+| 10C | Ofrecer RotateOnHover, Float y Back con FlipOnClick o FlipOnHover | Documentar en CHEATSHEET.md recetas, dibujo relativo y acceso a Draw | Compilar ejemplos cortos y tipados sin Math ni callbacks obligatorios. Probar teclado, toque, cancelación y composición con Motion |
+| 10D | Añadir profundidad por capa con cámara compartida para parallax | Encapsular caras y orden de un volumen sencillo en una receta reutilizable | Reproducir separación de icono, fondo y botón, y un cubo rotatorio sin que el consumidor calcule vértices. Probar tamaños distintos, reversos, oclusión e interacción |
+
+10A reutiliza el reloj de 9E para Translate. Las recetas de 10C se apoyan en 9C–9E y 10D comparte la cámara y el orden de 9A–9F. Para un dibujo complejo ofrecer primero SVG, después Shapes y finalmente Draw. Las mallas libres, iluminación física y cruces de geometría con búfer de profundidad requieren una decisión posterior independiente.
+
+### Recetas y tiempos para los casos de UIverse
+
+Propuesta para 9E, 10C y 10D. Un único disparador en la tarjeta coordina las transiciones de sus hijos. Las capas también pueden participar en otro efecto sin depender del puntero.
+
+```csharp
+Card("producto").Child(Text("Frente")).Back(Text("Reverso")).FlipOnHover();
+
+Card("perfil").RotateOnHover().Child(
+    Text("Perfil").Depth(20),
+    Panel("acciones").HStack().Delay(400).Stagger(200).Child(
+        Button("Abrir", OpenProfile).Depth(50),
+        Button("Guardar", Save).Depth(50),
+        Button("Compartir", Share).Depth(50)));
+```
+
+| API propuesta | Comportamiento | Comprobación |
+| --- | --- | --- |
+| `RotateOnHover()` · 10C | Sigue al puntero. Con `RotateOnHover(x: 12, y: -18)` gira a una orientación fija al entrar | El modo fijo mantiene el ángulo al mover el puntero dentro. Ambos vuelven suavemente al salir |
+| `FlipOnHover()` · 10C | Muestra Back al entrar y el frente al salir. Usa una zona estable durante el giro y permite activación por teclado o toque | Cruzar 90° sin oscilación, texto especular ni clics en la cara oculta. No interceptar acciones de botones hijos |
+| `Depth(50)` · 10D | Desplaza la capa 50 DIP hacia el observador en la cámara compartida. En una receta de entrada anima desde cero hasta esa profundidad | Las sombras, el recorte y el área pulsable siguen a cada botón. El layout se conserva |
+| `Delay(400)` · 9E | Retrasa el inicio del efecto del elemento y su grupo 400 ms | Al salir antes del comienzo se cancela el inicio pendiente. Al invertir en curso se parte de la pose visible |
+| `Stagger(200)` · 9E | Separa 200 ms los inicios de los hijos directos animados en orden de declaración | Con el retraso del ejemplo, los botones empiezan a los 400, 600 y 800 ms. Validar con reloj controlado, sin temporizadores por hijo |
+
+En 9E validar tiempos finitos y no negativos, reinicio al recomponer y cancelación al desmontar. Con movimiento reducido aplicar directamente el estado funcional final. En 10D comprobar que las capas pueden seguir avanzando aunque el giro del panel ya haya terminado. Para el caso de cristal, comparar también transparencia y desenfoque en ambas rutas de render.
+
+### Referencias y verificación
+
+Caso de aceptación visual en Cantera. En la tarjeta de «Umbral de cobre», inclinar fondo, ilustración, título y botón como una sola superficie. A 480 DIP de ancho conservar el recorte de la ilustración y el scroll exterior. A 1100 DIP comprobar que el perfil vecino permanece plano y que la bitácora sigue recortando las tarjetas laterales. Al dar profundidad solo a la ilustración, mantener el botón legible y pulsable. Ejecutar estas variantes en pruebas sin modificar la experiencia de inicio.
+
+- [UIverse · tarjeta de Smit-Prajapati](https://uiverse.io/Smit-Prajapati/smart-liger-5) inspira el caso de capas con perspectiva, esquinas y efectos de cristal.
+- [UIverse · tarjeta de dos caras](https://uiverse.io/vamsidevendrakumar/soft-shrimp-94) sirve para comprobar anverso, reverso y transición.
+- [UIverse · indicador cúbico](https://uiverse.io/codingzemigle/modern-sloth-65) y [composición de un cubo con planos](https://3dtransforms.desandro.com/cube) orientan la receta de volumen.
+- [SKMatrix](https://learn.microsoft.com/dotnet/api/skiasharp.skmatrix) y [SKCanvas.Concat](https://learn.microsoft.com/dotnet/api/skiasharp.skcanvas.concat) para el adaptador de Skia.
+- Ejecutar `tests/Run-FluentChecks.ps1 -BuildWinUI`, TestHost Debug sin empaquetar con `--test-text-box` y `--test-launcher` en `--raster` y `--gpu`. Anotar backend efectivo. Verificar también una edición en Visual Studio. Invocar el controlador de metadatos desde el TestHost comprueba la cola de recomposición, pero no la aplicación de deltas del IDE.
+
+## Estado previo y línea de rendimiento
+
 **Siguiente sesión de optimización · M9 · Ampliar la comparación.** Consulta el [mapa de rendimiento](RENDIMIENTO.md) y [M8 · arranque y ciclo de vida](../../benchmarks/LIFECYCLE.md). Empieza por una pareja funcional de construcción de escena en Release x64 frente a XAML, con datos crudos y las cesiones de [M6](../../benchmarks/INPUT.md). Se mantienen pendientes el cambio real de DPI entre monitores, IME, Narrador y las trazas físicas de 6A.3. Siguen disponibles [M7](../../benchmarks/HOST.md), [M5](../../benchmarks/TEXT.md), [M4](../../benchmarks/IMAGES.md), [M3](../../benchmarks/UPDATES.md), [M1 y M2](../../benchmarks/RESULTS.md#layout-m1-y-m2) y [scroll frente a XAML](../../benchmarks/RESULTS.md). Una tarea por sesión.
 
 **Estado al 13 de diciembre de 2026.** La base de integración incluye Cantera, layout adaptable con columnas explícitas, edición de texto nativa y temas en vivo. [ESTADO.md](ESTADO.md) registra las comprobaciones y la fase en curso.

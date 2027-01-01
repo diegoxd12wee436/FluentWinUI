@@ -84,7 +84,7 @@ internal static partial class Program
         {
             var clock = new TestClock();
             var scene = new RenderScene(clock);
-            scene.Mount(Ring());
+            scene.Mount(Ring().Margin(24));
             scene.Arrange(160, 96, renderer);
             var box = FindBox(scene, "ring");
             var b = box.Bounds;
@@ -124,12 +124,12 @@ internal static partial class Program
                 SKSamplingOptions.Default);
             scene.Unmount();
             scene.PaintMotionEnabled = true;
-            scene.Mount(Ring().Enabled(false));
+            scene.Mount(Ring().Margin(24).Enabled(false));
             scene.Arrange(160, 96, renderer);
             Require(!scene.MoveFocus(false) && !scene.PressPointer(x, y) &&
                 !scene.Activate(FindBox(scene, "ring").Node), "Disabled rings cannot be activated.");
             scene.Unmount();
-            scene.Mount(FluentElement.Panel("clip").Size(112, 16).Child(Ring()));
+            scene.Mount(FluentElement.Panel("clip").Margin(24).Size(112, 16).Child(Ring()));
             scene.Arrange(160, 96, renderer);
             Draw();
             Require(scene.HasActiveAnimations && Pixel(1, 24).Alpha == 0, "Parent clips the lower border.");
@@ -166,11 +166,11 @@ internal static partial class Program
         using var bitmap = new SKBitmap(160, 124);
         using var canvas = new SKCanvas(bitmap);
         renderer.Draw(canvas, scene);
-        Require(scene.HasActiveAnimations && bitmap.GetPixel(35, 48).Red > 210,
+        Require(scene.HasActiveAnimations && bitmap.GetPixel(11, 24).Red > 210,
             "The animated gradient begins with its first stop on the left.");
         clock.Advance(600);
         renderer.Draw(canvas, scene);
-        Require(bitmap.GetPixel(35, 48).Blue > 210,
+        Require(bitmap.GetPixel(11, 24).Blue > 210,
             "Changing the gradient angle leaves the box stationary and reverses its colors.");
 
         for (int i = 0; i < 128; i++)

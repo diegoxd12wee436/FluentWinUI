@@ -12,7 +12,7 @@ public sealed partial class SkiaRenderer
         ref float inheritedOpacity)
     {
         var boxes = scene.Boxes;
-        var scrollbars = scene.ScrollbarPaintOrder;
+        var scrollbars = scene.PaintedScrollbars;
         while (true)
         {
             bool hasScrollbar = nextScrollbar < scrollbars.Length && scrollbars[nextScrollbar].PaintAfterBoxIndex == index;
@@ -22,7 +22,7 @@ public sealed partial class SkiaRenderer
             {
                 _badges.Pop();
                 RestoreOpacityLayers(canvas, index, badge.Owner, ref inheritedOpacity);
-                DrawBadge(canvas, boxes[badge.Owner], scene.Palette, badge);
+                DrawBadge(canvas, scene.PaintedBox(badge.Owner), scene.Palette, badge);
                 continue;
             }
             if (!hasScrollbar)
@@ -30,9 +30,17 @@ public sealed partial class SkiaRenderer
 
             var viewport = scrollbars[nextScrollbar++];
             RestoreOpacityLayers(canvas, index, viewport.OwnerBoxIndex, ref inheritedOpacity);
-            ref readonly var owner = ref boxes[viewport.OwnerBoxIndex];
+            var owner = scene.PaintedBox(viewport.OwnerBoxIndex);
             if (!owner.IsHidden && owner.EffectiveOpacity > 0 && inheritedOpacity > 0 && scene.IsAvailable(viewport.Node))
-                DrawScrollbar(canvas, viewport);
+            {
+                if (owner.Node.Geometry is not { } plane) DrawScrollbar(canvas, viewport);
+                else
+                {
+                    int save = canvas.Save();
+                    try { ApplyPlane(canvas, plane); DrawScrollbar(canvas, viewport); }
+                    finally { canvas.RestoreToCount(save); }
+                }
+            }
         }
     }
 

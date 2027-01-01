@@ -69,7 +69,7 @@ internal static partial class Program
         list.MoveFocus(FluentKey.Down);
         list.ScrollTo(list.ScrollViewports[0].Node, 24000);
         list.Arrange(300, 160);
-        list.MovePointer(40, 30);
+        list.MovePointer(16, 6);
         Require(list.Hovered?.Id == "item-1000" && old.Id == "item-0" && !list.FocusNode(old) &&
             list.FocusNode(list.Hovered) && list.MoveFocus(false) && list.Focused?.Id == "item-1001",
             "Scrolling rebuilds the order without rebinding identity.");

@@ -5,6 +5,8 @@ internal enum LayoutMode { Vertical, Horizontal, Grid, Overlay, CenteredStrip, F
 public enum ElementVisibility { Visible, Hidden, Collapsed }
 
 public enum Align { Start, Center, End, Stretch }
+/// <summary>How a stack allocates leftover space after its children and minimum gap.</summary>
+public enum Justify { Start, Center, End, Between, Around, Evenly }
 
 internal readonly record struct LayoutPadding(float Left, float Top, float Right, float Bottom);
 
@@ -13,6 +15,9 @@ internal readonly record struct ElementLayout(
 {
     public (Func<int> Selection, float ItemWidthRatio, Func<double>? Offset, float MinimumItemWidth) Strip { get; init; }
     public LayoutPadding Margin { get; init; }
+    public Justify? Distribution { get; init; }
+    public EdgePlacement? Placement { get; init; }
+    public float? CircleDiameter { get; init; }
     public GridTrack[]? Columns { get; init; }
     public GridTrack[]? Rows { get; init; }
     public GridCell? Cell { get; init; }

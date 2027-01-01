@@ -56,6 +56,8 @@ public sealed partial class RenderScene
             DismissPopup();
         if (Focused is { } focused && !IsEnabled(focused))
             ClearFocus();
+        else if (refreshPointer && _hasPlanes)
+            RevalidatePlaneFocus();
         if (_ripple is { } ripple && !IsEnabled(ripple.Node))
             _ripple = null;
         if (refreshPointer && (_pointerInScene || _customCapture is not null))
