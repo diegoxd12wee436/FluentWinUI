@@ -295,7 +295,20 @@ public sealed partial class RenderScene
                 state.ChildClip = childClip != clip || layout.Width != null || heightLimit != null
                     ? childArea with { Height = childHeightLimit ?? Math.Max(0, _viewport.Bottom - childY) } : null;
             }
-            childHeight = ArrangeChildren(node, children, childArea, layout, textMeasurer, childClip, childHeightLimit);
+            if (children.Length != 0 && (layout.Mode is LayoutMode.Horizontal or LayoutMode.Overlay) &&
+                fixedHeight is null && (layout.MinimumHeight > 0 || layout.MaximumHeight is not null))
+            {
+                // Auto height can be clamped after measuring its children. Align
+                // against that final content extent, not the provisional natural height.
+                double reserved = (double)padding.Top + labelHeight + padding.Bottom;
+                float minimum = Coordinate(layout.MinimumHeight - reserved);
+                float? maximum = layout.MaximumHeight is { } max ? Coordinate(max - reserved) : null;
+                childHeight = layout.Mode == LayoutMode.Overlay
+                    ? ArrangeOverlay(children, childArea, textMeasurer, childClip, null, minimum, maximum)
+                    : ArrangeHorizontal(children, childArea, layout.Gap, textMeasurer, childClip, null, layout.Distribution, minimum, maximum);
+            }
+            else
+                childHeight = ArrangeChildren(node, children, childArea, layout, textMeasurer, childClip, childHeightLimit);
             if (node.Plane is { HasBack: true })
                 childHeight = Math.Max(childHeight, ArrangeNode(node.Children[^1], childArea, textMeasurer,
                     childClip, true, childHeightLimit).Height);
@@ -507,7 +520,8 @@ public sealed partial class RenderScene
     }
 
     private float ArrangeHorizontal(RenderNode[] nodes, UiRect area, float gap,
-        ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight, Justify? justify = null)
+        ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight, Justify? justify = null,
+        float minimumHeight = 0, float? maximumHeight = null)
     {
         double remaining = Math.Max(0, area.Width - (double)gap * (nodes.Length - 1));
         bool weighted = Array.Exists(nodes, static node => node.Layout.StackWeight > 0 && node.Layout.Width is null);
@@ -541,7 +555,8 @@ public sealed partial class RenderScene
             }
 
             var (lead, extraGap) = justify is { } alignment ? JustifySpace(alignment, remaining, nodes.Length) : (0d, 0d);
-            return ArrangeHorizontalRow(nodes, widths, area, gap, textMeasurer, clip, availableHeight, lead, extraGap);
+            return ArrangeHorizontalRow(nodes, widths, area, gap, textMeasurer, clip, availableHeight, lead, extraGap,
+                minimumHeight, maximumHeight);
         }
         finally
         {
@@ -606,7 +621,8 @@ public sealed partial class RenderScene
     }
 
     private float ArrangeHorizontalRow(ReadOnlySpan<RenderNode> nodes, ReadOnlySpan<SpaceAllocation> widths, UiRect area,
-        float gap, ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight, double lead = 0, double extraGap = 0)
+        float gap, ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight, double lead = 0, double extraGap = 0,
+        float minimumHeight = 0, float? maximumHeight = null)
     {
         float? rowHeight = null;
         bool circles = false;
@@ -622,7 +638,7 @@ public sealed partial class RenderScene
                     if (widths[i].Weight > 0)
                         measuredHeight = Math.Max(measuredHeight, MeasureSlotHeight(nodes[i],
                             area with { Width = (float)widths[i].Size }, textMeasurer, clip, fillWidth: true, area.Width));
-                rowHeight = measuredHeight;
+                rowHeight = Math.Clamp(measuredHeight, minimumHeight, maximumHeight ?? float.MaxValue);
             }
         }
 
@@ -868,7 +884,7 @@ public sealed partial class RenderScene
     }
 
     private float ArrangeOverlay(RenderNode[] nodes, UiRect area, ITextMeasurer? textMeasurer, UiRect? clip,
-        float? availableHeight)
+        float? availableHeight, float minimumHeight = 0, float? maximumHeight = null)
     {
         float? cellHeight = null;
         if (NeedsVerticalAlignment(nodes) || Array.Exists(nodes, static n => n.Layout.Placement is { Vertical: true } || n.Layout.CircleDiameter.HasValue))
@@ -880,7 +896,7 @@ public sealed partial class RenderScene
                 float measured = 0;
                 foreach (var node in nodes)
                     measured = Math.Max(measured, MeasureSlotHeight(node, area, textMeasurer, clip, fillWidth: false, overlayChild: true));
-                cellHeight = measured;
+                cellHeight = Math.Clamp(measured, minimumHeight, maximumHeight ?? float.MaxValue);
             }
         }
 
