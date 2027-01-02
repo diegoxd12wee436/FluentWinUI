@@ -46,10 +46,12 @@ public sealed partial class RenderScene
     /// <summary>Scrolls the topmost viewport under the pointer, or an ancestor at its limit.</summary>
     public bool ScrollBy(float x, float y, double delta)
     {
-        if (!double.IsFinite(delta))
+        if (_changingComposition || !double.IsFinite(delta))
             return false;
 
+        ulong dispatch = _pointerDispatchVersion;
         DismissTooltip();
+        if (dispatch != _pointerDispatchVersion) return false;
         for (int i = _scrollViewports.Count - 1; i >= 0; i--)
         {
             var viewport = _scrollViewports[i];
@@ -58,7 +60,10 @@ public sealed partial class RenderScene
 
             if (TryScrollChain(i, delta, byPage: false, out _))
             {
-                RememberPointer(x, y);
+                // ScrollTo can cancel capture and invoke synchronous handlers.
+                // A newer pointer dispatch must keep its own coordinates.
+                if (_pointerDispatchVersion == dispatch + 1)
+                    RememberPointer(x, y);
                 return true;
             }
             return false;
@@ -92,12 +97,13 @@ public sealed partial class RenderScene
     /// <summary>Moves a page in the innermost viewport containing keyboard focus.</summary>
     public bool ScrollFocusedPage(bool forward)
     {
-        if (Focused is null)
+        if (_changingComposition || Focused is not { } previousFocus)
             return false;
         SetFocusIndicatorVisible(true);
+        ulong expected = _pointerInteractionVersion + 1;
         for (int boxIndex = 0; boxIndex < _boxes.Count; boxIndex++)
         {
-            if (_boxes[boxIndex].Node != Focused)
+            if (_boxes[boxIndex].Node != previousFocus)
                 continue;
             for (int i = _scrollViewports.Count - 1; i >= 0; i--)
             {
@@ -106,7 +112,10 @@ public sealed partial class RenderScene
                     continue;
                 if (!TryScrollChain(i, forward ? 1 : -1, byPage: true, out var scrolled))
                     return false;
-                Focused = scrolled;
+                // A cancellation handler may have mounted another page or
+                // started a new interaction. Never focus its stale scroll owner.
+                if (_pointerInteractionVersion == expected && Focused == previousFocus && scrolled is not null)
+                    FocusNodeCore(scrolled);
                 return true;
             }
             break;
@@ -197,7 +206,7 @@ public sealed partial class RenderScene
     public bool ScrollTo(RenderNode list, double offset)
     {
         ArgumentNullException.ThrowIfNull(list);
-        if (double.IsNaN(offset) || !IsEnabled(list) || !IsAvailable(list))
+        if (_changingComposition || double.IsNaN(offset) || !IsEnabled(list) || !IsAvailable(list))
             return false;
 
         if (GetScrollPosition(list) is not { } position)
@@ -208,7 +217,27 @@ public sealed partial class RenderScene
             return false;
 
         position.Offset = offset;
-        UpdatePointerState(_hovered, null);
+        // A successful scroll invalidates a press, as before, but must also
+        // terminate its raw capture and gesture through the same cancel path.
+        if (_pressed is not null || _customCapture is not null || _pointerGesture.Active)
+        {
+            bool wasInScene = _pointerInScene;
+            var (x, y) = _lastPointerPosition;
+            ulong expected = _pointerDispatchVersion + 1;
+            CancelPointer();
+            // Arrange can re-hit the new content under a stationary pointer.
+            // Do not overwrite a reentrant callback's more recent input.
+            if (wasInScene && _pointerDispatchVersion == expected)
+                RememberPointer(x, y);
+        }
+        else
+        {
+            // Release snapshots its capture before running callbacks. Even
+            // without active fields, an effective scroll supersedes that
+            // pending click or swipe. A no-op returned earlier and does not.
+            _pointerDispatchVersion++;
+            _pointerInteractionVersion++;
+        }
         return true;
     }
 
