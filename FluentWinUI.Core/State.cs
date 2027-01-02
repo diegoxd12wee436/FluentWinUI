@@ -14,6 +14,9 @@ public sealed class State<T>(T initialValue) : StateSource
         }
         set
         {
+            // An attached state must notify its observers on their UI thread.
+            // Check before changing the value (even for a worker racing an equal write).
+            VerifyWriteThread();
             if (EqualityComparer<T>.Default.Equals(_value, value)) return;
             _value = value;
             Notify();
@@ -56,9 +59,50 @@ public abstract class StateSource
         }
     }
 
+    // Construction and detached use do not claim a thread. The first mounted
+    // scene claims this state until the last observer detaches, so two windows
+    // on one UI thread can share it. Claims are infrequent; the setter uses
+    // one volatile read and does not lock, allocate or dispatch implicitly.
+    private int _ownerThread;
+    private Action? _changed;
+
     private protected StateSource() { }
-    internal event Action? Changed;
-    private protected void Notify() => Changed?.Invoke();
+
+    private protected void VerifyWriteThread() => VerifyOwnerThread();
+
+    internal void VerifyOwnerThread()
+    {
+        int owner = Volatile.Read(ref _ownerThread);
+        if (owner != 0 && owner != Environment.CurrentManagedThreadId)
+            throw new InvalidOperationException("An attached State must be updated and observed on its owning UI thread. Dispatch the update to that thread.");
+    }
+
+    internal void Subscribe(Action observer)
+    {
+        int thread = Environment.CurrentManagedThreadId;
+        int owner = Interlocked.CompareExchange(ref _ownerThread, thread, 0);
+        if (owner != 0 && owner != thread)
+            throw new InvalidOperationException("An attached State cannot be shared by scenes on different UI threads.");
+        _changed += observer;
+    }
+
+    internal void Unsubscribe(Action observer)
+    {
+        VerifyOwnerThread();
+        _changed -= observer;
+        if (_changed is null)
+            Volatile.Write(ref _ownerThread, 0);
+    }
+
+    private protected void Notify()
+    {
+        if (_changed is not { } changed) return;
+        // A detached state may be handed to another thread, but not written
+        // concurrently with that transfer. Do not deliver a new observer on the
+        // wrong thread even if it attached during a previously detached write.
+        VerifyOwnerThread();
+        changed();
+    }
 }
 
 internal sealed record ElementBindings(StateSource[] Sources, Func<string>? Text, Func<bool>? Visible,
@@ -247,12 +291,45 @@ public sealed partial class RenderScene
 
     private void EndBindings()
     {
+        // All prior claims belong to the same scene/UI thread. Verify one
+        // before claiming new sources (no second full set walk in hot layout).
         if (_observed is not null)
             foreach (var source in _observed)
-                if (_current?.Contains(source) != true) source.Changed -= RequestLayout;
+            {
+                source.VerifyOwnerThread();
+                break;
+            }
+
         if (_current is not null)
-            foreach (var source in _current)
-                if (_observed?.Contains(source) != true) source.Changed += RequestLayout;
+        {
+            int attached = 0;
+            try
+            {
+                foreach (var source in _current)
+                {
+                    if (_observed?.Contains(source) == true) continue;
+                    source.Subscribe(RequestLayout);
+                    attached++;
+                }
+            }
+            catch
+            {
+                // Roll back only new claims; the previous observed set remains
+                // intact. No temporary collection is allocated on the hot path.
+                foreach (var source in _current)
+                {
+                    if (attached == 0) break;
+                    if (_observed?.Contains(source) == true) continue;
+                    source.Unsubscribe(RequestLayout);
+                    attached--;
+                }
+                throw;
+            }
+        }
+
+        if (_observed is not null)
+            foreach (var source in _observed)
+                if (_current?.Contains(source) != true) source.Unsubscribe(RequestLayout);
         (_current, _observed) = (_observed, _current);
         _current?.Clear();
     }

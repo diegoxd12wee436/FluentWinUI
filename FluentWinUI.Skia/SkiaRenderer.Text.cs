@@ -7,6 +7,12 @@ namespace FluentWinUI.Skia;
 
 public sealed partial class SkiaRenderer
 {
+    // Bounds are conservative storage estimates, not native heap measurements.
+    // Large documents are laid out/rendered once per request without retaining
+    // the text, fit key, line arrays or native blobs in the drawing cache.
+    private const int MaxCachedTextUnits = 4096;
+    private const long TextRunBudget = 4 * 1024 * 1024;
+    private const long TextFitBudget = 512 * 1024;
     private readonly LruCache<FontKey, FontData> _fonts;
     private readonly LruCache<(string Label, TextStyle Style, float Width, float Height), TextRun> _labels;
     // Keep only the lookup key, never a second reference to an evictable native blob.
@@ -20,19 +26,25 @@ public sealed partial class SkiaRenderer
     public SkiaRenderer()
     {
         _fonts = new(64, DisposeFont);
-        _labels = new(512, DisposeTextRun);
-        _fits = new(128, fit => _spareFit = fit);
+        _labels = new(512, DisposeTextRun, maxWeight: TextRunBudget, getWeight: static run => run.Weight);
+        _fits = new(128, fit => _spareFit = fit, maxWeight: TextFitBudget, getWeight: static fit => fit.Weight);
     }
 
     public int CachedTextRunCount => _labels.Count;
+    /// <summary>Estimated run and fit storage. Does not measure native heap or font cache bytes.</summary>
+    public long EstimatedTextCacheBytes => _labels.Weight + _fits.Weight;
     long? ITextMeasurer.MeasurementVersion => 0;
     public int CachedFontCount => _fonts.Count;
 
     public TextMeasurement MeasureText(string text, TextStyle style) =>
-        text.Length == 0 ? default : MeasureRun(text, style).Measurement;
+        MeasureText(text, style, float.PositiveInfinity, float.PositiveInfinity);
 
-    public TextMeasurement MeasureText(string text, TextStyle style, float maxWidth, float maxHeight) =>
-        text.Length == 0 ? default : MeasureRun(text, style, maxWidth, maxHeight).Measurement;
+    public TextMeasurement MeasureText(string text, TextStyle style, float maxWidth, float maxHeight)
+    {
+        if (text.Length == 0) return default;
+        using var run = MeasureRun(text, style, maxWidth, maxHeight);
+        return run.Measurement;
+    }
 
     private void DrawLabel(SKCanvas canvas, in LayoutBox box, SKRect rect, ElementStyle style)
     {
@@ -46,7 +58,7 @@ public sealed partial class SkiaRenderer
         float reserve = style.Icon is { } icon && label.Length > 0
             ? iconSize + Math.Min(icon.Gap, Math.Max(0, available - iconSize))
             : iconSize;
-        var run = label.Length == 0 ? default : GetTextRun(label, style.Typography, available - reserve, rect.Height);
+        using var run = label.Length == 0 ? default : GetTextRun(label, style.Typography, available - reserve, rect.Height);
         float baseline = rect.Top + (rect.Height - run.Measurement.Height) / 2 + run.Baseline;
         var alignment = style.TextAlignment == TextAlignment.Auto
             ? (box.Node.IsButton ? TextAlignment.Center : TextAlignment.Left)
@@ -100,15 +112,24 @@ public sealed partial class SkiaRenderer
         if (run.Lines is not { Length: > 0 } lines || lines[0].Ready)
             return run;
 
-        // Only the cache owns blobs. A font may already have been evicted since measurement.
-        var font = GetFont(style.Size == 0 ? new TextStyle() : style).Font;
-        foreach (ref var line in lines.AsSpan())
+        // The cache or the temporary run owns blobs. A font may already have
+        // been evicted since measurement.
+        try
         {
-            if (line.Blob is null)
-                line.Blob = CreateBlob(text.AsSpan(line.Start, line.Length), line.Ellipsis, font, style.LetterSpacing);
+            var font = GetFont(style.Size == 0 ? new TextStyle() : style).Font;
+            foreach (ref var line in lines.AsSpan())
+            {
+                if (line.Blob is null)
+                    line.Blob = CreateBlob(text.AsSpan(line.Start, line.Length), line.Ellipsis, font, style.LetterSpacing);
+            }
+            lines[0].Ready = true;
+            return run;
         }
-        lines[0].Ready = true;
-        return run;
+        catch
+        {
+            run.Dispose();
+            throw;
+        }
     }
 
     private TextRun MeasureRun(string text, TextStyle style,
@@ -122,10 +143,11 @@ public sealed partial class SkiaRenderer
         if (!(maxWidth > 0) || !(maxHeight > 0))
             return default;
 
-        if (TryGetRun(text, style, maxWidth, maxHeight, out var cached))
+        bool cache = text.Length <= MaxCachedTextUnits;
+        if (cache && TryGetRun(text, style, maxWidth, maxHeight, out var cached))
             return cached;
 
-        if (float.IsFinite(maxHeight) && TryGetRun(text, style, maxWidth, float.PositiveInfinity, out cached) &&
+        if (cache && float.IsFinite(maxHeight) && TryGetRun(text, style, maxWidth, float.PositiveInfinity, out cached) &&
             cached.Measurement.Height <= maxHeight)
             return cached;
 
@@ -141,14 +163,19 @@ public sealed partial class SkiaRenderer
             lines = CreateLines(text, font, style, ref baseline, ref firstLineHeight, ref lineHeight);
         else if (!TryFitInternational(text, style, font.Font, maxWidth, maxHeight,
             ref baseline, ref firstLineHeight, ref lineHeight, out lines))
-            lines = CreateFittedLines(text, style, font, maxWidth, maxHeight, lineLimit);
+            lines = CreateFittedLines(text, style, font, maxWidth, maxHeight, lineLimit, cache);
         float width = 0;
         foreach (var line in lines)
             width = Math.Max(width, line.Width);
 
         var measurement = new TextMeasurement(width, firstLineHeight + (lines.Length - 1) * lineHeight);
-        var result = new TextRun(lines, measurement, baseline, lineHeight);
-        _labels.Add((text, style, maxWidth, maxHeight), result);
+        // UTF-16 key, possible glyph runs and a conservative per-line overhead.
+        // Include the full source even if ellipsized into a short visual result.
+        long weight = 128L + 16L * text.Length + 128L * lines.Length;
+        int cacheWeight = cache && weight <= TextRunBudget ? (int)weight : -1;
+        var result = new TextRun(lines, measurement, baseline, lineHeight, cacheWeight);
+        if (!result.Temporary)
+            _labels.Add((text, style, maxWidth, maxHeight), result);
         return result;
     }
 
@@ -201,6 +228,7 @@ public sealed partial class SkiaRenderer
     private sealed class FitRange
     {
         public float Width;
+        public int Weight;
         public double Min, Max, PrefixMin, PrefixMax;
         public float Marker;
         public bool ExactWidthOnly;
@@ -213,13 +241,17 @@ public sealed partial class SkiaRenderer
         }
     }
 
-    private TextLine[] CreateFittedLines(string text, TextStyle style, FontData font, float width, float height, int limit)
+    private TextLine[] CreateFittedLines(string text, TextStyle style, FontData font, float width, float height, int limit, bool cache)
     {
         var key = (text, style, height);
-        if (!_fits.TryGetValue(key, out var range))
+        FitRange range;
+        if (!cache)
+            range = new();
+        else if (!_fits.TryGetValue(key, out range!))
         {
             range = _spareFit ?? new();
             _spareFit = null;
+            range.Weight = 128 + 2 * text.Length;
             _fits.Add(key, range);
         }
         // A fallback run (e.g. a font without a truncation marker) can become
@@ -232,7 +264,7 @@ public sealed partial class SkiaRenderer
         range.Min = range.PrefixMin = double.NegativeInfinity;
         range.Max = range.PrefixMax = double.PositiveInfinity;
         range.Marker = 0;
-        var lines = _lineBuffer;
+        var lines = cache ? _lineBuffer : new List<TextLine>();
         lines.Clear();
         var paragraphs = text.AsSpan().EnumerateLines();
         bool more = paragraphs.MoveNext();
@@ -554,5 +586,14 @@ public sealed partial class SkiaRenderer
         public bool Ellipsis, Ready;
     }
 
-    private readonly record struct TextRun(TextLine[] Lines, TextMeasurement Measurement, float Baseline, float LineHeight);
+    private readonly record struct TextRun(TextLine[] Lines, TextMeasurement Measurement, float Baseline, float LineHeight,
+        int Weight) : IDisposable
+    {
+        public bool Temporary => Weight < 0;
+        public void Dispose()
+        {
+            if (!Temporary || Lines is null) return;
+            foreach (var line in Lines) line.Blob?.Dispose();
+        }
+    }
 }

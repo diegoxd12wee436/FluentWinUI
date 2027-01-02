@@ -13,7 +13,7 @@ public sealed partial class SkiaRenderer
         SKRect bounds = canvas.LocalClipBounds;
         float maxWidth = Math.Min(240, bounds.Width - 4);
         if (maxWidth <= 20 || bounds.Height < 36) return;
-        var run = GetTextRun(preview.Label, new TextStyle { Size = 13, Ellipsis = true }, maxWidth - 16, 22);
+        using var run = GetTextRun(preview.Label, new TextStyle { Size = 13, Ellipsis = true }, maxWidth - 16, 22);
         float width = Math.Clamp(run.Measurement.Width + 16, 20, maxWidth);
         float left = Math.Clamp(preview.X + 14, bounds.Left + 2, bounds.Right - width - 2);
         float top = Math.Clamp(preview.Y + 16, bounds.Top + 2, bounds.Bottom - 34);

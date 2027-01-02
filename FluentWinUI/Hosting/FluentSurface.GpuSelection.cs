@@ -26,6 +26,16 @@ internal sealed partial class FluentSurface
 
     private void ResetGpuSelection()
     {
+        if (_paintDeferral.TryDefer(HostPaintWork.ResetTarget))
+        {
+            ScheduleDeferredPaintWork();
+            return;
+        }
+        ResetGpuSelectionCore();
+    }
+
+    private void ResetGpuSelectionCore()
+    {
         DetachTarget();
         _gpuCandidates = null;
         _nextGpuCandidate = 0;
@@ -63,15 +73,19 @@ internal sealed partial class FluentSurface
             var adapter = _selectedGpu?.Adapter ?? _gpuCandidates[_nextGpuCandidate++];
             try
             {
-                _selectedGpu ??= new AngleGpuSurface(adapter);
-                var canvas = _selectedGpu.BeginFrame(panel, _layoutWidth, _layoutHeight,
+                var selected = _selectedGpu ??= new AngleGpuSurface(adapter);
+                var canvas = selected.BeginFrame(panel, _layoutWidth, _layoutHeight,
                     out float scaleX, out float scaleY);
                 try
                 {
                     GpuRendererName ??= TryReadGpuRendererName() ?? adapter.Name;
                     // User layout/drawing delegates can throw the same exception
                     // types as a driver. Do not blacklist an adapter for that.
-                    try { PaintGpuCanvas(canvas, _selectedGpu.Context, scaleX, scaleY); }
+                    try
+                    {
+                        if (!PaintGpuCanvas(canvas, selected.Context, scaleX, scaleY))
+                            return true; // A deferred backend/host change superseded this frame.
+                    }
                     catch (Exception error)
                     {
                         ReportRenderingFailure(error);
@@ -80,14 +94,14 @@ internal sealed partial class FluentSurface
 #if FLUENT_WINUI_TEST_HOST
                     long submitStart = Stopwatch.GetTimestamp();
 #endif
-                    _selectedGpu.Present();
+                    selected.Present();
 #if FLUENT_WINUI_TEST_HOST
                     SubmitTicks += Stopwatch.GetTimestamp() - submitStart;
 #endif
                 }
                 finally
                 {
-                    _selectedGpu.EndFrame();
+                    selected.EndFrame();
                 }
                 return true;
             }
@@ -101,6 +115,8 @@ internal sealed partial class FluentSurface
                 GpuRendererName = null;
                 _activeGpuCacheLimit = 0;
                 _scene.SetHardwareCardsEnabled(false);
+                if (!_paintVisible || _paintDeferral.TargetChangePending)
+                    return true;
             }
         }
 

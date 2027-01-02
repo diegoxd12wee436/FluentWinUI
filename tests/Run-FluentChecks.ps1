@@ -20,6 +20,10 @@ try {
 
     # Portable regression suites for the optional geometry and motion modules.
     $additionalSuites = @(
+        'FluentWinUI.MemoryLifetime.Tests/FluentWinUI.MemoryLifetime.Tests.csproj',
+        'FluentWinUI.TextCache.Tests/FluentWinUI.TextCache.Tests.csproj',
+        'FluentWinUI.R19Input.Tests/FluentWinUI.R19Input.Tests.csproj',
+        'FluentWinUI.HostLifetime.Tests/FluentWinUI.HostLifetime.Tests.csproj',
         'FluentWinUI.AdaptiveGrid.Tests/FluentWinUI.AdaptiveGrid.Tests.csproj',
         'FluentWinUI.CrossGrid.Tests/FluentWinUI.CrossGrid.Tests.csproj',
         'FluentWinUI.AlphaFx.Tests/FluentWinUI.AlphaFx.Tests.csproj',

@@ -136,6 +136,18 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceLoaded(object sender, RoutedEventArgs e)
     {
+        if (_paintDeferral.TryDefer(HostPaintWork.Load))
+        {
+            ScheduleDeferredPaintWork();
+            return;
+        }
+        LoadSurfaceCore();
+    }
+
+    private void LoadSurfaceCore()
+    {
+        if (_surfaceLoaded) return;
+        _surfaceLoaded = true;
         // One fresh attempt after reloading the surface, not once per frame.
         _cannotMapBitmap = false;
 #if DEBUG
@@ -160,6 +172,22 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
 
     private void OnSurfaceUnloaded(object sender, RoutedEventArgs e)
     {
+        if (_paintDeferral.TryDefer(HostPaintWork.Unload))
+        {
+            _paintVisible = false; // Stop issuing frames while cleanup waits.
+            ScheduleDeferredPaintWork();
+            return;
+        }
+        // Detachment can synchronously cancel user actions. Defer changes
+        // requested by those callbacks until this teardown finishes as well.
+        using var lifetime = new PaintLifetime(this);
+        UnloadSurfaceCore();
+    }
+
+    private void UnloadSurfaceCore()
+    {
+        if (!_surfaceLoaded) return;
+        _surfaceLoaded = false;
 #if DEBUG
         FluentHotReload.Applied -= QueueRecomposition;
 #endif
@@ -183,7 +211,7 @@ internal sealed partial class FluentSurface : Grid, IFluentParent
         ListenForAnimationFrames(false);
         if (_renderProfile == FluentRenderProfile.Performance)
             _selectedGpu?.KeepDisplayForReopen(DispatcherQueue);
-        ResetGpuSelection();
+        ResetGpuSelectionCore();
         if (_imageTrim != null)
         {
             _imageTrim.Stop();

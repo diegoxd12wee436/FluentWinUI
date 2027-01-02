@@ -98,6 +98,7 @@ public sealed partial class RenderNode
     {
         var result = (RenderNode)MemberwiseClone();
         result.Geometry = null;
+        result.CompletedMotionElapsed = default;
         if (Paint is { StateMotion: { } motion }) result.Paint = Paint with { StateMotion = motion.CopyForMount() };
         result.ResetRichCopy();
         result.InPlaneGroup = false;
@@ -170,6 +171,7 @@ public sealed partial class RenderNode
     {
         // Never rebind a live identity held by focus, input or automation.
         var row = (RenderNode)MemberwiseClone();
+        row.CompletedMotionElapsed = default;
         if (Paint is { StateMotion: { } motion }) row.Paint = Paint with { StateMotion = motion.CopyForMount() };
         row.IsVirtualTextRow = true;
         row.CanCacheRowPixels = cachePixels && Rich is null && Paint is null && Drawing is null && Particles is null &&

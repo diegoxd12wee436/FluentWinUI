@@ -326,8 +326,10 @@ public sealed partial class RenderScene
             var elapsed = play ? TimeSpan.FromMilliseconds(Math.Max(0,
                 _clock.GetElapsedTime(g.Start,now).TotalMilliseconds - g.Delay)) : default;
 
-            double x = p?.MotionX?.Sample(elapsed, !play) ?? p?.X ?? 0;
-            double y = p?.MotionY?.Sample(elapsed, !play) ?? p?.Y ?? 0;
+            if (play && (p?.MotionX?.HasKeyframes == true || p?.MotionY?.HasKeyframes == true))
+                g.Node.RecordMotionElapsed(elapsed);
+            double x = p?.MotionX?.Sample(elapsed, !play, g.Node.CompletedMotionElapsed) ?? p?.X ?? 0;
+            double y = p?.MotionY?.Sample(elapsed, !play, g.Node.CompletedMotionElapsed) ?? p?.Y ?? 0;
             bool stateAnimating = false;
             if (g.Node.Paint?.StateMotion is { } stateMotion)
             {
@@ -364,7 +366,7 @@ public sealed partial class RenderScene
             // A flip changes the face, not the layer's depth. Only tilt/hover
             // recipes animate their layer elevation from rest to the target.
             g.Depth = (p?.Depth ?? 0) * (g.Trigger?.Node.Plane is { Hover: true } ? g.Amount : 1);
-            var local = g.Flat ? PlaneSpace.Identity : PlaneSpace.Pose(x,y,camera.X,camera.Y,g.Depth,p?.Float?.Sample(elapsed, !play) ?? 0);
+            var local = g.Flat ? PlaneSpace.Identity : PlaneSpace.Pose(x,y,camera.X,camera.Y,g.Depth,p?.Float?.Sample(elapsed, !play, g.Node.CompletedMotionElapsed) ?? 0);
             if (p is { FaceDistance: > 0 } && !g.Flat)
                 local = local.Compose(PlaneSpace.Pose(0,0,0,0,p.FaceDistance));
             g.World = parent is null ? local : parent.World.Compose(local);
@@ -401,8 +403,8 @@ public sealed partial class RenderScene
                 parent.Clipped = r.Width <= 0 ? face : new(left, top,
                     Math.Max(r.Right, face.Right) - left, Math.Max(r.Bottom, face.Bottom) - top);
             }
-            if (play && !g.Hidden && (parent == null || parent.Visible && parent.Rear == g.BackChild) && (p?.MotionX?.NeedsFrames(elapsed) == true || p?.MotionY?.NeedsFrames(elapsed) == true ||
-                p?.Float?.NeedsFrames(elapsed) == true || stateAnimating) && (g.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||
+            if (play && !g.Hidden && (parent == null || parent.Visible && parent.Rear == g.BackChild) && (p?.MotionX?.NeedsFrames(elapsed, g.Node.CompletedMotionElapsed) == true || p?.MotionY?.NeedsFrames(elapsed, g.Node.CompletedMotionElapsed) == true ||
+                p?.Float?.NeedsFrames(elapsed, g.Node.CompletedMotionElapsed) == true || stateAnimating) && (g.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||
                     b.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||
                     parent?.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 }))
                 _planesAnimating = true;

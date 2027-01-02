@@ -30,13 +30,17 @@ Case("gamepad + inventory drag and modal lifecycle",()=>{
     Check(dropped==7&&canceled==1&&clicked==0&&!scene.IsDragging&&scene.Focused?.Id=="item","B cancels drag once and restores source");
     Send(GamepadButton.None);
 
-    // Popup has its own inventory; modal Escape takes precedence, must cancel the
-    // drag exactly once and restore prior focus without activating another control.
+    // Back uses the same semantic Escape as keyboard navigation: first cancel
+    // the innermost interaction, then dismiss the modal on a separate press.
     scene.FocusNode(Node(scene,"slot"));scene.ShowPopup(Deck());scene.Arrange(220,160);
     var modalSource=scene.Boxes.ToArray().Last(b=>b.Node.Id=="item").Node;
     scene.FocusNode(modalSource);scene.Navigate(FluentKey.Space);Check(scene.IsDragging,"drag within modal");
     Tap(GamepadButton.Right);Send(GamepadButton.Back);Send(GamepadButton.Back,1500);
-    Check(canceled==2&&dropped==7&&clicked==0&&!scene.IsDragging&&!scene.IsPopupOpen&&scene.Focused?.Id=="slot","modal B closes top and cancels once, restores underlying focus");
+    Check(canceled==2&&dropped==7&&clicked==0&&!scene.IsDragging&&scene.IsPopupOpen&&scene.Focused==modalSource,
+        "modal B cancels drag once and restores modal source; held B leaves modal open");
+    Send(GamepadButton.None);Send(GamepadButton.Back);Send(GamepadButton.Back,1500);
+    Check(canceled==2&&dropped==7&&clicked==0&&!scene.IsDragging&&!scene.IsPopupOpen&&scene.Focused?.Id=="slot",
+        "separate modal B closes once and restores underlying focus");
     Send(GamepadButton.None);
 
     // An on-drop callback replaces the page with a modal. The held A button may

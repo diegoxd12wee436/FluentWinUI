@@ -49,6 +49,9 @@ internal sealed partial class FluentSurface
 
     internal void PaintBenchmarkFrame(bool full = false)
     {
+        if (_paintDeferral.Busy || _paintDeferral.TargetChangePending)
+            throw new InvalidOperationException("A benchmark frame cannot overlap drawing or target cleanup.");
+        using var lifetime = new PaintLifetime(this);
         long before = RenderedFrameCount;
         _fullFrame = full;
         _damage = default(UiRect);
@@ -172,6 +175,11 @@ internal sealed partial class FluentSurface
     {
         if (_renderer is null || _frameQueued || !_paintVisible)
             return;
+        if (_paintDeferral.TryDefer(HostPaintWork.Frame))
+        {
+            ScheduleDeferredPaintWork();
+            return;
+        }
 
         _frameQueued = DispatcherQueue.TryEnqueue(_drawQueuedFrame);
     }
@@ -181,7 +189,13 @@ internal sealed partial class FluentSurface
         _frameQueued = false;
         if (_renderer is null || !_paintVisible)
             return;
+        if (_paintDeferral.TryDefer(HostPaintWork.Frame))
+        {
+            ScheduleDeferredPaintWork();
+            return;
+        }
 
+        using var lifetime = new PaintLifetime(this);
         try { ArrangeScene(); }
         catch (Exception error)
         {
@@ -189,6 +203,10 @@ internal sealed partial class FluentSurface
             ReportRenderingFailure(error);
             return;
         }
+        // Arrangement also invokes user predicates. If one changed the
+        // backend or unloaded the host, do not create/paint another target.
+        if (!_paintVisible || _paintDeferral.TargetChangePending)
+            return;
         if (_layoutWidth <= 0 || _layoutHeight <= 0)
         {
             ListenForAnimationFrames(false);
@@ -204,10 +222,14 @@ internal sealed partial class FluentSurface
         {
             if (_renderProfile == FluentRenderProfile.Performance && DrawSelectedGpuFrame())
                 return;
+            if (!_paintVisible || _paintDeferral.TargetChangePending)
+                return;
             if (DrawGpuFrame())
                 return;
         }
 
+        if (!_paintVisible || _paintDeferral.TargetChangePending)
+            return;
         // Native editors trigger several compositor updates while a form opens.
         // Keep a single backing store for its lifetime, even on full redraws.
         if (_pageBackground is null &&
@@ -309,8 +331,10 @@ internal sealed partial class FluentSurface
 
     private void PaintRasterScene(object? sender, SKPaintSurfaceEventArgs e)
     {
-        if (!ReferenceEquals(sender, _rasterTarget))
+        if (!ReferenceEquals(sender, _rasterTarget) || !_paintVisible || _paintDeferral.TargetChangePending)
             return;
+        if (_paintingScene) { RequestFrame(); return; }
+        using var lifetime = new PaintLifetime(this);
 
         float scale = (float)(XamlRoot?.RasterizationScale ?? 1);
         try { PaintScene(e.Surface.Canvas, FluentRenderBackend.Raster, SKColors.Transparent, scale, scale); }
@@ -319,8 +343,11 @@ internal sealed partial class FluentSurface
 
     private void PaintGpuScene(object? sender, SKPaintGLSurfaceEventArgs e)
     {
-        if (sender is not SKSwapChainPanel target || !ReferenceEquals(target, _gpuTarget))
+        if (sender is not SKSwapChainPanel target || !ReferenceEquals(target, _gpuTarget) ||
+            !_paintVisible || _paintDeferral.TargetChangePending)
             return;
+        if (_paintingScene) { RequestFrame(); return; }
+        using var lifetime = new PaintLifetime(this);
 
         var context = target.GRContext;
         if (context is null || context.IsAbandoned)
@@ -354,7 +381,7 @@ internal sealed partial class FluentSurface
         catch (Exception error) { ReportRenderingFailure(error); }
     }
 
-    private void PaintGpuCanvas(SKCanvas canvas, GRContext context, float scaleX, float scaleY)
+    private bool PaintGpuCanvas(SKCanvas canvas, GRContext context, float scaleX, float scaleY)
     {
         long cacheLimit = GpuResourceCacheLimit;
         if (_activeGpuCacheLimit != cacheLimit)
@@ -366,9 +393,11 @@ internal sealed partial class FluentSurface
         if (_selectedGpu is not null)
             _scene.SetHardwareCardsEnabled(true);
         SKColor background = Palette.IsDark ? new SKColor(32, 32, 32) : new SKColor(248, 248, 248);
-        PaintScene(canvas, FluentRenderBackend.Gpu, background, scaleX, scaleY, context);
+        if (!PaintScene(canvas, FluentRenderBackend.Gpu, background, scaleX, scaleY, context))
+            return false;
         context.GetResourceCacheUsage(out _, out long cacheBytes);
         GpuCacheBytes = cacheBytes;
+        return true;
     }
 
     private static string? TryReadGpuRendererName()
@@ -394,8 +423,18 @@ internal sealed partial class FluentSurface
     [DllImport("libGLESv2.dll", EntryPoint = "glGetString", ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
     private static extern nint GetGlString(uint name);
 
-    private void PaintScene(SKCanvas canvas, FluentRenderBackend backend, SKColor clearColor, float scaleX, float scaleY,
+    private bool PaintScene(SKCanvas canvas, FluentRenderBackend backend, SKColor clearColor, float scaleX, float scaleY,
         GRContext? context = null)
+    {
+        if (_paintingScene || !_paintVisible || _paintDeferral.TargetChangePending)
+            return false;
+        _paintingScene = true;
+        try { return PaintSceneCore(canvas, backend, clearColor, scaleX, scaleY, context); }
+        finally { _paintingScene = false; }
+    }
+
+    private bool PaintSceneCore(SKCanvas canvas, FluentRenderBackend backend, SKColor clearColor, float scaleX, float scaleY,
+        GRContext? context)
     {
         if (Palette.IsHighContrast)
         {
@@ -403,14 +442,18 @@ internal sealed partial class FluentSurface
             clearColor = new SKColor(background.Red, background.Green, background.Blue, background.Alpha);
         }
         if (_renderer is null || !_paintVisible)
-            return;
+            return false;
 
         ArrangeScene();
+        if (!_paintVisible || _paintDeferral.TargetChangePending)
+            return false;
         _renderer.AllowGpuParticles = backend == FluentRenderBackend.Gpu && _scene.HardwareCardsEnabled &&
             !_gpuIsSoftware && _renderProfile == FluentRenderProfile.Performance;
         _lastHeavyFrame = Environment.TickCount64;
         _scene.AdvanceInteractions();
         _pageBackground?.AdvanceInteractions();
+        if (!_paintVisible || _paintDeferral.TargetChangePending)
+            return false;
         var damage = _fullFrame ? null : _damage;
         _damage = null;
         _fullFrame = false;
@@ -434,6 +477,8 @@ internal sealed partial class FluentSurface
                 if (_pageBackground is not null)
                 {
                     _renderer.Draw(canvas, _pageBackground);
+                    if (!_paintVisible || _paintDeferral.TargetChangePending)
+                        return false;
                     _renderer.DrawPageBackdrop(canvas, _layoutWidth, _layoutHeight, _pageMaterial);
                 }
 #if FLUENT_WINUI_TEST_HOST
@@ -473,12 +518,17 @@ internal sealed partial class FluentSurface
                 canvas.SetMatrix(originalMatrix);
         }
 
+        // The active native resource remains alive through restore and submit
+        // cleanup. Never present an old frame for an unloaded/replaced target.
+        if (!_paintVisible || _paintDeferral.TargetChangePending)
+            return false;
         LastRenderError = null;
         ActualRenderBackend = backend;
         RenderedFrameCount++;
         ScheduleImageTrim();
         ListenForAnimationFrames(_paintVisible && !_motionClock.Paused &&
             HasFrameDemand);
+        return true;
     }
 
     private void ListenForAnimationFrames(bool listen)
@@ -533,9 +583,24 @@ internal sealed partial class FluentSurface
             _bindingTimer.Interval = TimeSpan.FromMilliseconds(33);
             _bindingTimer.Tick += (_, _) =>
             {
-                if (_layoutDirty || !_paintVisible) return;
-                _scene.RefreshBindings();
-                _pageBackground?.RefreshBindings();
+                if (_layoutDirty || !_paintVisible || _paintDeferral.Busy || _paintDeferral.TargetChangePending)
+                    return;
+                try
+                {
+                    using var lifetime = new PaintLifetime(this);
+                    _scene.RefreshBindings();
+                    if (_paintVisible && !_paintDeferral.TargetChangePending)
+                        _pageBackground?.RefreshBindings();
+                }
+                catch (Exception error)
+                {
+                    // Poll delegates are user code, like frame delegates. Stop
+                    // retrying the same error at timer cadence; a subsequent
+                    // successful layout may restart polling.
+                    _bindingTimer?.Stop();
+                    _layoutDirty = true;
+                    ReportRenderingFailure(error);
+                }
             };
         }
         if (!_bindingTimer.IsRunning) _bindingTimer.Start();

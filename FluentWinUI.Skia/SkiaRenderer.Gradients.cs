@@ -8,7 +8,7 @@ public sealed partial class SkiaRenderer
     private readonly LruCache<(GradientKind Kind, GradientStops Stops), SKShader> _gradientShaders =
         new(MaximumEntriesPerEffect, static shader => shader.Dispose());
 
-    private void DrawGradientFill(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, ElementGradient fill, TimeSpan elapsed, bool reducedMotion)
+    private void DrawGradientFill(SKCanvas canvas, SKRect rect, ElementCornerRadii corners, ElementGradient fill, TimeSpan elapsed, bool reducedMotion, TimeSpan completed)
     {
         if (canvas.QuickReject(rect))
             return;
@@ -27,7 +27,7 @@ public sealed partial class SkiaRenderer
         {
             ClipOutline(canvas, rect, corners);
 
-            float angle = fill.AngleAt(elapsed, reducedMotion);
+            float angle = fill.AngleAt(elapsed, reducedMotion, completed);
             canvas.Translate(rect.Left + rect.Width * fill.CenterX, rect.Top + rect.Height * fill.CenterY);
             switch (fill.Kind)
             {

@@ -24,6 +24,31 @@ Throws(()=>RichText(Span("foo\u202Ebar")),"no unsupported controls");
 Throws(()=>Mount(RichText(Link("a",()=>{})).Translate(10,0)),"unsafe flat transform with link rejected");
 Throws(()=>Mount(RichText(Span("a")).Child(Panel())),"not an HStack/container");
 Throws(()=>Mount(RichText(Span("a")).Text("b")),"not mutable native input");
+int immutableClicks=0;
+Mount(RichText("immutable",Span("Original "),Link("click me",()=>immutableClicks++,"#FF0000")).Font(font,20).Size(300,100));
+using var beforeImmutable=Draw();
+Throws(()=>s.UpdateText("immutable","Replacement without link",r),"UpdateText does not mutate a read-only rich paragraph");
+Throws(()=>s.UpdateText("inline-link-0","X",r),"UpdateText does not mutate the generated inline link");
+s.Arrange(W,H,r);
+using var afterImmutable=Draw();
+Check(Box("immutable").Node.Text=="Original click me" && Box("inline-link-0").Node.Text=="" &&
+    beforeImmutable.Bytes.AsSpan().SequenceEqual(afterImmutable.Bytes),"rejected rich updates preserve text, link and pixels");
+Check(s.FocusNode(Box("inline-link-0").Node)&&s.ActivateFocused(FluentKey.Enter)&&immutableClicks==1,"rejected update preserves original link activation");
+// An ordinary element is not a generated rich link solely because of its ID.
+Mount(Text("A",id:"inline-link-0").Width(100));
+Check(s.UpdateText("inline-link-0","B",r).Changed && Box("inline-link-0").Node.Text=="B","ordinary link-like ID remains updatable");
+foreach(char separator in new[]{'\r','\n','\f','\u0085','\u2028','\u2029'})
+{
+    Throws(()=>RichText(Link($"A{separator}B",()=>{})),$"atomic link rejects U+{(int)separator:X4}");
+    Mount(RichText("break",Span($"A{separator}B")).Font(font,20).Width(300));
+    float h=Box("break").ContentHeight;
+    using var separated=Draw();
+    Mount(RichText("break",Span("A\nB")).Font(font,20).Width(300));
+    using var lf=Draw();
+    Check(h==Box("break").ContentHeight && separated.Bytes.AsSpan().SequenceEqual(lf.Bytes),
+        $"rich hard break U+{(int)separator:X4} matches LF");
+}
+
 foreach(var word in new[]{"مرحبا","שלום","日本","👩‍💻","e\u0301"})
 {
     Mount(RichText(Span(word,"#FFFFFF")).Font(font,24).Width(300));

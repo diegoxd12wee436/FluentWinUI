@@ -39,33 +39,40 @@ public sealed partial class RenderScene
     // The sorted order is stable only for static tab indices without choice groups.
     private readonly List<TabStop> _stops = [];
     private HashSet<ChoiceSelection>? _groups;
-    private bool _stableOrder;
+    private bool _stableOrder, _resolvingTabIndex;
+    private ulong _navigationVersion;
     private int _lastStop = -1;
     private readonly List<(int Index, UiRect Bounds)> _spatial = [];
 
     private void InvalidateNavigation()
     {
+        _navigationVersion++;
         _stableOrder = false;
         _stops.Clear();
+        _groups?.Clear();
         _spatial.Clear();
         _lastStop = -1;
     }
 
     public bool MoveFocus(bool reverse)
     {
+        if (_resolvingTabIndex) return false;
         SetFocusIndicatorVisible(true);
         return MoveFocusCore(reverse);
     }
 
     private bool MoveFocusCore(bool reverse)
     {
+        if (_resolvingTabIndex) return false;
         int step = reverse ? -1 : 1;
         if (_stableOrder && !IsPopupOpen && _lastStop >= 0 && _stops[_lastStop].Node == Focused)
             return SelectStop(_lastStop + step);
 
         TabStop? current = null;
         if (!_stableOrder || IsPopupOpen)
-            current = BuildStops();
+        {
+            if (!BuildStops(out current)) return false;
+        }
         else if (Focused is { } focused)
         {
             int i = IndexOfNode(focused);
@@ -91,21 +98,22 @@ public sealed partial class RenderScene
         return true;
     }
 
-    private TabStop? BuildStops()
+    private bool BuildStops(out TabStop? current)
     {
+        _stableOrder = false;
         _stops.Clear();
         _groups?.Clear();
         _lastStop = -1;
         bool stable = !IsPopupOpen, ordered = true;
         var currentGroup = Focused?.Control?.ChoiceSelection;
-        TabStop? current = null;
+        current = null;
         var boxes = Boxes;
         for (int i = 0; i < boxes.Length; i++)
         {
             ref readonly var box = ref boxes[i];
             if (!TryGetFocusBounds(box, out _)) continue;
             var node = box.Node;
-            int index = GetTabIndex(node);
+            if (!TryGetTabIndex(node, out int index)) return false;
             var group = node.Control?.ChoiceSelection;
             stable &= node.ResolveTabIndex is null && group is null;
             var stop = new TabStop(node, Math.Max(0, index), i);
@@ -117,8 +125,18 @@ public sealed partial class RenderScene
                 if (!(_groups ??= []).Add(group)) continue;
                 if (group == currentGroup)
                     current = stop;
-                if (group.Selected != node && GetTabIndex(group.Selected) >= 0 && TryGetInteractiveBox(group.Selected, out _))
-                    stop = stop with { Node = group.Selected };
+                if (group.Selected != node)
+                {
+                    var selected = group.Selected;
+                    if (!TryGetTabIndex(selected, out int selectedIndex)) return false;
+                    if (group.Selected != selected)
+                    {
+                        InvalidateNavigation();
+                        return false;
+                    }
+                    if (selectedIndex >= 0 && TryGetInteractiveBox(selected, out _))
+                        stop = stop with { Node = selected };
+                }
             }
             if (_stops.Count > 0 && index < _stops[^1].Index)
                 ordered = false;
@@ -127,7 +145,7 @@ public sealed partial class RenderScene
         _groups?.Clear();
         if (!ordered) _stops.Sort(static (a, b) => a.CompareOrder(b));
         _stableOrder = stable;
-        return current;
+        return true;
     }
 
     private int IndexOfNode(RenderNode node)
@@ -141,7 +159,7 @@ public sealed partial class RenderScene
     /// <summary>Moves to the visible focus stop in the arrow direction, preferring the same row or column.</summary>
     public bool MoveFocus(FluentKey direction)
     {
-        if (direction is not (FluentKey.Left or FluentKey.Right or FluentKey.Up or FluentKey.Down) ||
+        if (_resolvingTabIndex || direction is not (FluentKey.Left or FluentKey.Right or FluentKey.Up or FluentKey.Down) ||
             Focused is not { } focused)
             return false;
         SetFocusIndicatorVisible(true);
@@ -166,7 +184,9 @@ public sealed partial class RenderScene
         foreach (var (index, candidate) in _spatial)
         {
             var node = boxes[index].Node;
-            if (node == focused || GetTabIndex(node) < 0) continue;
+            if (node == focused) continue;
+            if (!TryGetTabIndex(node, out int tabIndex)) return false;
+            if (tabIndex < 0) continue;
             // The viewport remains a Tab/Page stop, not a competing spatial tile.
             if (node.VirtualList is { IsGrid: true } && index < originIndex &&
                 boxes[index].LastDescendantIndex >= originIndex) continue;
@@ -200,7 +220,26 @@ public sealed partial class RenderScene
     private UiRect FocusBounds(in LayoutBox box) =>
         VisibleBounds(box, box.Node.TextBox is null ? box.Bounds : box.ContentBounds);
 
-    private static int GetTabIndex(RenderNode node) => node.ResolveTabIndex?.Invoke() ?? node.TabIndex;
+    private bool TryGetTabIndex(RenderNode node, out int index)
+    {
+        if (node.ResolveTabIndex is not { } resolve)
+        {
+            index = node.TabIndex;
+            return true;
+        }
+
+        // Dynamic getters execute user code. A newer layout, enabled state or
+        // explicit focus must win over any previously sampled stop/geometry.
+        ulong version = _navigationVersion;
+        var focus = Focused;
+        _resolvingTabIndex = true;
+        try { index = resolve(); }
+        catch { InvalidateNavigation(); throw; }
+        finally { _resolvingTabIndex = false; }
+        if (version == _navigationVersion && focus == Focused) return true;
+        InvalidateNavigation();
+        return false;
+    }
 
     private readonly record struct TabStop(RenderNode Node, int Index, int LayoutOrder)
     {

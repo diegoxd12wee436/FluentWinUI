@@ -164,7 +164,26 @@ public sealed partial class PresetStage : IDisposable
     void Settle()
     {
         if(pending==null)return;
-        var next=pending;var ticket=revision;pending=null;Clear();mount(next);if(Stale(ticket))return;Sync();if(!Stale(ticket))Settled?.Invoke();
+        var next=pending;var ticket=revision;
+        // A mount callback may synchronously navigate again. Detach the old
+        // transaction before calling it, but keep its owned captures until
+        // mount succeeds. A transient exception can then retry on the next
+        // frame rather than leaving an empty transition panel permanently.
+        var oldFrom=from;var oldTo=to;var oldShared=shared;var oldLabel=transitionLabel;
+        pending=null;from=to=null;shared=null;transitionLabel=null;
+        try {mount(next);}
+        catch
+        {
+            if(!Stale(ticket))
+            {
+                pending=next;from=oldFrom;to=oldTo;shared=oldShared;transitionLabel=oldLabel;
+                oldFrom=oldTo=null;oldShared=null;elapsed=duration;
+                Sync();
+            }
+            throw;
+        }
+        finally {oldFrom?.Dispose();oldTo?.Dispose();oldShared?.Dispose();}
+        if(Stale(ticket))return;Sync();if(!Stale(ticket))Settled?.Invoke();
     }
     void Clear() {shared?.Dispose();shared=null;from?.Dispose();to?.Dispose();from=to=null;transitionLabel=null;}
     void Wake() { if(disposed)return;var ticket=revision;Sync();if(!Stale(ticket))invalidate(); }

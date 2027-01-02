@@ -117,10 +117,11 @@ public sealed class ElementGradient
     public GradientStops Stops { get; }
     internal bool HasKeyframes => _angleMotion?.HasKeyframes == true;
     internal bool HasMotion => _angleMotion is { IsAnimated: true };
-    internal bool NeedsFrames(TimeSpan elapsed) => _angleMotion?.NeedsFrames(elapsed) == true;
+    internal bool NeedsFrames(TimeSpan elapsed, TimeSpan completed) => _angleMotion?.NeedsFrames(elapsed, completed) == true;
 
     public float AngleAt(TimeSpan elapsed) => AngleAt(elapsed, false);
-    public float AngleAt(TimeSpan elapsed, bool reducedMotion) => _angleMotion is { } motion
-        ? (float)(motion.Sample(elapsed, reducedMotion) % 360)
+    public float AngleAt(TimeSpan elapsed, bool reducedMotion) => AngleAt(elapsed, reducedMotion, default);
+    internal float AngleAt(TimeSpan elapsed, bool reducedMotion, TimeSpan completed) => _angleMotion is { } motion
+        ? (float)(motion.Sample(elapsed, reducedMotion, completed) % 360)
         : _angle;
 }

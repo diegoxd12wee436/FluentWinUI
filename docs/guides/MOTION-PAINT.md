@@ -41,7 +41,7 @@ sealed class MotionPaintExample
 
 - Rotate(45), Scale y Translate pintan en 2D sin cambiar el área de entrada. Rotate(x: 20), Rotate(y: 30) y MotionProperty.RotateX/RotateY proyectan el plano en 2.5D con hit testing. No son un motor 3D de modelos; los planos de hermanos comparten cámara. Depth usa DIP; Pivot usa proporciones [0,1]. Perspective fija distancia en DIP.
 - RotateOnHover sigue el puntero; el giro fijo usa RotateOnHover(x: 12, y: -18). Back define la cara posterior; FlipOnClick/FlipOnHover requiere que exista. Un Scroll independiente por cara.
-- Motion.Loop, Motion.PingPong y Motion.Delay expresan segundos. Motion.Keyframes usa milisegundos ordenados desde 0, valor y curva opcional del tramo. Una secuencia finita libera la demanda de cuadros.
+- Motion.Loop, Motion.PingPong y Motion.Delay expresan segundos. Motion.Keyframes usa milisegundos ordenados desde 0, valor y curva opcional del tramo. Una secuencia finita libera la demanda de cuadros y conserva su última pose aun al desactivar y reactivar el movimiento. Una secuencia interrumpida o repetitiva conserva su política de reinicio.
 - AnimateOnChange usa State<double> o State<bool>, ms en milisegundos: traslación en DIP, ángulos en grados, escala positiva, opacidad 0–1. Al retarget parte del valor alcanzado; la curva predeterminada es Spring. Enter(Fade/Pop/Rise/Bounce) se ejecuta al pintar tras montar, sin reloj privado. Movimiento reducido detiene la animación en su estado seguro.
 - Animar Opacity a cero no cambia visibilidad ni hit. Usa Visible o recomposición para quitar controles. No existe desmontaje diferido automático. No combines RichText con enlaces con animaciones geométricas de sólo pintura; las opacidades y proyecciones reales sí están permitidas.
 

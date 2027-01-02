@@ -111,6 +111,8 @@ public sealed partial class RenderScene
         }
 
         var target = _boxes[index].Node;
+        if (target.Rich is not null || IsRichLink(index, target))
+            throw new InvalidOperationException("RichText paragraphs and their inline links are read-only. Mount a new paragraph to change its text.");
         if (target.Control is not null || target.TextBox is not null || target.IsScrollContainer)
             throw new InvalidOperationException($"'{id}' is not a label or plain button.");
         if (target.Text == text)
@@ -136,6 +138,21 @@ public sealed partial class RenderScene
             }
         }
         return new(true, null, 0);
+    }
+
+    // Generated links are ordinary hit/focus nodes, not labels. Avoid adding
+    // state to every node: only inspect the actual rich parent's children for
+    // an ID that could belong to an inline link.
+    private bool IsRichLink(int index, RenderNode target)
+    {
+        if (!target.Id.StartsWith("inline-link-", StringComparison.Ordinal)) return false;
+        for (int i = index - 1; i >= 0; i--)
+        {
+            var box = _boxes[i];
+            if (box.Node.Rich is not null && box.LastDescendantIndex >= index &&
+                Array.IndexOf(box.Node.Children, target) >= 0) return true;
+        }
+        return false;
     }
 
     private bool TryArrangePanel(int first, LayoutBox panel, int count, ITextMeasurer? measurer,

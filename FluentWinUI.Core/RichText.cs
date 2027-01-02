@@ -131,7 +131,7 @@ internal sealed class RichParagraph
             RightToLeft[i] = right;
             if (item.Click is not null)
             {
-                if (string.IsNullOrWhiteSpace(item.Text) || item.Text.IndexOfAny(['\r','\n','\u2028','\u2029']) >= 0)
+                if (string.IsNullOrWhiteSpace(item.Text) || item.Text.IndexOfAny(['\r','\n','\f','\u0085','\u2028','\u2029']) >= 0)
                     throw new ArgumentException("A link is one nonempty inline item without a line break.");
                 LinkIndices[i] = links++;
                 if (links > 32) throw new ArgumentOutOfRangeException(nameof(values), "At most 32 links.");

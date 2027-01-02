@@ -71,6 +71,11 @@ internal sealed partial class FluentSurface
             args.Handled = true;
             return;
         }
+        if (args.Key == VirtualKey.Escape && _scene.IsDragging)
+        {
+            args.Handled = RouteNavigation(FluentKey.Escape, args.KeyStatus.WasKeyDown);
+            return;
+        }
         if (args.Key == VirtualKey.Escape && _scene.IsPopupOpen)
         {
             if (_scene.SetFocusIndicatorVisible(true)) RequestPaintFrame();

@@ -46,8 +46,9 @@ internal sealed partial class FluentSurface
         }
         try
         {
-            PaintScene(_bitmapSurface!.Canvas, FluentRenderBackend.Raster, SKColors.Transparent,
-                width / _layoutWidth, height / _layoutHeight);
+            if (!PaintScene(_bitmapSurface!.Canvas, FluentRenderBackend.Raster, SKColors.Transparent,
+                width / _layoutWidth, height / _layoutHeight))
+                return true; // Target teardown or backend change waits until this frame exits.
         }
         catch (Exception error)
         {

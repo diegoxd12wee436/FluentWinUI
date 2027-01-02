@@ -35,7 +35,7 @@ public sealed partial class SkiaRenderer : IRichTextMeasurer
                 float side = item.Size!.Value;
                 return new(text, i, font, item.Color, image, side, side, side, -1);
             }
-            var run = MeasureRun(text, font);
+            using var run = MeasureRun(text, font);
             return new(text, i, font, item.Color, null, run.Measurement.Width, run.Measurement.Height, run.Baseline, doc.LinkIndices[i]);
         }
         for (int i = 0; i < doc.Inlines.Length; i++)
@@ -55,7 +55,7 @@ public sealed partial class SkiaRenderer : IRichTextMeasurer
             {
                 int start = graphemes[j], end = At(j+1);
                 var span = text.AsSpan(start,end-start);
-                if (span[0] is '\r' or '\n' or '\u2028' or '\u2029')
+                if (span[0] is '\r' or '\n' or '\f' or '\u0085' or '\u2028' or '\u2029')
                 {
                     Flush(); words.Add(new([], hardBreak:true)); j++; continue;
                 }
@@ -70,7 +70,7 @@ public sealed partial class SkiaRenderer : IRichTextMeasurer
                     while (k < graphemes.Length)
                     {
                         var next = text.AsSpan(At(k),At(k+1)-At(k));
-                        if (next[0] is '\r' or '\n' or '\u2028' or '\u2029' || IsBreakSpaceElement(next) != space) break;
+                        if (next[0] is '\r' or '\n' or '\f' or '\u0085' or '\u2028' or '\u2029' || IsBreakSpaceElement(next) != space) break;
                         var nextScript = GetInternationalScript(next);
                         if (nextScript is InternationalScript.EastAsian or InternationalScript.Emoji) break;
                         if (!space && nextScript != script && !char.IsPunctuation(next[0]) && !char.IsPunctuation(span[0])) break;
@@ -90,9 +90,9 @@ public sealed partial class SkiaRenderer : IRichTextMeasurer
             int At(int n) => n == graphemes.Length ? text.Length : graphemes[n];
         }
         Flush();
-        var baseRun = MeasureRun(" ", style with { Wrap = false, Ellipsis = false });
+        using var baseRun = MeasureRun(" ", style with { Wrap = false, Ellipsis = false });
         var markerStyle = style with { Wrap = false, Ellipsis = false };
-        var markerRun = MeasureRun("…", markerStyle);
+        using var markerRun = MeasureRun("…", markerStyle);
         var marker = new RichPiece("…", -1, markerStyle, null, null, markerRun.Measurement.Width,
             markerRun.Measurement.Height, markerRun.Baseline, -1);
         var lines = new List<List<RichWord>>();
@@ -110,7 +110,7 @@ public sealed partial class SkiaRenderer : IRichTextMeasurer
         }
         RichPiece Resize(RichPiece p, string text)
         {
-            var run = MeasureRun(text,p.Style);
+            using var run = MeasureRun(text,p.Style);
             return p with { Text=text, Width=run.Measurement.Width, Height=run.Measurement.Height, Baseline=run.Baseline, Link=-1 };
         }
         foreach (var word in words)
@@ -266,7 +266,7 @@ public sealed partial class SkiaRenderer : IRichTextMeasurer
                 }
                 var color=box.IsEnabled&&f.Color is { } c?(c.Token is { } token?palette[token]:c.Literal):style.Foreground;
                 _paint.Color=ToSkia(color);
-                var run=GetTextRun(f.Text,f.Style);
+                using var run=GetTextRun(f.Text,f.Style);
                 float baseline=target.Top+f.Baseline;
                 foreach(var line in run.Lines??[])
                 {

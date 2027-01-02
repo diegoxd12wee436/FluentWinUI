@@ -56,7 +56,7 @@ public sealed partial class SkiaRenderer
 
     private void DrawBadge(SKCanvas canvas, in LayoutBox box, FluentPalette palette, PendingBadge badge)
     {
-        var run = GetTextRun(box.Node.BadgeText!, BadgeTypography);
+        using var run = GetTextRun(box.Node.BadgeText!, BadgeTypography);
         float height = Math.Max(18, run.Measurement.Height + 4);
         float width = Math.Max(height, run.Measurement.Width + 10);
         var bounds = box.Bounds;

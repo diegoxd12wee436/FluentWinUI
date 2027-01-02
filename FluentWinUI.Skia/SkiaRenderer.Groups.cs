@@ -77,6 +77,44 @@ public sealed partial class SkiaRenderer
         }
     }
 
+    // A layer encompasses the entire subtree, not merely the owner's rectangle.
+    // Only use an existing clip proven common to every painted member. In particular
+    // an owner can have overflowing children, projected content or trailing scrollbars.
+    // Keep the original layer for those cases and for fractional device transforms.
+    private int SaveOpacityLayer(SKCanvas canvas, RenderScene scene, in LayoutBox box, int first, bool noScrollbars)
+    {
+        if (!noScrollbars || scene.HasCompositingGroups || !scene.ProjectedOrder.IsEmpty ||
+            box.ClipBounds is not { } clip || box.LastDescendantIndex - first > 64)
+            return canvas.SaveLayer(_opacityPaint);
+        var matrix = canvas.TotalMatrix;
+        var bounds = RectOf(clip);
+        var device = matrix.MapRect(bounds);
+        if (matrix.SkewX != 0 || matrix.SkewY != 0 || matrix.Persp0 != 0 || matrix.Persp1 != 0 ||
+            matrix.Persp2 != 1 || matrix.ScaleX <= 0 || matrix.ScaleY <= 0 ||
+            matrix.ScaleX != MathF.Truncate(matrix.ScaleX) || matrix.ScaleY != MathF.Truncate(matrix.ScaleY) ||
+            !IsIntegral(matrix.TransX) || !IsIntegral(matrix.TransY) ||
+            !IsIntegral(device.Left) || !IsIntegral(device.Top) ||
+            !IsIntegral(device.Right) || !IsIntegral(device.Bottom) || device.IsEmpty)
+            return canvas.SaveLayer(_opacityPaint);
+
+        var current = canvas.DeviceClipBounds;
+        if (device.Left <= current.Left && device.Top <= current.Top &&
+            device.Right >= current.Right && device.Bottom >= current.Bottom)
+            return canvas.SaveLayer(_opacityPaint);
+        var boxes = scene.Boxes;
+        for (int i = first; i <= box.LastDescendantIndex; i++)
+        {
+            ref readonly var child = ref boxes[i];
+            if (child.Node.HasProjection || child.Node.Drawing is not null || child.Node.Style.Backdrop.HasBlur ||
+                child.ClipBounds is not { } childClip || childClip.X < clip.X || childClip.Y < clip.Y ||
+                childClip.Right > clip.Right || childClip.Bottom > clip.Bottom)
+                return canvas.SaveLayer(_opacityPaint);
+        }
+        return canvas.SaveLayer(bounds, _opacityPaint);
+
+        static bool IsIntegral(float value) => float.IsFinite(value) && value == MathF.Truncate(value);
+    }
+
     private SKPath GroupPath(GroupMask mask)
     {
         var cache=_groupPaths??=new(32,static path=>path.Dispose());

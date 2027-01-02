@@ -12,6 +12,23 @@ public sealed partial class SkiaRenderer
     private readonly SKPixmap _backdropPixels = new();
     private int _backdropSlot;
     private bool _rootCanvas;
+    private int _hostBackdropSlots;
+    private bool _hostPageBackdropUsed;
+
+    private void BeginBackdropFrame()
+    {
+        _hostBackdropSlots = 0;
+        _hostPageBackdropUsed = false;
+    }
+
+    private void EndBackdropFrame() => TrimBackdropSlots(_hostBackdropSlots, !_hostPageBackdropUsed);
+
+    private void TrimBackdropSlots(int used, bool trimPage)
+    {
+        for (int i = used; i < _backdrops.Length; i++)
+            _backdrops[i].Dispose();
+        if (trimPage) _pageBackdrop.Dispose();
+    }
 
     private readonly record struct BlurKey(SKRect Rect, ElementCornerRadii Corners, float Sigma,
         SKMatrix Matrix, SKRectI Clip, SKRectI Input, SKRectI Output, SKColorType ColorType);
@@ -30,6 +47,8 @@ public sealed partial class SkiaRenderer
         {
             Valid = false;
             RetryAfter = 0;
+            StableHits = 0;
+            Key = default;
             Image?.Dispose();
             Image = null;
             Input?.Dispose();
@@ -73,6 +92,11 @@ public sealed partial class SkiaRenderer
             return false; // At most 4 MiB of pixels per slot.
 
         var slot = page ? _pageBackdrop : _backdrops[_backdropSlot++];
+        if (_particleHostFrame)
+        {
+            if (page) _hostPageBackdropUsed = true;
+            else _hostBackdropSlots = Math.Max(_hostBackdropSlots, _backdropSlot);
+        }
         var key = new BlurKey(rect, corners, sigma, matrix, clip, input, output, pixels.ColorType);
         if (slot.Key != key)
         {

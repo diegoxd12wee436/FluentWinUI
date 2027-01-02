@@ -4,7 +4,7 @@ public sealed partial class RenderScene
 {
     private HashSet<RenderNode> _disabledNodes = [];
     private HashSet<RenderNode> _nextDisabledNodes = [];
-    private bool _hasEnabledRules;
+    private bool _hasEnabledRules, _evaluatingEnabled;
     internal long EnabledVersion { get; private set; }
 
     /// <summary>Signals a change in the effective enabled state of the arranged elements.</summary>
@@ -15,11 +15,31 @@ public sealed partial class RenderScene
     /// <summary>Reevaluates enabled predicates without changing geometry. Returns whether anything changed.</summary>
     public bool RefreshEnabled()
     {
-        if (!UpdateEnabledStates())
-            return false;
-
-        ApplyEnabledChanges(refreshPointer: true);
-        return true;
+        // A predicate can request a new composition while the current enabled
+        // scan holds box indices. Reuse the layout transaction (not teardown):
+        // finish sampling before applying such requests in FIFO order.
+        if (_evaluatingEnabled || (!_hasEnabledRules && _disabledNodes.Count == 0)) return false;
+        bool ownsTransaction = !SceneChangeInProgress;
+        bool wasArranging = _arrangingLayout;
+        _arrangingLayout = true;
+        bool changed;
+        try
+        {
+            changed = UpdateEnabledStates();
+            if (changed) ApplyEnabledChanges(refreshPointer: true);
+        }
+        catch
+        {
+            if (ownsTransaction)
+            {
+                _pendingCompositionChanges?.Clear();
+                _pendingScrollProgress?.Clear();
+            }
+            throw;
+        }
+        finally { _arrangingLayout = wasArranging; }
+        if (ownsTransaction) DrainSceneChanges();
+        return changed;
     }
 
     private bool UpdateEnabledStates()
@@ -27,33 +47,54 @@ public sealed partial class RenderScene
         if (!_hasEnabledRules && _disabledNodes.Count == 0)
             return false;
 
-        _nextDisabledNodes.Clear();
-        int disabledThrough = -1;
-        for (int i = 0; i < _boxes.Count; i++)
+        _evaluatingEnabled = true;
+        try
         {
-            var box = _boxes[i];
-            if (i > disabledThrough && (!box.Node.Layout.IsEnabled || box.Node.Layout.ResolveEnabled?.Invoke() == false))
-                disabledThrough = box.LastDescendantIndex;
+            _nextDisabledNodes.Clear();
+            int disabledThrough = -1;
+            for (int i = 0; i < _boxes.Count; i++)
+            {
+                var box = _boxes[i];
+                if (i > disabledThrough && (!box.Node.Layout.IsEnabled || box.Node.Layout.ResolveEnabled?.Invoke() == false))
+                    disabledThrough = box.LastDescendantIndex;
 
-            bool enabled = i > disabledThrough;
-            if (!enabled)
-                _nextDisabledNodes.Add(box.Node);
-            if (box.IsEnabled != enabled)
-                _boxes[i] = box with { IsEnabled = enabled };
+                bool enabled = i > disabledThrough;
+                if (!enabled)
+                    _nextDisabledNodes.Add(box.Node);
+                if (box.IsEnabled != enabled)
+                    _boxes[i] = box with { IsEnabled = enabled };
+            }
+
+            bool changed = !_disabledNodes.SetEquals(_nextDisabledNodes);
+            if (changed) EnabledVersion++;
+            (_disabledNodes, _nextDisabledNodes) = (_nextDisabledNodes, _disabledNodes);
+            return changed;
         }
-
-        bool changed = !_disabledNodes.SetEquals(_nextDisabledNodes);
-        if (changed) EnabledVersion++;
-        (_disabledNodes, _nextDisabledNodes) = (_nextDisabledNodes, _disabledNodes);
-        _nextDisabledNodes.Clear();
-        return changed;
+        catch
+        {
+            // A user predicate may throw midway through sampling. Preserve
+            // the previously published enabled map and keep box flags in sync.
+            for (int i = 0; i < _boxes.Count; i++)
+            {
+                var box = _boxes[i];
+                bool enabled = !_disabledNodes.Contains(box.Node);
+                if (box.IsEnabled != enabled)
+                    _boxes[i] = box with { IsEnabled = enabled };
+            }
+            throw;
+        }
+        finally
+        {
+            _nextDisabledNodes.Clear();
+            _evaluatingEnabled = false;
+        }
     }
 
     private void ApplyEnabledChanges(bool refreshPointer)
     {
         InvalidateNavigation();
         if (ActiveDropdown is { } dropdown && !IsEnabled(dropdown.Owner))
-            DismissPopup();
+            CollapseDropdown(dropdown.Owner);
         if (Focused is { } focused && !IsEnabled(focused))
             ClearFocus();
         else if (refreshPointer && _hasPlanes)

@@ -103,7 +103,11 @@ Draw();
 Check(!scene.HasActiveAnimations && bitmap.GetPixel(55,25)==SKColors.Red && bitmap.GetPixel(15,70)==pixel,"reduced motion renders final once pose (including angle/opacity)");
 scene.PaintMotionEnabled=true;
 Draw();
-Check(scene.HasActiveAnimations && bitmap.GetPixel(15,25).Alpha==0,"reenable follows initial clock policy");
+Check(!scene.HasActiveAnimations && bitmap.GetPixel(55,25)==SKColors.Red && bitmap.GetPixel(15,70)==pixel,
+    "reenable preserves completed finite track and gradient");
+scene.FinishAnimations();Draw();
+Check(!scene.HasActiveAnimations && bitmap.GetPixel(55,25)==SKColors.Red && bitmap.GetPixel(15,70)==pixel,
+    "explicit finish after completion does not replay");
 scene.Unmount();
 // Arranging the native host and its first paint are not necessarily in
 // the same frame. All keyframe properties of a projected node must agree.
@@ -131,6 +135,36 @@ clock.Advance(500);Draw();
 Check(scene.HasActiveAnimations,"loop still active alongside completed track");
 scene.PaintMotionEnabled=false; Draw();
 Check(!scene.HasActiveAnimations,"reduced disables loop");
+scene.PaintMotionEnabled=true; Draw();
+Check(scene.HasActiveAnimations && bitmap.GetPixel(55,15)==SKColors.Red,
+    "loop restarts while the finite translation remains completed");
+Near(scene.Boxes[0].Node.ResolvePaintTransform(default).ScaleX,1,"loop initial after restart");
+Near(scene.Boxes[0].Node.ResolvePaintTransform(default).TranslationX,40,"finite translation held");
+scene.FinishAnimations();Draw();
+Check(scene.HasActiveAnimations && bitmap.GetPixel(55,15)==SKColors.Red,"explicit finish restarts loop without replaying finite");
+Mount(Panel("interrupted").Size(40).Bg("#FF0000").Opacity(fade));
+clock.Advance(50);Draw();
+Check(bitmap.GetPixel(10,10).Alpha is >=63 and <=65,"interrupted motion is still active");
+scene.PaintMotionEnabled=false;Draw();
+Check(bitmap.GetPixel(10,10)==SKColors.Red,"reduced mode snaps interrupted animation visually");
+scene.PaintMotionEnabled=true;Draw();
+Check(bitmap.GetPixel(10,10).Alpha==0 && scene.HasActiveAnimations,"interrupted track follows original restart policy");
+clock.Advance(200);Draw();
+Check(bitmap.GetPixel(10,10)==SKColors.Red,"interrupted track completes after replay");
+scene.Mount(Panel("interrupted").Size(40).Bg("#FF0000").Opacity(fade));
+scene.Arrange(bitmap.Width,bitmap.Height,renderer);Draw();
+Check(bitmap.GetPixel(10,10).Alpha==0 && scene.HasActiveAnimations,"fresh mount deliberately replays even with same ID");
+
+var visible = new State<bool>(true);
+Mount(Panel("visibility-root").Size(180,120).Overlay().Child(
+    Panel("hideable").Size(40).Place(0,0).Bg("#FF0000").Opacity(fade).Visibility(()=>visible.Value ? ElementVisibility.Visible : ElementVisibility.Hidden)));
+clock.Advance(200);Draw();
+Check(bitmap.GetPixel(10,10)==SKColors.Red,"hideable animation complete");
+visible.Value=false;scene.Arrange(bitmap.Width,bitmap.Height,renderer);Draw();
+Check(bitmap.GetPixel(10,10).Alpha==0,"hidden paint prunes clock");
+visible.Value=true;scene.Arrange(bitmap.Width,bitmap.Height,renderer);Draw();
+Check(bitmap.GetPixel(10,10)==SKColors.Red && !scene.HasActiveAnimations,"same mounted node stays completed after hide/reopen");
+
 
 // Full-frame and the actual retained/dirty-region path must agree before and
 // after completion, including when the host chooses to redraw a settled track.
@@ -163,6 +197,15 @@ foreach (int step in new[] {0,30,70,42,58,1,500,1000})
     Check(retainedScene.HasActiveAnimations==fullScene.HasActiveAnimations,"equal clock demand");
 }
 Check(!fullScene.HasActiveAnimations && !retainedScene.HasActiveAnimations,"retained settles");
+retainedScene.PaintMotionEnabled=false;fullScene.PaintMotionEnabled=false;
+expected.Canvas.Clear(SKColors.Black);fullRenderer.Draw(expected.Canvas,fullScene);
+Check(incrementalRenderer.TryDrawUpdated(actual.Canvas,retainedScene,default,SKColors.Black,out _),"retained reduced frame");
+retainedScene.PaintMotionEnabled=true;fullScene.PaintMotionEnabled=true;
+expected.Canvas.Clear(SKColors.Black);fullRenderer.Draw(expected.Canvas,fullScene);
+Check(incrementalRenderer.TryDrawUpdated(actual.Canvas,retainedScene,default,SKColors.Black,out _),"retained resumed frame");
+using(var resumed=actual.PeekPixels()) using(var full=expected.PeekPixels())
+    Check(resumed.GetPixelSpan().SequenceEqual(full.GetPixelSpan()),"retained resumed exact raster parity");
+Check(!retainedScene.HasActiveAnimations && !fullScene.HasActiveAnimations,"retained and full remain settled");
 using(var finalPixels=actual.PeekPixels()) Check(finalPixels.GetPixelColor(65,25).Red>200,"retained terminal pose");
 
 var rng = new Random(5015);

@@ -11,6 +11,14 @@ public sealed partial class RenderScene
         if (!Enum.IsDefined(key)) return NavigationResult.None;
         if (key == FluentKey.Escape)
         {
+            // Escape first ends the innermost drag interaction. A later key
+            // press can dismiss the modal without losing the source's focus.
+            if (IsDragging)
+            {
+                SetFocusIndicatorVisible(true);
+                HandleDragDropKey(key, repeat);
+                return NavigationResult.Frame;
+            }
             if (IsPopupOpen)
             {
                 bool changed = SetFocusIndicatorVisible(true);

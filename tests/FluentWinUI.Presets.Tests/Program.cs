@@ -139,6 +139,7 @@ internal static class Program
         MenuLanding();
         LifecycleCallbacks();
         TransparentPages();
+        RecoverFailedSettlement();
         Bench(scene,renderer,vp,gallery,stage);
         if(output!="")MovieFrames(scene,renderer,gallery,stage,output);
         stage.Dispose();Throws<ObjectDisposedException>(()=>stage.Show(gallery.Home));scene.Unmount();
@@ -202,6 +203,36 @@ internal static class Program
         latest.Settled+=()=>{if(once)return;once=true;latest.Show(()=>Text("D"));};
         latest.Transition(()=>{late++;return Text("C");},PageMotion.SoftWipe);
         Ok(once && !latest.NeedsFrames && late==0,"nested latest request wins without resurrecting a transition");
+    }
+    static void RecoverFailedSettlement()
+    {
+        using var renderer=new SkiaRenderer();var scene=new RenderScene();var vp=new PresetViewport(64,48);
+        bool fail=false;int attempts=0,starts=0,stops=0,settled=0,factories=0;
+        using var stage=new PresetStage(root=>
+        {
+            if(fail) {attempts++;throw new InvalidOperationException("transient mount");}
+            scene.Mount(root);scene.Arrange(vp.Width,vp.Height,renderer);
+        },()=>{},()=>vp);
+        stage.FrameDemand+=on=>{if(on)starts++;else stops++;};
+        stage.Settled+=()=>settled++;
+        stage.Show(()=>Panel("a").Bg("#FF0000"));int before=settled;
+        stage.Transition(()=>{factories++;return Panel("b").Bg("#0000FF");},PageMotion.PanelSlide,200);
+        fail=true;Throws<InvalidOperationException>(()=>stage.Advance(TimeSpan.FromMilliseconds(200)));
+        Ok(stage.IsTransitioning && stage.NeedsFrames && settled==before && starts==1 && stops==0,
+            "failed live mount remains retryable, without false settlement");
+        using(var image=Capture(scene,renderer,vp)) using(var pixels=SKBitmap.FromImage(image))
+            Ok(pixels.GetPixel(20,20)==SKColors.Blue,"failed mount retains terminal snapshot instead of a blank scene");
+        fail=false;stage.Advance(TimeSpan.Zero);
+        Ok(!stage.IsTransitioning && !stage.NeedsFrames && attempts==1 && factories==1 &&
+            settled==before+1 && starts==stops,"next tick retries live mount once and releases demand");
+        Ok(scene.Boxes[0].Node.Id=="b","retry mounts real destination");
+        // Test immediate settlement as well, including a reduced-motion interruption.
+        stage.Transition(()=>Panel("c").Bg("#00FF00"),PageMotion.CurvedWipe);
+        fail=true;Throws<InvalidOperationException>(()=>stage.ReducedMotion=true);
+        Ok(stage.IsTransitioning && stage.NeedsFrames,"reduced-motion settlement failure remains recoverable");
+        fail=false;stage.Advance(TimeSpan.Zero);
+        Ok(scene.Boxes[0].Node.Id=="c" && !stage.NeedsFrames && starts==stops,"reduced transition retries destination");
+        scene.Unmount();
     }
     static void TransparentPages()
     {

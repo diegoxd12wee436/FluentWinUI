@@ -99,11 +99,12 @@ public sealed partial class RenderScene
         var elapsed = _clock.GetElapsedTime(start, _paintMotionTime);
         if (box.Node.Geometry is { Delay: > 0 } g)
             elapsed = TimeSpan.FromMilliseconds(Math.Max(0, elapsed.TotalMilliseconds - g.Delay));
+        box.Node.RecordMotionElapsed(elapsed);
         if (box.Node.CycleSeconds > 0)
             box.Node.ElapsedSeconds = elapsed.TotalSeconds;
         _hasPaintMotion |= box.Node.CycleSeconds > 0 || progress && control!.ProgressValue is null ||
-            box.Node.Paint?.NeedsFrames(elapsed) == true || box.Node.Style.GradientFill?.NeedsFrames(elapsed) == true ||
-            box.Node.Style.Border is { IsVisible: true, Gradient: { } border } && border.NeedsFrames(elapsed);
+            box.Node.Paint?.NeedsFrames(elapsed, box.Node.CompletedMotionElapsed) == true || box.Node.Style.GradientFill?.NeedsFrames(elapsed, box.Node.CompletedMotionElapsed) == true ||
+            box.Node.Style.Border is { IsVisible: true, Gradient: { } border } && border.NeedsFrames(elapsed, box.Node.CompletedMotionElapsed);
         // Keep the clock for visible tracks even after completion, so a later redraw
         // (including a dirty-region repaint) retains their final pose.
         return elapsed;

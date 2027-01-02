@@ -35,6 +35,11 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     private void DrawCore(SKCanvas canvas, RenderScene scene, Action<RenderNode, float, UiColor?>? paintTextBox,
         PaintSection section)
     {
+        // Full rendering on an incompatible scene cannot reuse the old backing store.
+        // Do not keep a second viewport alive after navigating to effects or masks.
+        if (!section.Active && (_retained != null || _preservedTarget != null) &&
+            !(_retainedContext is null ? scene.CanRedrawRegion : scene.CanRedrawGpuRegion))
+            ReleaseRetainedFrame();
         _retainedScene = null;
         ReusedRows = 0;
         GroupEffectFallbacks = 0;
@@ -91,7 +96,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                     else if (opacity is > 0 and < 1)
                     {
                         _opacityPaint.Color = SKColors.White.WithAlpha((byte)Math.Round(opacity * 255));
-                        restoreCount = canvas.SaveLayer(_opacityPaint);
+                        restoreCount = SaveOpacityLayer(canvas, scene, box, i,
+                            nextScrollbar == scrollbars.Length || scrollbars[nextScrollbar].PaintAfterBoxIndex > box.LastDescendantIndex);
                     }
                     if (restoreCount != 0 || dynamicOpacity != 1)
                         _opacityLayers.Push((i, box.LastDescendantIndex, inheritedOpacity, restoreCount, charge));
@@ -119,6 +125,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                 RestoreGroupLayer(canvas, layer.RestoreCount);
             _liveGroupPixels = 0;
             EndParticles();
+            if (!section.Active && !_particleHostFrame)
+                TrimBackdropSlots(_backdropSlot, trimPage: false);
             if (scene.LayoutVersion != initialVersion) scene.RequestPaintRestart();
         }
     }
@@ -241,7 +249,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         {
             if (scaled) canvas.Scale(scale, scale, rect.MidX, rect.MidY);
 
-            DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed, !scene.PaintMotionEnabled);
+            DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed, !scene.PaintMotionEnabled, box.Node.CompletedMotionElapsed);
             if (box.Node.Particles is not null) DrawParticles(canvas, box, scene, rect, style);
             if (box.Node.Drawing is Action<SkiaDrawingContext> or Func<ChartDrawing>)
                 DrawCustom(canvas, rect, box.Node, scene, style, box.Node.Drawing);

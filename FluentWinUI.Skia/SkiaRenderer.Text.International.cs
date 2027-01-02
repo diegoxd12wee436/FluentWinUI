@@ -291,7 +291,7 @@ public sealed partial class SkiaRenderer
         float high = baseY + Math.Max(firstHeight - baseline, metrics.Descent);
         float step = style.LineHeight is null ? Math.Max(lineHeight, high) : lineHeight;
         int limit = (int)Math.Clamp(1 + Math.Floor(((double)height-high)/step), 1, int.MaxValue);
-        var lines = _lineBuffer;
+        var lines = source.Length <= MaxCachedTextUnits ? _lineBuffer : new List<TextLine>();
         lines.Clear();
         try
         {

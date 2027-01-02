@@ -51,7 +51,10 @@ public sealed partial class SkiaRenderer
             matrix.ScaleX <= 0 || matrix.ScaleY <= 0 ||
             matrix.SkewX != 0 || matrix.SkewY != 0 || matrix.Persp0 != 0 || matrix.Persp1 != 0 ||
             matrix.Persp2 != 1 || !target.IsClipRect)
+        {
+            ReleaseRetainedFrame();
             return false;
+        }
 
         SKImageInfo info;
         if (context is null)
@@ -172,6 +175,7 @@ public sealed partial class SkiaRenderer
         _retainedClear = clear;
         _retainedPalette = scene.Palette;
         _retainedMatrix = matrix;
+        if (!_particleHostFrame) TrimBackdropSlots(0, trimPage: false);
         if (preserveRaster) return true;
         int count = target.Save();
         try
@@ -303,7 +307,7 @@ public sealed partial class SkiaRenderer
                     canvas.Restore();
                     canvas.Save();
                 }
-                canvas.SaveLayer(_opacityPaint);
+                SaveOpacityLayer(canvas, scene, box, i, noScrollbars: true);
                 if (keepOrigin) ApplyDamageClip();
             }
             DrawClippedBox(canvas, scene, box, sample.Elapsed, i, sampled ? sample.Transform : null);

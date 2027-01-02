@@ -16,8 +16,8 @@ static class Program
         var v = new PresetViewport(240,120);
         var scene = new RenderScene();
         using var renderer = new SkiaRenderer();
-        int starts=0,stops=0,clicks=0,calls=0,draws=0;
-        void Mount(FluentElement view){scene.Mount(view);scene.Arrange(v.Width,v.Height,renderer);}
+        int starts=0,stops=0,clicks=0,calls=0,draws=0;bool failMount=false;
+        void Mount(FluentElement view){if(failMount)throw new InvalidOperationException("transient mount");scene.Mount(view);scene.Arrange(v.Width,v.Height,renderer);}
         using var stage = new PresetStage(Mount,()=>{},()=>v) { SharedSourceScene=()=>scene };
         stage.FrameDemand+=state=>{if(state)starts++;else stops++;};
         FluentElement Page(bool detail) => Overlay(
@@ -47,7 +47,12 @@ static class Program
             Color(mid,15,15,SKColors.White,"no stale source ghost");Color(mid,110,65,SKColors.White,"no final-position ghost");
             if(args.Length>0){Directory.CreateDirectory(args[0]);using var p=mid.Encode(SKEncodedImageFormat.Png,100);using var file=File.Create(Path.Combine(args[0],"shared-mid.png"));p.SaveTo(file);}
         }
-        stage.Advance(TimeSpan.FromMilliseconds(100));
+        failMount=true;
+        Throws<InvalidOperationException>(()=>stage.Advance(TimeSpan.FromMilliseconds(100)),"failed shared live mount");
+        Check(stage.IsTransitioning && stage.NeedsFrames && stage.SharedPixelBytes==4*(20*20+60*40),"shared failure preserves owned captures");
+        using(var failed=Frame()) Color(failed,110,65,SKColors.Blue,"shared failed mount has terminal pixels");
+        failMount=false;
+        stage.Advance(TimeSpan.Zero);
         Check(!stage.IsTransitioning && !stage.NeedsFrames && stage.SharedPixelBytes==0,"settle releases resources/clock");
         using(var done=Frame()) Color(done,110,65,SKColors.Blue,"live destination");
         Check(scene.PressPointer(110,65),"landed target hit");scene.ReleasePointer(110,65)?.Invoke();Check(clicks==1,"click invokes once");

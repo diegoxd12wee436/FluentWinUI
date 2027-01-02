@@ -29,7 +29,7 @@ En una Window existente de WinUI, agrega `using FluentWinUI.Hosting;`, conserva 
 
 - Configura hijos antes de Child o Apply; ambos capturan el árbol. No mezcles imports estáticos anteriores.
 - Botón: el texto es visible. Define id estable si la etiqueta cambia, se repite o necesitas buscarla. En Toggle y TextBox el primer argumento es id.
-- Prefiere State<T> en el hilo UI y métodos con nombre: OnClick admite Task; OnChange es síncrono.
+- Prefiere State<T> en el hilo UI y métodos con nombre: OnClick admite Task; OnChange es síncrono. Un State montado rechaza escrituras desde otro hilo; usa el dispatcher de UI.
 - Usa VStack/HStack, gap entre hijos y Pad dentro. Grow reparte espacio. Center() centra ambos ejes. Place sólo dentro de Overlay. Medidas en DIP; la raíz sin tamaño fijo llena el área cliente.
 - Text mide su fuente; no le impongas Height salvo necesidad. Usa Wrap o Ellipsis para textos largos.
 - Usa colores de tema o #RRGGBB/#AARRGGBB. Bg y Color fijan fondo/texto; BorderRadius redondea.

@@ -10,6 +10,7 @@
 
 - [AutoGrid y listas virtuales](docs/ADAPTIVE-GRIDS.md): grillas y virtualización.
 - [Scroll horizontal](docs/SCROLL-HORIZONTAL.md): desplazamiento.
+- [Memoria de texto](docs/api/text-cache.md): límites de caché y fallback.
 - [RichText](docs/guides/RICH-TEXT.md): estilos y enlaces de texto.
 - [Arrastrar y soltar](docs/DRAG-DROP.md): transferencia interna.
 - [DPI en Windows](docs/WINDOWS-DPI.md): nitidez, geometría y escala.

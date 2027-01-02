@@ -86,6 +86,7 @@ public sealed partial class SkiaRenderer
     internal void BeginParticleHostFrame()
     {
         _particleHostFrame = true;
+        BeginBackdropFrame();
         _alphaUsed=false;
         ParticleLayersDrawn = 0;
         ParticlePixelsDrawn = 0;
@@ -95,6 +96,7 @@ public sealed partial class SkiaRenderer
     {
         _particleHostFrame = false;
         EndParticles();
+        EndBackdropFrame();
     }
 
     private void BeginParticles(RenderScene scene, bool capture)

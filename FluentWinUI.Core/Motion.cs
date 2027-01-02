@@ -54,6 +54,16 @@ public readonly record struct Motion
     internal bool NeedsFrames(TimeSpan elapsed) => IsAnimated &&
         (_playback != MotionPlayback.Once || elapsed.TotalMilliseconds - _delay * 1000 < DurationMs);
 
+    // The clock may restart after a track becomes invisible or animation is
+    // disabled. Only a finite track that actually completed is pinned.
+    internal bool NeedsFrames(TimeSpan elapsed, TimeSpan completedElapsed) =>
+        NeedsFrames(_playback == MotionPlayback.Once && completedElapsed > elapsed
+            ? completedElapsed : elapsed);
+
+    internal double Sample(TimeSpan elapsed, bool reducedMotion, TimeSpan completedElapsed) =>
+        !reducedMotion && _playback == MotionPlayback.Once && completedElapsed > elapsed &&
+        !NeedsFrames(completedElapsed) ? _to : Sample(elapsed, reducedMotion);
+
     private double DurationMs => _keyframes is { } frames ? frames[^1].AtMs : _seconds * 1000;
 
     /// <summary>Moves from start to end and repeats. The duration is one full cycle.</summary>

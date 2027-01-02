@@ -137,6 +137,13 @@ internal sealed partial class FluentSurface
         ClearTextBoxes();
     }
 
+    private void ReleaseHiddenResources()
+    {
+        if (_renderer is not { } renderer) return;
+        renderer.AllowGpuParticles = false;
+        renderer.ReleaseAlphaMasks();
+    }
+
     private void OnMotionWindowChanged(AppWindow sender, AppWindowChangedEventArgs args) => UpdatePaintVisibility();
 
     private void UpdatePaintVisibility()
@@ -157,11 +164,10 @@ internal sealed partial class FluentSurface
         }
         else
         {
-            if (_renderer is { } renderer)
-            {
-                renderer.AllowGpuParticles = false;
-                renderer.ReleaseAlphaMasks();
-            }
+            if (!_paintDeferral.TryDefer(HostPaintWork.ReleaseHiddenResources))
+                ReleaseHiddenResources();
+            else
+                ScheduleDeferredPaintWork();
             ScheduleImageTrim();
             _scene.DismissTooltip();
             ListenForAnimationFrames(false);
