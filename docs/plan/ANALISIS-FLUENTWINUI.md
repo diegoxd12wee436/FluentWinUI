@@ -1,6 +1,6 @@
 # Análisis de FluentWinUI: qué cambiar y por qué
 
-> **Registro histórico.** Varias propuestas de esta auditoría ya se implementaron o se descartaron. La API canónica vigente usa [CHEATSHEET.md](../../CHEATSHEET.md), incluido BorderRadius; no aplicar como instrucciones los nombres retirados o los problemas ya resueltos de este registro.
+> **Registro histórico.** Varias propuestas de esta auditoría ya se implementaron o se descartaron. La API canónica vigente usa [la skill Fluent](../../skills/fluent-ui/SKILL.md), incluido BorderRadius; no aplicar como instrucciones los nombres retirados o los problemas ya resueltos de este registro.
 
 **Versión revisada:** `main`, commit `04c526d` (29 de diciembre de 2026).
 

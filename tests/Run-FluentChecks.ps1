@@ -1,11 +1,11 @@
 [CmdletBinding()]
-param([switch]$BuildWinUI)
+param([switch]$BuildWinUI, [switch]$DevTools)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
-    # Check-FluentApi also runs AnalyzerTests and compiles the five guide views.
+    # Check-FluentApi runs AnalyzerTests, compiles guide examples and verifies the compact API index.
     & (Join-Path $PSScriptRoot 'Check-FluentApi.ps1')
     & (Join-Path $PSScriptRoot 'Check-FluentPackage.ps1')
     & (Join-Path $PSScriptRoot 'Check-CompactPackage.ps1')
@@ -57,6 +57,19 @@ try {
     foreach ($suite in $additionalSuites) {
         dotnet run --project (Join-Path $PSScriptRoot $suite) -c Release
         if ($LASTEXITCODE -ne 0) { throw "$suite failed." }
+    }
+
+    if ($DevTools) {
+        # Developer tooling is opt-in; never referenced by production applications.
+        $tool = Join-Path $root 'tools/FluentWinUI.DevTools/FluentWinUI.DevTools.csproj'
+        dotnet build $tool -c Release
+        if ($LASTEXITCODE -ne 0) { throw 'FluentWinUI.DevTools build failed.' }
+        $toolDll = dotnet msbuild $tool -nologo -getProperty:TargetPath -p:Configuration=Release
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $toolDll -PathType Leaf)) {
+            throw 'FluentWinUI.DevTools assembly not found.'
+        }
+        dotnet run --project (Join-Path $PSScriptRoot 'FluentWinUI.DevTools.Tests/FluentWinUI.DevTools.Tests.csproj') -c Release -- $toolDll
+        if ($LASTEXITCODE -ne 0) { throw 'FluentWinUI.DevTools checks failed.' }
     }
 
     if ($BuildWinUI) {

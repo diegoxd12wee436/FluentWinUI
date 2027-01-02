@@ -10,7 +10,7 @@ El [análisis externo completo](ANALISIS-FLUENTWINUI.md) corresponde a `main` en
 
 **Objetivo** — Detectar los manejadores que pueden convertirse en `async void` y las tareas que se descartan dentro de una acción. Los manejadores que devuelven una tarea observada deben seguir compilando sin avisos incorrectos.
 
-1. Lee `AGENTS.md` y [CHEATSHEET.md](../../CHEATSHEET.md). Comprueba la rama, el commit y los cambios locales. Preserva el trabajo pendiente y lista los archivos antes de editarlos.
+1. Lee `AGENTS.md` y [la skill Fluent](../../skills/fluent-ui/SKILL.md). Comprueba la rama, el commit y los cambios locales. Preserva el trabajo pendiente y lista los archivos antes de editarlos.
 2. Revisa el apartado 1 del análisis, [FluentAnalyzer.cs](../../FluentWinUI.Analyzers/FluentAnalyzer.cs), [FluentCodeFix.cs](../../FluentWinUI.CodeFixes/FluentCodeFix.cs) y [Check-FluentApi.ps1](../../tests/Check-FluentApi.ps1). Comprueba cómo resuelve C# las sobrecargas y cómo se identifican los tipos derivados de `FluentControl<T>`.
 3. Añade pruebas que reproduzcan cada omisión antes de corregirla. Incluye casos válidos de control para cada diagnóstico.
 4. Corrige los casos confirmados. Haz que el mensaje indique una solución válida para ese evento. Comprueba que las correcciones automáticas ofrecidas compilan y conservan el comportamiento.

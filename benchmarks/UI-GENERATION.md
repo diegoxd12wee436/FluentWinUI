@@ -73,3 +73,40 @@ HStack(
     </Border>
 </StackPanel>
 ```
+
+
+
+## Protocolo de evaluación de agentes (pendiente de ejecutar)
+
+El ensayo anterior queda como referencia histórica, no como resultado del motor actual. Ejecutar la comparación definitiva cuando la API esté estabilizada. Incluye tres candidatos sobre Windows: FluentWinUI, Microsoft.UI.Reactor y WinUI XAML. No usar sus mediciones de rendimiento de ejecución para inferir costo de generación.
+
+### Tareas equivalentes
+
+Entregar a cada agente la misma especificación, datos deterministas, imágenes de referencia y proyecto vacío funcional del candidato. Cada solución debe crear la misma interacción con los mismos requisitos; no exigir la sintaxis o presets de un candidato al resto.
+
+| Tarea | Pantalla y datos | Pruebas mínimas |
+| --- | --- | --- |
+| F01 · Cuenta | 640×480 DIP; nombre, correo, avisos, botón Guardar; estado y error visibles. | Guardar inválido muestra error; válido cambia estado; Tab y teclado activan controles. |
+| F02 · Biblioteca | 800×600 DIP; 10.000 registros deterministas, lista desplazable, filtro, selección. | Buscar «042» muestra registros correctos; seleccionar y volver a redimensionar conserva identidad; scroll al último registro. |
+| F03 · Dashboard | 1024×640 DIP; cuatro indicadores y gráfico de los valores 30, 50, 43, 70; tema oscuro y claro. | Cambio de tema, valores correctos, no solapamiento a 640×480, sin truncar etiquetas. |
+| F04 · Menú animado | 800×600 DIP; barra lateral retráctil, pestañas Inicio/Proyectos/Perfil; transición de 200 ms y control de movimiento reducido. | Estado inicial y final correctos, cambio rápido de pestañas sin estado obsoleto, teclado, desactivar movimiento. |
+| F05 · Tarjeta interactiva | 800×600 DIP; catálogo de tres tarjetas con imagen propia, título, favorito y detalle; elevación visual con hover, modal con cierre. | Favorito persiste, modal abre y cierra por Escape y botón, el puntero y el teclado alcanzan sus controles; capturas sin recortes. |
+
+Usar datos e imágenes locales idénticos y libres de dependencias externas. Crear las referencias visuales estáticas antes de los ensayos; no tomarlas de una implementación de un candidato. Las comparaciones deben cubrir tamaños, jerarquía, tipografía, legibilidad, colores y controles; no exigir identidad de píxel entre motores con diferente renderizado tipográfico.
+
+### Método
+
+- Fijar versiones exactas de los tres frameworks, compilador, Windows, hardware, modelo, nivel de razonamiento, presupuesto y timeout. Usar los mismos datos y límites por sesión. Tres repeticiones independientes por tarea y candidato (45 sesiones); alternar el orden. Cada sesión parte de proyecto limpio y contexto nuevo, sin ver soluciones ajenas. No usar un solo chat para generar los tres candidatos.
+- Preparar dependencias y plantillas antes de cronometrar. La primera variante mide la experiencia real con documentación/herramientas propias de cada candidato (guía, preview, diagnóstico); una variante adicional con contexto equivalente separa el efecto de la API del ecosistema. No repartir manualmente a un candidato información que el otro deba descubrir.
+- Un verificador ejecuta el build y la batería de interacción sobre Windows; las vistas previas portables ayudan a corregir, pero no sustituyen esta comprobación. Guardar capturas de los estados y de tamaños alternos. Evaluación visual ciega según rúbrica de 0–2 por composición, contraste/legibilidad, consistencia, interacción visible y adaptación; aprobar con al menos 8/10, ningún cero, y todas las comprobaciones funcionales. No aprobar una captura simulada o una app que no ejecuta.
+- Medir el consumo total por sesión hasta la primera aprobación (o agotamiento), no solo el código final. Registrar usage real del proveedor por llamada: entrada no cacheada, entrada cacheada, salida, razonamiento si lo expone, y total según su semántica (no sumar dos veces los tokens de razonamiento incluidos en salida). Incluir instrucciones, lecturas de documentación, herramientas, errores y correcciones contabilizados por el proveedor. Si no existe usage completo, informar cobertura y separar el conteo estimado o200k_base del consumo real. Registrar también número de compilaciones y reparaciones, éxito al primer intento, tiempo y tokens finales de código como métrica secundaria.
+- Una sesión fallida cuenta como fallo y conserva su gasto; informar éxito y eficiencia juntos. Reportar mediana, dispersión y resultados por tarea y candidato. No concluir «mejor» si el éxito o la calidad visual empeoran, ni presentar una diferencia de líneas como una reducción de tokens o costo. Comparar resultados con el mismo denominador, versión y presupuesto. No repetir benchmarks de CPU/RAM XAML históricos para medir generación.
+
+### Registro reproducible
+
+Una fila CSV por sesión:
+```csv
+task,framework,framework_commit,model,reasoning,run,mode,passed,functional_checks,visual_score,first_build_passed,first_attempt_approved,build_attempts,repairs,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,total_tokens,usage_coverage,final_code_tokens,elapsed_seconds,artifact_path
+```
+
+Conservar el proyecto, logs de compilación y pruebas, capturas y trazas de consumo de cada sesión (sin secretos). Dejar vacíos los campos no provistos por el servicio y explicar por qué; no escribir cero por falta de datos. El resultado de R18 es infraestructura para esta evaluación, no una comparación nueva ejecutada.

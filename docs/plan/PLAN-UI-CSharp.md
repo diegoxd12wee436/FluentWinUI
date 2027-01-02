@@ -1,5 +1,7 @@
 # FluentWinUI · Una API de C# para diseñar sin lambdas
 
+> Registro de mediciones históricas; no usar sus ejemplos como API vigente. La guía actual es [Fluent UI Skill](../../skills/fluent-ui/SKILL.md).
+
 **Revisión del 29 y 30 de diciembre de 2026** · Base [82bf489](https://github.com/diegoxd12wee436/FluentWinUI/commit/82bf4895bc86d31b71d6d0378e4e50a6e43ced82) · [Muestra ejecutable](../../samples/CanteraStudio.cs) · [Plan de correcciones vigente](GOAL-FLUENTWINUI.md)
 
 **Recomendación.** Mantener `BorderRadius`. Concentrar el trabajo en que el primer intento compile, el texto sea predecible y el orden de los estilos conserve los eventos. Para diseños más complejos, añadir primero un borde animado reutilizable y estados visuales por parte del control.
@@ -63,7 +65,7 @@ En una `FluentPage` se puede montar el árbol con `Mount(new Profile().Build())`
 4. Pasa `State<string>` a `Text` y `State<bool>` a `Visible`. Si varias propiedades determinan una cadena, actualiza su estado desde un método. Reserva los delegados calculados y `Bind` para la sección avanzada.
 5. Hasta corregir el encadenamiento coloca `OnChange` u `OnSelect` antes de un modificador que devuelva `FluentElement`. Hoy funciona `Toggle("m").OnChange(Handle).Cursor(CursorKind.Hand)`.
 
-**Contexto para la IA.** El ejemplo de arriba ocupa 163 tokens con sus tres imports. La [guía completa](../../CHEATSHEET.md) ocupa 1.831 con el mismo contador. Cumplen funciones distintas. Propongo entregar primero el ejemplo y las cinco reglas, y recuperar solo el bloque de listas, pintura o accesibilidad si la petición lo requiere.
+**Contexto para la IA.** El ejemplo de arriba ocupa 163 tokens con sus tres imports. La [guía completa](../archive/LEGACY-CHEATSHEET.md) ocupa 1.831 con el mismo contador. Cumplen funciones distintas. Propongo entregar primero el ejemplo y las cinco reglas, y recuperar solo el bloque de listas, pintura o accesibilidad si la petición lo requiere.
 
 ## 2. Qué cuesta escribir una vista
 
@@ -322,5 +324,5 @@ static string Label(int i) { return Names[i]; }
 
 Smoke verificó una caja, un nombre, una parada de tabulación, cambio por puntero, Espacio e Intro, inversión sin salto, un evento por cambio, deshabilitación y reposo. Se reprodujo y corrigió el reinicio de la onda y del indicador al activar con movimiento reducido. Se revisó `artifacts/ui-review/DayNight.png` generado con `-- --capture` en día, transición con foco y noche. Con cada una de las dos paletas se midieron 0 B administrados en el hilo en 200 fotogramas raster al 200 % tras 40 de calentamiento, avanzando 15 ms por cuadro y alternando cada diez. No se midieron recursos nativos, consumo en GPU ni Narrador.
 
-La [guía](../../CHEATSHEET.md) pasó de 1.831 a 1.143 tokens con `o200k_base`, LF sin salto final. [Check-FluentApi](../../tests/Check-FluentApi.ps1) compiló las cinco clases juntas y montó cada vista por separado. Comprobó texto, guardado, cambio de modo con teclado, diseño compacto, desplazamiento de la lista, carrusel, visibilidad y ausencia de sondeo. [AGENTS.md](../../AGENTS.md) remite a las cinco reglas iniciales.
+La [guía](../archive/LEGACY-CHEATSHEET.md) pasó de 1.831 a 1.143 tokens con `o200k_base`, LF sin salto final. [Check-FluentApi](../../tests/Check-FluentApi.ps1) compiló las cinco clases juntas y montó cada vista por separado. Comprobó texto, guardado, cambio de modo con teclado, diseño compacto, desplazamiento de la lista, carrusel, visibilidad y ausencia de sondeo. [AGENTS.md](../../AGENTS.md) remite a las cinco reglas iniciales.
 

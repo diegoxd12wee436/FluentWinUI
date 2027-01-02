@@ -193,7 +193,7 @@ Usa `UI.Image(path)` para crear un elemento o `.Image(path)` sobre uno existente
 
 ## Secciones 11 a 13 · Ejemplos y diagnósticos
 
-Consulta [CHEATSHEET.md](../../CHEATSHEET.md). [Check-FluentApi.ps1](../../tests/Check-FluentApi.ps1) compila sus bloques juntos, monta el árbol y prueba navegación y visibilidad en dos anchos. También verifica el ejemplo de Guardar, las casillas, las dimensiones, los pesos y los valores inválidos del deslizador (`FW0001`), acciones sin observar (`FW0002`) e intervalos invertidos (`FW0005`). Se conservan los avisos de asignaciones repetidas y la sugerencia de combinar dimensiones. No se ha medido ahorro de tokens.
+Consulta [CHEATSHEET.md](../archive/LEGACY-CHEATSHEET.md). [Check-FluentApi.ps1](../../tests/Check-FluentApi.ps1) compila sus bloques juntos, monta el árbol y prueba navegación y visibilidad en dos anchos. También verifica el ejemplo de Guardar, las casillas, las dimensiones, los pesos y los valores inválidos del deslizador (`FW0001`), acciones sin observar (`FW0002`) e intervalos invertidos (`FW0005`). Se conservan los avisos de asignaciones repetidas y la sugerencia de combinar dimensiones. No se ha medido ahorro de tokens.
 
 ## Pruebas
 

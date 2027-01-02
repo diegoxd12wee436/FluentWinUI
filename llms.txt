@@ -1,0 +1,40 @@
+# FluentWinUI
+
+> Interfaces declarativas Windows en C#, con render Skia y host WinUI. Empieza por la API compacta; carga sólo el tema de la tarea.
+
+- [Fluent UI Skill](skills/fluent-ui/SKILL.md): entrada recomendada, reglas y ejemplo comprobado.
+- [Referencia compacta](docs/plan/API-COMPACTA.md): integración en WinUI, layout, gráficos, proyección y límites.
+- [Manifiesto API generado](docs/api/compact-api.json): firmas y sobrecargas Core; busca miembros concretos, no cargues todo el JSON.
+
+## Layout y controles
+
+- [AutoGrid y listas virtuales](docs/ADAPTIVE-GRIDS.md): grillas y virtualización.
+- [Scroll horizontal](docs/SCROLL-HORIZONTAL.md): desplazamiento.
+- [RichText](docs/guides/RICH-TEXT.md): estilos y enlaces de texto.
+- [Arrastrar y soltar](docs/DRAG-DROP.md): transferencia interna.
+- [DPI en Windows](docs/WINDOWS-DPI.md): nitidez, geometría y escala.
+
+## Diseño, dibujo y movimiento
+
+- [Temas y estilos](docs/api/theme-styles.md): estilos reutilizables y paletas.
+- [Movimiento, dibujo y HUD](docs/guides/MOTION-PAINT.md): 2.5D, keyframes, estado, dibujo y progreso.
+- [Máscaras y efectos GPU](docs/ALPHA-Y-EFECTOS-GPU.md): efectos opcionales y límites.
+- [Pintura de grupos](docs/api/group-paint.md): opacidad, clips y composición.
+- [Atlas de imágenes](docs/api/image-atlas.md): recortes y 9-slice.
+- [Partículas GPU](docs/PARTICULAS-GPU.md): presupuesto y fallback.
+
+## Módulos opcionales
+
+- [Transiciones y menús prediseñados](docs/presets/PRESETS.md): 10 transiciones y 20 menús.
+- [Animaciones de texto](docs/text-presets/GUIA.md): presets y restricciones.
+- [Transición compartida](docs/TRANSICION-COMPARTIDA.md): elementos compartidos entre escenas.
+- [Gamepad](docs/guides/GAMEPAD.md): entrada de mandos sin dependencia en el motor base.
+
+## Validación
+
+- [Fluent DevTools](tools/FluentWinUI.DevTools/README.md): check y preview de C# confiable, diagnóstico JSON y PNG raster.
+
+- [Benchmark de creación de UI](benchmarks/UI-GENERATION.md): criterios comparables; medir cuando se ejecute, sin declarar ahorro global.
+- [Guía de pruebas](README.md#puertas-de-comprobación-windows): compilación, analizadores y pruebas.
+- [Ejemplos legacy archivados](docs/archive/LEGACY-CHEATSHEET.md): cargar sólo al mantener código anterior.
+

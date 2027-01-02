@@ -4,10 +4,23 @@ $folder = Join-Path $root 'artifacts/api-check/out'
 New-Item -Path $folder -ItemType Directory -Force | Out-Null
 $project = Join-Path $folder 'ApiCheck.csproj'
 $source = Join-Path $folder 'Examples.cs'
-$guide = Get-Content -Raw -LiteralPath (Join-Path $root 'CHEATSHEET.md')
+$guide = Get-Content -Raw -LiteralPath (Join-Path $root 'docs/archive/LEGACY-CHEATSHEET.md')
 $blocks = [regex]::Matches($guide, '(?ms)^```csharp\r?\n(.*?)^```\s*$')
 if ($blocks.Count -eq 0) { throw 'No C# examples found.' }
 $examples = ($blocks | ForEach-Object { $_.Groups[1].Value }) -join [Environment]::NewLine
+
+# Compile the active compact-only skill and motion guide in separate source files.
+# This keeps their static Fluent import isolated from legacy compatibility examples.
+foreach ($example in @(
+    @{ Path = 'skills/fluent-ui/SKILL.md'; Name = 'CompactSkill.cs' },
+    @{ Path = 'docs/guides/MOTION-PAINT.md'; Name = 'MotionPaint.cs' }
+)) {
+    $text = Get-Content -Raw -LiteralPath (Join-Path $root $example.Path)
+    $code = [regex]::Matches($text, '(?ms)^```csharp\r?\n(.*?)^```\s*$')
+    if ($code.Count -ne 1) { throw "Expected one self-contained C# example: $($example.Path)" }
+    Set-Content -LiteralPath (Join-Path $folder $example.Name) -Value $code[0].Groups[1].Value
+}
+
 
 @'
 <Project Sdk="Microsoft.NET.Sdk">
@@ -56,6 +69,12 @@ static class GuideProbe
             scene.Arrange(800, 1800);
             if (scene.NeedsBindingPoll) throw new InvalidOperationException("Unexpected polling in the guide.");
         }
+        Show(new Perfil().Build());
+        if (Node("status").Text != "Pendiente" || !scene.Activate(Node("save")))
+            throw new InvalidOperationException("Compact skill Save action failed.");
+        scene.Arrange(800, 1800);
+        if (Node("status").Text != "Guardado") throw new InvalidOperationException("Compact skill state did not update.");
+        Show(new MotionPaintExample().Build());
         Show(new Capas().Build());
         Show(new Caras().Build());
         Show(new EstadoAnimado().Build());
@@ -150,6 +169,19 @@ dotnet build $project -c Release -v:quiet
 if ($LASTEXITCODE -ne 0) { throw 'The cheat sheet did not compile.' }
 dotnet run --project $project -c Release --no-build
 if ($LASTEXITCODE -ne 0) { throw 'The cheat sheet failed at runtime.' }
+
+# Prevent the compact API index from drifting as Core evolves.
+$generator = Join-Path $root 'docs/api/GenerateCompactApiManifest.cs'
+$coreAssembly = Join-Path $folder 'bin/Release/net10.0/FluentWinUI.Core.dll'
+$generated = Join-Path $folder 'compact-api.generated.json'
+$canonical = Join-Path $root 'docs/api/compact-api.json'
+dotnet run --file $generator --no-self-contained -p:PublishAot=false -p:PublishTrimmed=false -- $coreAssembly $generated
+if ($LASTEXITCODE -ne 0) { throw 'Compact API manifest generation failed.' }
+if ((Get-Content -Raw -LiteralPath $generated).Replace("`r`n", "`n") -cne
+    (Get-Content -Raw -LiteralPath $canonical).Replace("`r`n", "`n")) {
+    throw 'Compact API manifest is stale. Regenerate it using docs/plan/API-COMPACTA.md.'
+}
+
 $errors = dotnet build $project -c Release --no-restore -p:NegativeTests=true -v:quiet 2>&1
 if ($LASTEXITCODE -eq 0) { throw 'The invalid examples compiled.' }
 $diagnostics = $errors | Select-String 'error [A-Z]+\d+' | ForEach-Object { $_.Line } | Sort-Object -Unique
@@ -162,6 +194,6 @@ foreach ($code in $expected.Keys) {
 }
 $count = ($expected.Values | Measure-Object -Sum).Sum
 if ($diagnostics.Count -ne $count) { throw "Unexpected diagnostics: $diagnostics" }
-Write-Output "PASS. Compiled and exercised $($blocks.Count) C# blocks and verified $count analyzer diagnostics."
+Write-Output "PASS. Compiled and exercised $($blocks.Count) legacy blocks and two compact guide examples; verified $count analyzer diagnostics."
 dotnet run --project (Join-Path $PSScriptRoot 'FluentWinUI.AnalyzerTests/FluentWinUI.AnalyzerTests.csproj') -c Release
 if ($LASTEXITCODE -ne 0) { throw 'Analyzer diagnostics or code fixes failed.' }

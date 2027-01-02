@@ -1,4 +1,6 @@
-# FluentWinUI — guía canónica de API compacta (Goals 11A–13A)
+# FluentWinUI — referencia ampliada de la API compacta
+
+Esta referencia amplía la [skill Fluent](../../skills/fluent-ui/SKILL.md). No hace falta cargarla completa para una vista básica.
 
 Para una nueva interfaz, importa **una** fábrica: Fluent. No combines su import estático con UI y FluentElement. Las factories anteriores siguen disponibles y conservan sus contratos.
 
@@ -36,14 +38,7 @@ Para navegar con Frame.Navigate(typeof(Page)), usa una Page nativa creada con pl
 
 Usa `using FluentWinUI.Core;` y **sólo** `using static FluentWinUI.Core.Fluent;` para las fábricas (añade `using FluentWinUI.Hosting;` para `Apply` en una ventana WinUI). No mezcles los imports estáticos legacy.
 
-| Quiero | API compacta | Equivalente legacy |
-| --- | --- | --- |
-| Mostrar un botón | `Button("Guardar")` | `FluentElement.Button("save").Text("Guardar")` |
-| Acción de botón | `Button("Guardar", Save)` | `FluentElement.Button("save").Text("Guardar").OnClick(Save)` |
-| Repetir una etiqueta en hermanos | `Button("Guardar", Save, id: "save-a")` y otro ID distinto | `FluentElement.Button("save-a").Text("Guardar")` |
-| Texto dinámico | `Text(estado)` con `State<string>` | `.Text(estado)` |
-
-`Button("Guardar")` en **Fluent** es etiqueta; la variante legacy `FluentElement.Button("Guardar")` es un ID sin texto visible. En la API compacta, el ID inicial es la etiqueta. Sólo necesitas `id:` si repites textos entre hermanos, quieres una identidad estable en recomposición o vas a buscar/actualizar por ID. `UpdateText(id, ...)` requiere que sea único en el layout actual; para texto reactivo prefiere `State<string>`.
+El primer argumento de Button es texto visible y su id inicial. Usa `id:` si la etiqueta cambia, se repite entre hermanos o necesitas encontrarla por id. `UpdateText(id, ...)` requiere que sea único en el layout actual; para texto reactivo prefiere `State<string>`.
 
 Ejemplo completo de una composición y su estado (sin lambdas de eventos, no necesitas crear un tipo por control):
 
@@ -102,7 +97,16 @@ Chart(params ReadOnlySpan<double> values) acepta valores sueltos, colección y a
 
 ## Compatibilidad y pruebas
 
-El manifiesto API compacto generado de metadata enumera firmas/overloads reales; preferir escritura canónica para IA y conservar alias compatibles. [Guía legacy](../../CHEATSHEET.md) para métodos avanzados y ejemplos previos. No mezclar imports estáticos. Modos --compact-text, --compact-layout, --compact-chart, --compact-extra prueban las funciones nuevas. La ejecución sin flag conserva toda la batería anterior.
+El manifiesto API compacto generado de metadata enumera firmas/overloads reales; preferir escritura canónica para IA y conservar alias compatibles. [Índice de temas](../../llms.txt) para funciones avanzadas. La [referencia legacy archivada](../archive/LEGACY-CHEATSHEET.md) sirve sólo para mantener código anterior. No mezclar imports estáticos. Modos --compact-text, --compact-layout, --compact-chart, --compact-extra prueban las funciones nuevas. La ejecución sin flag conserva toda la batería anterior.
+
+Cuando cambia alguna firma de Core, regenera el manifiesto desde el ensamblado real con el SDK .NET 10+:
+
+```powershell
+dotnet build FluentWinUI.Core -c Release
+dotnet run --file docs/api/GenerateCompactApiManifest.cs --no-self-contained -p:PublishAot=false -p:PublishTrimmed=false -- FluentWinUI.Core/bin/Release/net10.0/FluentWinUI.Core.dll docs/api/compact-api.json
+```
+
+Revisa el diff junto con la API nueva. Check-FluentApi comprueba las firmas generadas contra el manifiesto. Las extensiones de Skia y del host se consultan en su documentación y código fuente, no se inventan firmas ausentes del índice Core.
 
 ### Estabilización: composición y caras
 
