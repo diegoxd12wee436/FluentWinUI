@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 using FluentWinUI.Hosting;
 using AppInstance = Microsoft.Windows.AppLifecycle.AppInstance;
 using Microsoft.Windows.AppNotifications;
@@ -47,6 +47,11 @@ namespace FluentWinUI
             var backend = options.Contains("--raster") ? FluentRenderBackend.Raster :
                 options.Contains("--gpu") ? FluentRenderBackend.Gpu : FluentRenderBackend.Auto;
 #if FLUENT_WINUI_TEST_HOST
+            if (options.Contains("--test-composition-scroll-floor"))
+            {
+                _window = Tests.CompositionFloorProbe.Open();
+                return;
+            }
             if (options.Contains("--compare-apply-host"))
             {
                 _window = ApplyHostScenario.Open(backend);

@@ -29,6 +29,7 @@
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\MotionProbe.cs" Link="Tests\MotionProbe.cs" />
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\ScrollProbe.cs" Link="Tests\ScrollProbe.cs" />
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\ScrollScenario.cs" Link="Tests\ScrollScenario.cs" />
+    <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\CompositionFloorProbe.cs" Link="Tests\CompositionFloorProbe.cs" />
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\UpdateScenario.cs" Link="Tests\UpdateScenario.cs" />
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\InputScenario.cs" Link="Tests\InputScenario.cs" />
     <Compile Include="..\tests\FluentWinUI.WinUI.Smoke\HostScenario.cs" Link="Tests\HostScenario.cs" />
