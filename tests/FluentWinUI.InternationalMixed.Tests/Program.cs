@@ -98,6 +98,37 @@ void CheckFallback()
     ce.DrawText(reference,rect.X,rect.Y+(rect.Height-height)/2+maxAscent,paint);
     Require(actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),"Multi-font grapheme shaping must match native glyphs/pixels.");
 
+    // Cold, different labels that reuse exact fallback graphemes must
+    // preserve the same font choice, metrics and pixels as a fresh renderer.
+    foreach(string suffix in new[]{"A क्षि 👩‍💻 Z","XY क्षि 👩‍💻 end","שלום क्षि 👩‍💻 123",
+        "A 👩‍💻 क्षि Z","A 🇨🇷 😀 こんにちは","A क्षि 👨‍👩‍👧‍👦 Z"})
+    {
+        using var fresh=new SkiaRenderer();
+        float view=520;
+        Require(r.MeasureText(suffix,style,view,100)==fresh.MeasureText(suffix,style,view,100),
+            "Direct fallback memo changed a cold label's measurements.");
+        var warmScene=new RenderScene();var coldScene=new RenderScene();
+        warmScene.Mount(Fluent.Text(suffix,size:32,color:"#000000").Size(view,100).FontFile(path).WrapText().TextEllipsis());
+        coldScene.Mount(Fluent.Text(suffix,size:32,color:"#000000").Size(view,100).FontFile(path).WrapText().TextEllipsis());
+        warmScene.Arrange(view,100,r);coldScene.Arrange(view,100,fresh);
+        using var ab=new SKBitmap((int)view,100);using var eb=new SKBitmap(ab.Info);
+        using var ac=new SKCanvas(ab);using var ec=new SKCanvas(eb);
+        ac.Clear(SKColors.White);ec.Clear(SKColors.White);r.Draw(ac,warmScene);fresh.Draw(ec,coldScene);
+        Require(ab.GetPixelSpan().SequenceEqual(eb.GetPixelSpan()),"Fallback memo changed a cold label's raster.");
+    }
+    const System.Reflection.BindingFlags privateFlags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+    var memoField=typeof(SkiaRenderer).GetField("_fallbackFonts",privateFlags)!;
+    var memo=(System.Collections.IDictionary?)memoField.GetValue(r);
+    Require(memo is not null&&memo.Count>0&&memo.Count<=4,"Exact fallback memo must be bounded and used.");
+    foreach(System.Collections.DictionaryEntry entry in memo!)
+        Require(entry.Value is SKFont && entry.Key is string key && key.Length<=16,"Only bounded positive exact fallback results.");
+
+    ca.Clear(SKColors.White);
+    for(int i=0;i<64;i++)r.Draw(ca,scene);
+    long warmAlloc=GC.GetAllocatedBytesForCurrentThread();
+    for(int i=0;i<128;i++)r.Draw(ca,scene);
+    Require(GC.GetAllocatedBytesForCurrentThread()==warmAlloc,"Mixed multi-face cached draws must allocate zero.");
+
     // Repeated wide sizes must share a single blob even when a narrow fit
     // has populated the old interval cache. Eviction cannot free a live run twice.
     var narrow=r.MeasureText(logical,style,30,100);
@@ -109,6 +140,44 @@ void CheckFallback()
     Require(r.CachedTextRunCount<=512 && r.MeasureText(logical,style,viewport,100)==measured,"Text cache eviction altered fallback metrics.");
     ca.Clear(SKColors.White);r.Draw(ca,scene);
     Require(actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),"Fallback raster changed after LRU eviction.");
+
+    using(var styleSource=new SkiaRenderer())
+    {
+        var styles=new RenderScene();
+        for(int i=0;i<80;i++)
+        {
+            styles.Mount(Fluent.Text("font",size:50+i).FontFile(path));
+            styles.Arrange(400,200,styleSource);
+            r.MeasureText("font eviction",styles.Boxes[0].Node.Style.Typography);
+        }
+    }
+    Require(((System.Collections.IDictionary?)memoField.GetValue(r))?.Count is 0 or null,
+        "Primary font eviction must dispose retained direct fallback results.");
+    Require(r.MeasureText(logical,style,viewport,100)==measured,"Fallback metrics changed after primary eviction.");
+    ca.Clear(SKColors.White);r.Draw(ca,scene);
+    Require(actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()),"Fallback raster changed after primary-font eviction.");
+
+    var owner=new SkiaRenderer();
+    try
+    {
+        _=owner.MeasureText(logical,style,viewport,100);
+        var previous=(System.Collections.IDictionary?)memoField.GetValue(owner);
+        Require(previous is not null&&previous.Count>0,"Expected direct fallback cache in fresh renderer.");
+        var oldFonts=previous!.Values.Cast<SKFont>().ToArray();
+        using var sizing=new SkiaRenderer();
+        var smaller=new RenderScene();smaller.Mount(Fluent.Text(logical,size:24).FontFile(path).WrapText().TextEllipsis());
+        smaller.Arrange(viewport,100,sizing);
+        var changed=smaller.Boxes[0].Node.Style.Typography;
+        using var clean=new SkiaRenderer();
+        Require(owner.MeasureText(logical,changed,viewport,100)==clean.MeasureText(logical,changed,viewport,100),
+            "Changed primary font/size must use fresh fallback.");
+        var current=(System.Collections.IDictionary?)memoField.GetValue(owner);
+        Require(current is not null&&current.Values.Cast<SKFont>().All(f=>!oldFonts.Any(old=>ReferenceEquals(old,f))),
+            "Primary font change kept stale fallback fonts.");
+    }
+    finally { owner.Dispose(); }
+    Require(((System.Collections.IDictionary?)memoField.GetValue(owner))?.Count is 0 or null,
+        "Renderer disposal retained fallback fonts.");
 
     static SKTypeface? Match(string cluster)
     {

@@ -88,6 +88,30 @@ public sealed partial class SkiaRenderer
     private readonly List<ScriptItem> _mixedItems=[];
     private readonly List<ScriptItem> _mixedVisual=[];
 
+    // Exact successful MatchCharacter result for a complete grapheme,
+    // only for the currently requested font/style. Four positive entries;
+    // no negative cache and no retained HarfBuzz stream for fallbacks.
+    private SKFont? _fallbackPrimary;
+    private Dictionary<string,SKFont>? _fallbackFonts;
+
+    private void ReleaseFallbackFonts()
+    {
+        if(_fallbackFonts is not null)
+        {
+            foreach(var font in _fallbackFonts.Values)font.Dispose();
+            _fallbackFonts.Clear();
+        }
+        _fallbackPrimary=null;
+    }
+
+    private bool IsRetainedFallback(SKFont font)
+    {
+        if(_fallbackFonts is not null)
+            foreach(var retained in _fallbackFonts.Values)
+                if(ReferenceEquals(font,retained))return true;
+        return false;
+    }
+
     private RunShaper? AcquireMixedPrimary(SKFont font)
     {
         if(ReferenceEquals(_mixedPrimaryFont,font))return _mixedPrimaryShaper;
@@ -108,6 +132,7 @@ public sealed partial class SkiaRenderer
     private void ReleaseTextFont(FontData data)
     {
         if(ReferenceEquals(_mixedPrimaryFont,data.Font))ReleaseMixedPrimary();
+        if(ReferenceEquals(_fallbackPrimary,data.Font))ReleaseFallbackFonts();
         if(_mixedWidths is not null)
             foreach(ref var entry in _mixedWidths.AsSpan())
                 if(ReferenceEquals(entry.Font,data.Font))entry=default;
@@ -248,7 +273,8 @@ public sealed partial class SkiaRenderer
         {
             foreach(var shaper in shapers)
                 if(!ReferenceEquals(shaper,_mixedPrimaryShaper))shaper?.Dispose();
-            for(int i=1;i<fonts.Count;i++)fonts[i].Dispose();
+            for(int i=1;i<fonts.Count;i++)
+                if(!IsRetainedFallback(fonts[i]))fonts[i].Dispose();
             fonts.Clear();shapers.Clear();items.Clear();visual.Clear();
             if(items.Capacity>256)items.Capacity=256;
             if(visual.Capacity>256)visual.Capacity=256;
@@ -268,6 +294,18 @@ public sealed partial class SkiaRenderer
             for(int i=1;i<fonts.Count;i++)
                 if(HasGlyphCoverage(fonts[i],cluster,out _))return i;
             if(fonts.Count>=16)return 0;
+            // Existing faces in this line always win above, preserving the
+            // original ordered fallback selection. A cache hit is exactly a
+            // direct MatchCharacter result for this primary/style/grapheme.
+            if(!ReferenceEquals(_fallbackPrimary,requested))
+            {
+                ReleaseFallbackFonts();_fallbackPrimary=requested;
+            }
+            if(cluster.Length<=16 && _fallbackFonts is not null &&
+                _fallbackFonts.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cluster,out var retained))
+            {
+                fonts.Add(retained);shapers.Add(null);return fonts.Count-1;
+            }
             // Never split a grapheme across different faces. Try all of its
             // missing codepoints: a match for the first may not cover the
             // complete cluster, especially Indic conjuncts and emoji ZWJ.
@@ -279,6 +317,11 @@ public sealed partial class SkiaRenderer
                 if(face is null)continue;
                 var candidate=new SKFont(face,requested.Size){Edging=requested.Edging};
                 if(!HasGlyphCoverage(candidate,cluster,out _)){candidate.Dispose();continue;}
+                if(cluster.Length<=16)
+                {
+                    _fallbackFonts??=new(StringComparer.Ordinal);
+                    if(_fallbackFonts.Count<4)_fallbackFonts.Add(cluster.ToString(),candidate);
+                }
                 fonts.Add(candidate);shapers.Add(null);return fonts.Count-1;
             }
             // Missing cluster: draw .notdef using the primary face but retain
