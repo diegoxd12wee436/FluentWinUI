@@ -8,22 +8,46 @@ public sealed partial class SkiaRenderer
     // Bounded glyph/advance cache. An ordinary chart needs fewer than a hundred entries.
     // The renderer owns native blobs and releases them on eviction/disposal.
     private readonly LruCache<string, ChartLabel> _chartLabels = new(512, static label => label.Blob?.Dispose());
-    private readonly record struct ChartLabel(float Width, SKTextBlob? Blob);
-
-    private ChartLabel GetChartLabel(string text)
+    // Many labels contribute only an advance measurement to collision/inset
+    // decisions. Allocate native glyph blobs only for labels actually painted.
+    private sealed class ChartLabel(float width)
     {
-        if (_chartLabels.TryGetValue(text, out var cached)) return cached;
+        public float Width { get; } = width;
+        public SKTextBlob? Blob { get; private set; }
+        private bool _ready;
+
+        public void EnsureBlob(string text, SKFont font)
+        {
+            if (_ready) return;
+            Blob = text.Length == 0 ? null : SKTextBlob.Create(text.AsSpan(), font);
+            _ready = true;
+        }
+
+        public bool Ready => _ready;
+    }
+
+    private ChartLabel GetChartLabel(string text, bool draw = false)
+    {
+        if (_chartLabels.TryGetValue(text, out var cached))
+        {
+            if (draw && !cached.Ready)
+                cached.EnsureBlob(text, GetFont(new TextStyle { Size = 11 }).Font);
+            return cached;
+        }
         // Match normal UI typography/fallback (Segoe UI on Windows; configured fallback elsewhere).
         // SKTypeface.Default can be an empty face in a headless environment.
         var font = GetFont(new TextStyle { Size = 11 }).Font;
-        var label = new ChartLabel(font.MeasureText(text.AsSpan()),
-            text.Length == 0 ? null : SKTextBlob.Create(text.AsSpan(), font));
+        var label = new ChartLabel(font.MeasureText(text.AsSpan()));
+        if (draw) label.EnsureBlob(text, font);
         _chartLabels.Add(text, label);
         return label;
     }
 
-    private void DrawChartLabel(SKCanvas canvas, ChartLabel label, float x, float y, SKColor color)
+    private void DrawChartLabel(SKCanvas canvas, string text, ChartLabel label, float x, float y, SKColor color)
     {
+        if (text.Length == 0) return;
+        if (!label.Ready)
+            label.EnsureBlob(text, GetFont(new TextStyle { Size = 11 }).Font);
         if (label.Blob is not { } blob) return;
         var paint = ShapePaint;
         paint.Color = color;
@@ -41,26 +65,41 @@ public sealed partial class SkiaRenderer
         var axisColor = ToSkia(palette[ThemeColor.SecondaryText]);
         if (chart.Values.Length == 0)
         {
-            DrawChartLabel(canvas, GetChartLabel("Sin datos"), 6, Math.Min(height - 1, 16), axisColor);
+            DrawChartLabel(canvas, "Sin datos", GetChartLabel("Sin datos", draw: true), 6, Math.Min(height - 1, 16), axisColor);
             return;
         }
 
-        // Default space for labels derives from the actual font, not a hard-coded number of digits.
-        float labelWidth = 0;
-        foreach (string label in chart.TickLabels)
-            if (label.Length > 0)
-                labelWidth = Math.Max(labelWidth, GetChartLabel(label).Width);
         var marks = chart.EffectiveMarks;
         // A bar is centered on its datum, so reserve half of its width beyond the
         // first/last centers. Numeric labels stay outside that bar allowance.
         float reserveBar = (marks & ChartMarks.Bars) == 0 ? 0 :
             chart.BarWidth == 0 ? 12 : Math.Min(chart.BarWidth * .5f, width * .25f);
-        // High precision labels can be long on narrow canvases. Suppress them
-        // when the automatic margins would consume the plot, rather than
-        // erasing the actual data or painting misleading clipped numbers.
-        bool numericLabels = chart.Insets is not null ||
-            labelWidth + reserveBar + 6 + Math.Max(12, reserveBar + 6) + 12 <= width;
-        if (!numericLabels) labelWidth = 0;
+        // Explicit margins never depend on label widths. For automatic margins,
+        // once the running maximum suppresses numeric labels, no later measurement
+        // can make the plot fit again. Keep the same fitting predicate/geometry.
+        float labelWidth = 0;
+        bool numericLabels = chart.Insets is not null;
+        if (!numericLabels)
+        {
+            numericLabels = FitsNumericLabels(labelWidth);
+            if (numericLabels)
+            {
+                foreach (string label in chart.TickLabels)
+                {
+                    if (label.Length == 0) continue;
+                    labelWidth = Math.Max(labelWidth, GetChartLabel(label).Width);
+                    if (!FitsNumericLabels(labelWidth))
+                    {
+                        numericLabels = false;
+                        break;
+                    }
+                }
+            }
+            if (!numericLabels) labelWidth = 0;
+        }
+
+        bool FitsNumericLabels(float measuredWidth) =>
+            measuredWidth + reserveBar + 6 + Math.Max(12, reserveBar + 6) + 12 <= width;
         var inset = chart.Insets ?? new ChartInsets(
             Math.Max(12, labelWidth + reserveBar + 6),
             chart.AxisLabels ? 9 : 6, Math.Max(12, reserveBar + 6),
@@ -120,12 +159,13 @@ public sealed partial class SkiaRenderer
             for (int i = 0; numericLabels && i < chart.TickLabels.Length; i++)
             {
                 if (chart.TickLabels[i].Length == 0) continue;
-                var label = GetChartLabel(chart.TickLabels[i]);
                 float y = (float)(chart.TickLabels.Length == 1 ? bottom : top + i * plotHeight / (chart.TickLabels.Length - 1));
                 float drawY = Math.Clamp(y + 4, 1, Math.Max(1,height - 1));
                 if (drawY - lastY < 12) continue;
+                string text = chart.TickLabels[i];
+                var label = GetChartLabel(text, draw: true);
                 float labelX = Math.Max(1, (float)axisRight - label.Width);
-                DrawChartLabel(canvas, label, labelX, drawY, axisColor);
+                DrawChartLabel(canvas, text, label, labelX, drawY, axisColor);
                 lastY = drawY;
             }
 
@@ -137,10 +177,11 @@ public sealed partial class SkiaRenderer
             for (long index = 0; index < labels; index += stride)
             {
                 int i = (int)index;
-                var label = GetChartLabel(chart.CategoryLabels[i]);
+                string text = chart.CategoryLabels[i];
+                var label = GetChartLabel(text);
                 double x = Math.Clamp(X(i) - label.Width * .5, 1, Math.Max(1, width - label.Width - 1));
                 if (x < lastRight + 4) continue;
-                DrawChartLabel(canvas, label, (float)x, Math.Min(height - 1, (float)bottom + 14), axisColor);
+                DrawChartLabel(canvas, text, label, (float)x, Math.Min(height - 1, (float)bottom + 14), axisColor);
                 lastRight = x + label.Width;
             }
         }
