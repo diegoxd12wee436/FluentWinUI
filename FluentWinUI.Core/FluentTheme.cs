@@ -69,11 +69,28 @@ public sealed class FluentPalette
     {
         if (!Enum.IsDefined(token)) throw new ArgumentOutOfRangeException(nameof(token));
         if (IsHighContrast) throw new InvalidOperationException("High-contrast system colors cannot be overridden.");
-        var overrides = _overrides is null ? new UiColor?[Enum.GetValues<ThemeColor>().Max(static x => (int)x) + 1]
-            : (UiColor?[])_overrides.Clone();
+        var overrides = CopyOverrides();
         overrides[(int)token] = color;
         return new FluentPalette(IsDark, overrides);
     }
+
+    /// <summary>Overrides a group of colors in one independent palette. A token on the right
+    /// refers to this original palette; repeated keys use their last value.</summary>
+    public FluentPalette With(params ReadOnlySpan<(ThemeColor Token, ColorRef Value)> colors)
+    {
+        if (colors.IsEmpty) return this;
+        if (IsHighContrast) throw new InvalidOperationException("High-contrast system colors cannot be overridden.");
+        foreach (var pair in colors)
+            if (!Enum.IsDefined(pair.Token)) throw new ArgumentOutOfRangeException(nameof(colors));
+        var overrides = CopyOverrides();
+        foreach (var (token, value) in colors)
+            overrides[(int)token] = value.Token is { } reference ? this[reference] : value.Literal;
+        return new FluentPalette(IsDark, overrides);
+    }
+
+    private UiColor?[] CopyOverrides() => _overrides is null
+        ? new UiColor?[Enum.GetValues<ThemeColor>().Max(static x => (int)x) + 1]
+        : (UiColor?[])_overrides.Clone();
 
     private FluentPalette(UiColor background, UiColor text, UiColor highlight, UiColor highlightText, UiColor disabledText)
         : this(2 * background.Red + 5 * background.Green + background.Blue < 8 * 128)

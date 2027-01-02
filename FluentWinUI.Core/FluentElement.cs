@@ -181,7 +181,7 @@ public partial class FluentElement : IFluentParent
             return CreateRadioGroup(group.Labels, group.SelectedIndex, group.Changed, asTemplate);
         if (_tabs is { } tabs)
             return CreateTabs(tabs.Items, tabs.SelectedIndex, tabs.Changed, asTemplate);
-        var children = _children?.ToArray() ?? [];
+        var children = _richDocument is not null ? RichChildren() : _children?.ToArray() ?? [];
         if (_back is not null) children = [.. children, _back.CaptureBackIdentity(children)];
         if (!asTemplate)
             for (int i = 0; i < children.Length; i++)
@@ -193,6 +193,7 @@ public partial class FluentElement : IFluentParent
         new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } create ? create().Activate : _click, children, CaptureBindings())
         {
             GroupPaint = _groupPaint,
+            Rich = _richDocument is { } doc ? new(doc) : null,
             AutomationName = _automationName,
             IsSemanticText = IsSemanticText,
             IntrinsicText = _intrinsicText,
@@ -208,9 +209,10 @@ public partial class FluentElement : IFluentParent
             Plane = _plane is null ? null : _plane with { },
             Paint = _paintRotation is null && _paintTranslation is null && _paintScale is null &&
                 _paintOpacity is null && _paintBackground is null && _paintForeground is null &&
-                _rotationMotion is null && _scaleMotion is null && _opacityMotion is null && _translateX is null && _translateY is null
+                _rotationMotion is null && _scaleMotion is null && _opacityMotion is null && _translateX is null && _translateY is null &&
+                _stateMotion?.HasAnimations != true
                 ? null : new(_paintRotation, _paintTranslation, _paintScale, _paintOpacity, _paintBackground, _paintForeground,
-                    _rotationMotion, _scaleMotion, _opacityMotion, _translateX, _translateY),
+                    _rotationMotion, _scaleMotion, _opacityMotion, _translateX, _translateY, _stateMotion?.Capture()),
             VirtualList = _virtualList,
             ScrollAxis = _scrollAxis,
             ScrollPosition = _scrolls ? _scrollPosition ?? new ScrollPosition() : null,

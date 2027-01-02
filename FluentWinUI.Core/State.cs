@@ -166,7 +166,7 @@ public partial class FluentElement
 
     private ElementBindings? CaptureBindings()
     {
-        if (_sources is null && _dynamicText is null && _visible is null && !_carousel && _progressState is null) return null;
+        if (_sources is null && _dynamicText is null && _visible is null && !_carousel && _progressState is null && _stateMotion?.Tracks.Count is not > 0) return null;
         // Explicit Bind covers the element's delegates. Implicit sources cover only their own property.
         bool detect = _sources is null && ((_dynamicText is not null && _textSource is null) ||
             (_visible is not null && _visibleSource is null) || (_carousel && _selectionSource is null));
@@ -176,6 +176,8 @@ public partial class FluentElement
         if (_selectionSource is not null) sources.Add(_selectionSource);
         if (_offsetSource is not null) sources.Add(_offsetSource);
         if (_progressState is not null) sources.Add(_progressState);
+        if (_stateMotion is { } motion)
+            foreach (var track in motion.Tracks) sources.Add(track.Source);
         return new(sources.ToArray(), _dynamicText, _visible, _carousel, detect, _forcePoll);
     }
 }

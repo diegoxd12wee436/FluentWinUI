@@ -98,6 +98,8 @@ public sealed partial class RenderNode
     {
         var result = (RenderNode)MemberwiseClone();
         result.Geometry = null;
+        if (Paint is { StateMotion: { } motion }) result.Paint = Paint with { StateMotion = motion.CopyForMount() };
+        result.ResetRichCopy();
         result.InPlaneGroup = false;
         result._front = null;
         if (AsyncAction is { } action) result.Click = action.Copy().Activate;
@@ -168,8 +170,9 @@ public sealed partial class RenderNode
     {
         // Never rebind a live identity held by focus, input or automation.
         var row = (RenderNode)MemberwiseClone();
+        if (Paint is { StateMotion: { } motion }) row.Paint = Paint with { StateMotion = motion.CopyForMount() };
         row.IsVirtualTextRow = true;
-        row.CanCacheRowPixels = cachePixels && Paint is null && Drawing is null && Particles is null &&
+        row.CanCacheRowPixels = cachePixels && Rich is null && Paint is null && Drawing is null && Particles is null &&
             Transform.IsIdentity && BadgeText is null && !Style.Backdrop.HasBlur && Style.Icon is null &&
             Style.Image is null && !Style.HasGradient && !Style.Border.IsVisible && Style.Shadow == default &&
             Style.AdditionalShadows.IsEmpty && Style.HoverElevation == 0 && Style.HoverScale == 1 && Style.PressedScale == 1;

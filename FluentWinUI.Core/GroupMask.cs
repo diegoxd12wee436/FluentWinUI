@@ -1,7 +1,7 @@
 namespace FluentWinUI.Core;
 
 /// <summary>A reusable, immutable shape fitted to its element's layout bounds. Polygon coordinates range from 0 to 1.</summary>
-public sealed class GroupMask
+public sealed partial class GroupMask
 {
     private readonly (float X, float Y)[] _points;
     private GroupMask(params (float X, float Y)[] points) => _points = points;
@@ -35,6 +35,7 @@ public sealed class GroupMask
 
     private bool Contains(double x,double y)
     {
+        if (AlphaPixels.Length != 0) return AlphaContains(x,y);
         if (this == Rectangle) return true;
         if (this == Ellipse)
         {
@@ -60,6 +61,7 @@ public sealed class GroupMask
         if (this==Rectangle) return true;
         double l=((double)r.X-bounds.X)/bounds.Width,t=((double)r.Y-bounds.Y)/bounds.Height;
         double h=((double)r.Right-bounds.X)/bounds.Width,b=((double)r.Bottom-bounds.Y)/bounds.Height;
+        if (AlphaPixels.Length != 0) return AlphaIntersects(l,t,h,b);
         if (this==Ellipse) return Contains(Math.Clamp(.5,l,h), Math.Clamp(.5,t,b));
         if (Contains(l,t)||Contains(h,t)||Contains(l,b)||Contains(h,b)) return true;
         var previous=_points[^1];

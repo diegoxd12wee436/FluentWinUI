@@ -6,6 +6,83 @@
   "extensionNamespace": "FluentWinUI.Core",
   "factories": [
     {
+      "name": "AutoGrid",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "AutoGrid",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "minTileWidth",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "AutoGrid",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "minTileWidth",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "children",
+          "type": "ReadOnlySpan\u003CFluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
       "name": "Button",
       "returns": "FluentElement",
       "generic": [],
@@ -300,6 +377,65 @@
       ]
     },
     {
+      "name": "GridItems",
+      "returns": "FluentElement",
+      "generic": [
+        "T",
+        "TKey"
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "items",
+          "type": "IEnumerable\u003CT\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "tile",
+          "type": "Func\u003CT, FluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "minTileWidth",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "tileHeight",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "key",
+          "type": "Func\u003CT, TKey\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "8",
+          "params": false
+        }
+      ]
+    },
+    {
       "name": "HStack",
       "returns": "FluentElement",
       "generic": [],
@@ -433,6 +569,76 @@
         {
           "name": "id",
           "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "InlineIcon",
+      "returns": "RichInline",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "16",
+          "params": false
+        },
+        {
+          "name": "alt",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "\uFFFC",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Link",
+      "returns": "RichInline",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "click",
+          "type": "Action",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "ColorRef?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "weight",
+          "type": "TextWeight?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double?",
           "optional": true,
           "defaultValue": "null",
           "params": false
@@ -674,6 +880,62 @@
       ]
     },
     {
+      "name": "RichText",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "inlines",
+          "type": "RichInline[]",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "RichText",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "direction",
+          "type": "ReadingDirection",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "inlines",
+          "type": "RichInline[]",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
+      "name": "RichText",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "inlines",
+          "type": "RichInline[]",
+          "optional": false,
+          "defaultValue": null,
+          "params": true
+        }
+      ]
+    },
+    {
       "name": "Slider",
       "returns": "FluentSlider",
       "generic": [],
@@ -725,6 +987,48 @@
           "type": "string",
           "optional": true,
           "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Span",
+      "returns": "RichInline",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "color",
+          "type": "ColorRef?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "weight",
+          "type": "TextWeight?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "size",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "italic",
+          "type": "bool",
+          "optional": true,
+          "defaultValue": "False",
           "params": false
         }
       ]
@@ -1222,6 +1526,55 @@
           "type": "double",
           "optional": true,
           "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "VirtualGrid",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "count",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "minTileWidth",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "tileHeight",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "createItem",
+          "type": "Func\u003Cint, FluentElement\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "8",
           "params": false
         }
       ]
@@ -2011,6 +2364,90 @@
       ]
     },
     {
+      "name": "AnimateOnChange",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "state",
+          "type": "State\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "property",
+          "type": "MotionProperty",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "ms",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "240",
+          "params": false
+        },
+        {
+          "name": "curve",
+          "type": "AnimationCurve?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "AnimateOnChange",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "state",
+          "type": "State\u003Cbool\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "property",
+          "type": "MotionProperty",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "whenTrue",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "whenFalse",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "ms",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "240",
+          "params": false
+        },
+        {
+          "name": "curve",
+          "type": "AnimationCurve?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
       "name": "Apply",
       "returns": "void",
       "generic": [],
@@ -2115,6 +2552,34 @@
       ]
     },
     {
+      "name": "AuroraWaves",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "#805DDDD0",
+          "params": false
+        },
+        {
+          "name": "spacing",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "48",
+          "params": false
+        },
+        {
+          "name": "speed",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "16",
+          "params": false
+        }
+      ]
+    },
+    {
       "name": "AutoGrid",
       "returns": "FluentElement",
       "generic": [],
@@ -2157,6 +2622,20 @@
         {
           "name": "content",
           "type": "FluentElement",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Background",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ColorRef",
           "optional": false,
           "defaultValue": null,
           "params": false
@@ -2213,6 +2692,20 @@
         {
           "name": "text",
           "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Bg",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ColorRef",
           "optional": false,
           "defaultValue": null,
           "params": false
@@ -2340,6 +2833,27 @@
       "parameters": [
         {
           "name": "color",
+          "type": "ColorRef",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Border",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
           "type": "ThemeColor",
           "optional": false,
           "defaultValue": null,
@@ -2362,6 +2876,34 @@
         {
           "name": "color",
           "type": "string",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Border",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ColorRef",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "lineStyle",
+          "type": "BorderLineStyle",
           "optional": false,
           "defaultValue": null,
           "params": false
@@ -2801,6 +3343,20 @@
       "parameters": [
         {
           "name": "color",
+          "type": "ColorRef",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Color",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
           "type": "ThemeColor",
           "optional": false,
           "defaultValue": null,
@@ -3198,6 +3754,27 @@
           "type": "Func\u003Cbool\u003E",
           "optional": false,
           "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Enter",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "effect",
+          "type": "Entrance",
+          "optional": true,
+          "defaultValue": "Fade",
+          "params": false
+        },
+        {
+          "name": "ms",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "240",
           "params": false
         }
       ]
@@ -3870,6 +4447,34 @@
       "generic": [],
       "parameters": [
         {
+          "name": "bg",
+          "type": "ColorRef",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "scale",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "elevation",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Hover",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
           "name": "color",
           "type": "ThemeColor",
           "optional": false,
@@ -4028,6 +4633,34 @@
           "type": "double",
           "optional": false,
           "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "LightSweep",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "#80D9EDFF",
+          "params": false
+        },
+        {
+          "name": "spacing",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "64",
+          "params": false
+        },
+        {
+          "name": "speed",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "20",
           "params": false
         }
       ]
@@ -4792,6 +5425,27 @@
       "parameters": [
         {
           "name": "color",
+          "type": "ColorRef",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "scale",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Pressed",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
           "type": "ThemeColor",
           "optional": false,
           "defaultValue": null,
@@ -4929,6 +5583,20 @@
           "optional": false,
           "defaultValue": null,
           "params": true
+        }
+      ]
+    },
+    {
+      "name": "Ripple",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ColorRef",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
         }
       ]
     },
@@ -5561,6 +6229,20 @@
       "parameters": [
         {
           "name": "color",
+          "type": "ColorRef",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "TextColor",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
           "type": "ThemeColor",
           "optional": false,
           "defaultValue": null,
@@ -5781,6 +6463,20 @@
           "type": "FluentButtonVariant",
           "optional": true,
           "defaultValue": "Standard",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "UseStyle",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "style",
+          "type": "FluentStyle",
+          "optional": false,
+          "defaultValue": null,
           "params": false
         }
       ]

@@ -27,6 +27,7 @@ public partial class FluentElement
         _transform = _transform with { Rotation = (float)(degrees % 360) };
         _paintRotation = null;
         _rotationMotion = null;
+        ClearStateTrack(MotionProperty.Rotate);
         return this;
     }
 
@@ -36,6 +37,7 @@ public partial class FluentElement
         ArgumentNullException.ThrowIfNull(degrees);
         _paintRotation = degrees;
         _rotationMotion = null;
+        ClearStateTrack(MotionProperty.Rotate);
         return this;
     }
 
@@ -44,6 +46,7 @@ public partial class FluentElement
     {
         _paintRotation = null;
         _rotationMotion = motion;
+        ClearStateTrack(MotionProperty.Rotate);
         return this;
     }
 
@@ -57,6 +60,8 @@ public partial class FluentElement
         };
         _translateX = _translateY = null;
         _paintTranslation = null;
+        ClearStateTrack(MotionProperty.TranslateX);
+        ClearStateTrack(MotionProperty.TranslateY);
         return this;
     }
 
@@ -66,6 +71,8 @@ public partial class FluentElement
         ArgumentNullException.ThrowIfNull(offset);
         _translateX = _translateY = null;
         _paintTranslation = offset;
+        ClearStateTrack(MotionProperty.TranslateX);
+        ClearStateTrack(MotionProperty.TranslateY);
         return this;
     }
 
@@ -82,6 +89,7 @@ public partial class FluentElement
         };
         _paintScale = null;
         _scaleMotion = null;
+        ClearStateTrack(MotionProperty.Scale);
         return this;
     }
 
@@ -91,6 +99,7 @@ public partial class FluentElement
         ArgumentNullException.ThrowIfNull(factor);
         _paintScale = factor;
         _scaleMotion = null;
+        ClearStateTrack(MotionProperty.Scale);
         return this;
     }
 
@@ -99,6 +108,7 @@ public partial class FluentElement
     {
         _paintScale = null;
         _scaleMotion = motion;
+        ClearStateTrack(MotionProperty.Scale);
         return this;
     }
 

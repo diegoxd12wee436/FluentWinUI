@@ -100,6 +100,8 @@ public sealed partial class FluentHost : UserControl
 
     public FluentTheme Theme { get => Surface.Theme; set => Surface.Theme = value; }
     /// <summary>Optional palette for this host. The Windows high contrast palette takes precedence.</summary>
+    /// <summary>Optional custom light/dark palette pair for this host. Null restores the built-in colors.</summary>
+    public FluentThemeSet? ThemeSet { get => Surface.ThemeSet; set => Surface.ThemeSet = value; }
     public FluentPalette? PaletteOverride { get => Surface.PaletteOverride; set => Surface.PaletteOverride = value; }
     public FluentPalette Palette => Surface.Palette;
     public event EventHandler? PaletteChanged { add => Surface.PaletteChanged += value; remove => Surface.PaletteChanged -= value; }

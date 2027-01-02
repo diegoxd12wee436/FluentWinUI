@@ -58,6 +58,7 @@ static class GuideProbe
         }
         Show(new Capas().Build());
         Show(new Caras().Build());
+        Show(new EstadoAnimado().Build());
         Show(new Insignia().Build());
         Show(new Inicio().Build());
         if (Node("libro").Text != "Atlas") throw new InvalidOperationException("Missing initial book.");

@@ -36,15 +36,15 @@ public partial class FluentElement
 
     public FluentElement Rotate(double? x = null, double? y = null)
     {
-        if (x is double a) { Plane.X = FluentNumber.Finite(a, nameof(x)); Plane.MotionX = null; }
-        if (y is double b) { Plane.Y = FluentNumber.Finite(b, nameof(y)); Plane.MotionY = null; }
+        if (x is double a) { Plane.X = FluentNumber.Finite(a, nameof(x)); Plane.MotionX = null; ClearStateTrack(MotionProperty.RotateX); }
+        if (y is double b) { Plane.Y = FluentNumber.Finite(b, nameof(y)); Plane.MotionY = null; ClearStateTrack(MotionProperty.RotateY); }
         return this;
     }
 
     public FluentElement Rotate(Motion? x = null, Motion? y = null)
     {
-        if (x.HasValue) Plane.MotionX = x;
-        if (y.HasValue) Plane.MotionY = y;
+        if (x.HasValue) { Plane.MotionX = x; ClearStateTrack(MotionProperty.RotateX); }
+        if (y.HasValue) { Plane.MotionY = y; ClearStateTrack(MotionProperty.RotateY); }
         return this;
     }
 
@@ -136,8 +136,8 @@ public partial class FluentElement
     public FluentElement Translate(Motion? x = null, Motion? y = null)
     {
         _paintTranslation = null;
-        if (x.HasValue) _translateX = x;
-        if (y.HasValue) _translateY = y;
+        if (x.HasValue) { _translateX = x; ClearStateTrack(MotionProperty.TranslateX); }
+        if (y.HasValue) { _translateY = y; ClearStateTrack(MotionProperty.TranslateY); }
         return this;
     }
 }

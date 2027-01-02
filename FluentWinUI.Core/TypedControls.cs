@@ -1,7 +1,7 @@
 namespace FluentWinUI.Core;
 
 /// <summary>Common fluent calls that preserve the control's event type.</summary>
-public abstract class FluentControl<T> : FluentElement where T : FluentControl<T>
+public abstract partial class FluentControl<T> : FluentElement where T : FluentControl<T>
 {
     private protected FluentControl(string id) : base(id) { }
     public new T Text(string text) { base.Text(text); return (T)this; }
@@ -123,6 +123,12 @@ public abstract class FluentControl<T> : FluentElement where T : FluentControl<T
     public new T Flipped(bool value = true) { base.Flipped(value); return (T)this; }
     public new T Translate(Motion? x = null, Motion? y = null) { base.Translate(x, y); return (T)this; }
     public new T Animate(double seconds) { base.Animate(seconds); return (T)this; }
+    public new T AnimateOnChange(State<double> state, MotionProperty property, int ms = Motion.Slow, AnimationCurve? curve = null)
+    { base.AnimateOnChange(state, property, ms, curve); return (T)this; }
+    public new T AnimateOnChange(State<bool> state, MotionProperty property, double whenTrue, double whenFalse,
+        int ms = Motion.Slow, AnimationCurve? curve = null)
+    { base.AnimateOnChange(state, property, whenTrue, whenFalse, ms, curve); return (T)this; }
+    public new T Enter(Entrance effect = Entrance.Fade, int ms = Motion.Slow) { base.Enter(effect, ms); return (T)this; }
     public new T Rotate(double degrees) { base.Rotate(degrees); return (T)this; }
     public new T Rotate(Func<double> degrees) { base.Rotate(degrees); return (T)this; }
     public new T Rotate(Motion motion) { base.Rotate(motion); return (T)this; }

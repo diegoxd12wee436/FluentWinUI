@@ -2,12 +2,14 @@ namespace FluentWinUI.Core;
 
 internal sealed record PaintBindings(Func<double>? Rotation, Func<(double X, double Y)>? Translation,
     Func<double>? Scale, Func<double>? Opacity, Func<UiColor>? Background, Func<UiColor>? Foreground,
-    Motion? RotationMotion, Motion? ScaleMotion, Motion? OpacityMotion, Motion? TranslateX, Motion? TranslateY)
+    Motion? RotationMotion, Motion? ScaleMotion, Motion? OpacityMotion, Motion? TranslateX, Motion? TranslateY, StateAnimations? StateMotion)
 {
     // Geometry-based disjointness is safe for color/opacity-only paint. A
     // translation, rotation or scale can move the pixels outside layout bounds.
     internal bool ChangesGeometry => Rotation is not null || Translation is not null || Scale is not null ||
-        RotationMotion is not null || ScaleMotion is not null || TranslateX is not null || TranslateY is not null;
+        RotationMotion is not null || ScaleMotion is not null || TranslateX is not null || TranslateY is not null || StateMotion?.ChangesGeometry == true;
+
+    internal bool HasDynamicOpacity => Opacity is not null || OpacityMotion is not null || StateMotion?.ChangesOpacity == true;
 
     internal bool HasMotion { get; } = RotationMotion is { IsAnimated: true } || ScaleMotion is { IsAnimated: true } ||
         OpacityMotion is { IsAnimated: true } || TranslateX is { IsAnimated: true } || TranslateY is { IsAnimated: true };
@@ -23,7 +25,7 @@ internal sealed record PaintBindings(Func<double>? Rotation, Func<(double X, dou
 
 public sealed partial class RenderNode
 {
-    internal PaintBindings? Paint { get; init; }
+    internal PaintBindings? Paint { get; set; }
 
     public bool HasPaintBackground => Paint?.Background is not null;
     public bool HasPaintForeground => Paint?.Foreground is not null;
@@ -34,8 +36,11 @@ public sealed partial class RenderNode
 
     public float ResolvePaintOpacity(TimeSpan elapsed, bool reducedMotion)
     {
-        double value = Paint?.OpacityMotion?.Sample(elapsed, reducedMotion) ?? Paint?.Opacity?.Invoke() ?? 1;
-        return double.IsNaN(value) ? 1 : (float)Math.Clamp(value, 0, 1);
+        if (Paint is not { } paint) return 1;
+        double value = paint.StateMotion?.Value(MotionProperty.Opacity, reducedMotion) ??
+            paint.OpacityMotion?.Sample(elapsed, reducedMotion) ?? paint.Opacity?.Invoke() ?? 1;
+        float opacity = double.IsNaN(value) ? 1 : (float)Math.Clamp(value, 0, 1);
+        return paint.StateMotion is { } motion ? opacity*motion.EntryOpacity(reducedMotion) : opacity;
     }
 
     public ElementStyle ResolvePaintStyle(FluentPalette palette)
@@ -68,7 +73,7 @@ public sealed partial class RenderNode
         if (paint.TranslateY is { } my) transform = transform with { TranslationY = (float)my.Sample(elapsed, reducedMotion) };
         if ((paint.ScaleMotion?.Sample(elapsed, reducedMotion) ?? paint.Scale?.Invoke()) is double factor && factor <= float.MaxValue && (float)factor > 0)
             transform = transform with { ScaleX = (float)factor, ScaleY = (float)factor };
-        return transform;
+        return paint.StateMotion?.Apply(transform, reducedMotion) ?? transform;
 
         static bool IsCoordinate(double value) => value >= float.MinValue && value <= float.MaxValue;
     }

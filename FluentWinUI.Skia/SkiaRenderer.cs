@@ -38,6 +38,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         _retainedScene = null;
         ReusedRows = 0;
         GroupEffectFallbacks = 0;
+        AlphaMaskFallbacks = 0;
         long initialVersion = scene.LayoutVersion;
         // Sampling can synchronously lose focus and replace the composition.
         // Take spans only after that phase, and never use one after a callback
@@ -84,7 +85,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                     if (box.GroupScope?.Owner == box.Node)
                     {
                         restoreCount = canvas.Save();
-                        try { BeginGroup(canvas, box, box.Node.GroupPaint!, opacity, out charge); }
+                        try { BeginGroup(canvas, box, box.Node.GroupPaint!, opacity, restoreCount, out charge); }
                         catch { canvas.RestoreToCount(restoreCount); throw; }
                     }
                     else if (opacity is > 0 and < 1)
@@ -112,12 +113,12 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         finally
         {
             if (!section.Active) scene.EndPaintMotionFrame();
-            EndParticles();
             _badges.Clear();
             _pendingFocus = null;
             while (_opacityLayers.TryPop(out var layer))
-                if (layer.RestoreCount != 0) canvas.RestoreToCount(layer.RestoreCount);
+                RestoreGroupLayer(canvas, layer.RestoreCount);
             _liveGroupPixels = 0;
+            EndParticles();
             if (scene.LayoutVersion != initialVersion) scene.RequestPaintRestart();
         }
     }
@@ -128,7 +129,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         {
             _opacityLayers.Pop();
             inheritedOpacity = layer.InheritedOpacity;
-            if (layer.RestoreCount != 0) canvas.RestoreToCount(layer.RestoreCount);
+            RestoreGroupLayer(canvas, layer.RestoreCount);
             _liveGroupPixels -= layer.GroupCharge;
         }
     }
@@ -248,7 +249,10 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             var labelBounds = SKRect.Create(content.X, content.Y, content.Width, content.Height);
             DrawControl(canvas, rect, box.Node, scene, elapsed, ref labelBounds);
             if (labelBounds.Width > 0 && labelBounds.Height > 0)
-                DrawLabel(canvas, box, labelBounds, style);
+            {
+                if (box.Node.Rich?.Arranged is { } rich) DrawRichLabel(canvas, box, labelBounds, style, scene.Palette, rich);
+                else DrawLabel(canvas, box, labelBounds, style);
+            }
             if (!deferFocus && scene.VisibleFocus == box.Node)
                 DrawFocus(canvas, rect, style, scene.Palette);
             return scaled ? scale : 1;
@@ -321,6 +325,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         _paint.Dispose();
         _opacityPaint.Dispose();
         _groupPaint?.Dispose();
+        ReleaseAlphaMasks();
         _groupPaths?.Clear();
         _groupFilters?.Clear();
         _nearClip?.Dispose();

@@ -267,7 +267,7 @@ public sealed partial class RenderScene
     private ScrollPosition? GetScrollPosition(RenderNode node) =>
         node.ScrollPosition ?? (_virtualLists.TryGetValue(node, out var state) ? state.Position : null);
 
-    private void ArrangeVirtualRows(RenderNode node, VirtualListDefinition definition, UiRect area,
+    private void ArrangeVirtualRows(RenderNode node, VirtualListDefinition definition, VirtualGridMetrics metrics, UiRect area,
         ITextMeasurer? textMeasurer, UiRect? ancestorClip)
     {
         if (!_virtualLists.TryGetValue(node, out var state))
@@ -281,7 +281,16 @@ public sealed partial class RenderScene
         bool shown = visible.Width > 0 && visible.Height > 0;
         double viewportEnd = shown ? (double)visible.Bottom - area.Y : area.Height;
         var position = state.Position;
-        position.MaximumOffset = Math.Max(0, definition.Extent - viewportEnd);
+        if (definition.IsGrid && shown)
+        {
+            // Bound the possible visible window before remapping the retained
+            // anchor. A rejected giant viewport cannot corrupt a valid scroll.
+            double upperRows = Math.Ceiling(visible.Height / metrics.RowPitch) + 1 + 2 * OverscanRows;
+            if (Math.Min(definition.ItemCount, upperRows * metrics.Columns) > GridCell.MaximumTracks)
+                throw new InvalidOperationException($"VirtualGrid viewport needs more than {GridCell.MaximumTracks} tiles; increase tile size or constrain the viewport.");
+            ReflowVirtualGrid(state, definition, metrics, area, visible);
+        }
+        position.MaximumOffset = Math.Max(0, metrics.Extent - viewportEnd);
         position.Offset = Math.Min(position.Offset, position.MaximumOffset);
         if (!shown)
         {
@@ -292,10 +301,10 @@ public sealed partial class RenderScene
         int viewportIndex = _scrollViewports.Count;
         int ownerIndex = _boxes.Count - 1;
         _scrollViewports.Add(default);
-        double first = Math.Floor((position.Offset + visible.Y - area.Y) / definition.ItemHeight);
-        double pastLast = Math.Ceiling((position.Offset + (double)visible.Bottom - area.Y) / definition.ItemHeight);
-        int start = (int)Math.Clamp(first - OverscanRows, 0, definition.ItemCount);
-        int end = (int)Math.Clamp(pastLast + OverscanRows, start, definition.ItemCount);
+        double first = Math.Floor((position.Offset + visible.Y - area.Y) / metrics.RowPitch);
+        double pastLast = Math.Ceiling((position.Offset + (double)visible.Bottom - area.Y) / metrics.RowPitch);
+        int start = metrics.Start(first - OverscanRows, definition.ItemCount);
+        int end = Math.Max(start, metrics.Start(pastLast + OverscanRows, definition.ItemCount));
         RemoveVirtualRows(state, start, end);
         long? version = textMeasurer is null ? 0 : textMeasurer.MeasurementVersion;
         for (int i = start; i < end; i++)
@@ -310,15 +319,19 @@ public sealed partial class RenderScene
             // Realized rows are not part of Children, so propagate the plane
             // explicitly before arranging/caching their geometry.
             row.InPlaneGroup |= node.InPlaneGroup;
-            float y = Position((double)area.Y + (double)i * definition.ItemHeight - position.Offset);
-            var rowArea = new UiRect(area.X, y, area.Width, definition.ItemHeight);
+            int rowIndex = definition.IsGrid ? i / metrics.Columns : i;
+            float y = Position((double)area.Y + rowIndex * metrics.RowPitch - position.Offset);
+            float x = definition.IsGrid
+                ? Position((double)area.X + (i % metrics.Columns) * ((double)metrics.TileWidth + metrics.Gap))
+                : area.X;
+            var rowArea = new UiRect(x, y, metrics.TileWidth, definition.ItemHeight);
             var rowClip = visible.Intersect(rowArea);
             // Keep the slot clip on the opt-in projection state: 2D LayoutBox
             // stays unchanged in size and in the fast retained-row path.
-            if (node.InPlaneGroup)
+            if (node.InPlaneGroup || definition.IsGrid && (row.Plane is not null || row.SharesChildDepth))
                 (row.Geometry ??= new(row)).SlotClip = rowClip;
             if (row.Plane is null && state.Measures is { } measures && measures.TryGetValue(i, out var cached) &&
-                cached.Version == version && cached.Text == row.Text && cached.Width == area.Width &&
+                cached.Version == version && cached.Text == row.Text && cached.Width == rowArea.Width &&
                 ReferenceEquals(cached.Measurer, textMeasurer))
             {
                 _boxes.Add(new LayoutBox(row, rowArea, cached.Height)
@@ -351,7 +364,7 @@ public sealed partial class RenderScene
                 !aligns && layout.MaximumWidth is null && layout.Visibility == ElementVisibility.Visible &&
                 layout.Opacity == 1 && layout.IsEnabled && layout.ResolveVisibility is null &&
                 layout.WidthVisibility is null && layout.ResolveEnabled is null && layout.ResponsiveRules is null)
-                (state.Measures ??= [])[i] = new(row.Text, area.Width, _boxes[before].ContentHeight, textMeasurer, version.Value);
+                (state.Measures ??= [])[i] = new(row.Text, rowArea.Width, _boxes[before].ContentHeight, textMeasurer, version.Value);
         }
 
         RegisterScrollViewport(viewportIndex, new(node, visible, position.Offset, position.MaximumOffset)
@@ -420,6 +433,11 @@ public sealed partial class RenderScene
         internal readonly Dictionary<int, RenderNode> Rows = [];
         internal HashSet<string>? RowIds;
         internal readonly ScrollPosition Position = new();
+        internal int GridColumns;
+        internal double GridPitch;
+        internal int? GridAnchor;
+        internal int AnchorIndex(int itemCount) => GridColumns == 0 ? 0 :
+            (int)Math.Clamp(Math.Floor(Position.Offset / GridPitch) * GridColumns, 0, Math.Max(0, itemCount - 1));
 
         internal void AddRow(int index, RenderNode row, bool validateIds)
         {

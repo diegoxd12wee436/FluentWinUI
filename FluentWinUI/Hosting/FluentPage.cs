@@ -30,6 +30,17 @@ public abstract partial class FluentPage : Page, IFluentParent
         set => _surface.Theme = value;
     }
 
+    /// <summary>Optional custom light/dark palette pair for this page. Null restores the built-in colors.</summary>
+    public FluentThemeSet? ThemeSet { get => _surface.ThemeSet; set => _surface.ThemeSet = value; }
+    /// <summary>Optional fixed palette taking precedence over ThemeSet, except in system high contrast.</summary>
+    public FluentPalette? PaletteOverride { get => _surface.PaletteOverride; set => _surface.PaletteOverride = value; }
+    public FluentPalette Palette => _surface.Palette;
+    public event EventHandler? PaletteChanged
+    {
+        add => _surface.PaletteChanged += value;
+        remove => _surface.PaletteChanged -= value;
+    }
+
     public FluentRenderBackend RenderBackend
     {
         get => _surface.RenderBackend;

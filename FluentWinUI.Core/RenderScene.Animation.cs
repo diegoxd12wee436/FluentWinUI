@@ -48,6 +48,28 @@ public sealed partial class RenderScene
         _toggleAnimations.Clear();
         _ripple = null;
         StopPaintMotion();
+        FinishStateMotion();
+    }
+
+    private bool _sampledStateMotion;
+
+    private void FinishStateMotion()
+    {
+        if (!_sampledStateMotion) return;
+        // A previously painted node may be collapsed now, so the arranged
+        // boxes alone cannot cancel its track. Visit mounted roots, popups and
+        // realized rows only on this explicit opt-in stop (not every frame).
+        foreach (var node in _roots) Finish(node, _clock);
+        foreach (var popup in _popups) Finish(popup.Content, _clock);
+        foreach (var list in _virtualLists.Values)
+            foreach (var row in list.Rows.Values) Finish(row, _clock);
+        _sampledStateMotion = false;
+
+        static void Finish(RenderNode node, TimeProvider clock)
+        {
+            node.Paint?.StateMotion?.Finish(clock);
+            foreach (var child in node.Children) Finish(child, clock);
+        }
     }
 
     private void UpdatePointerState(RenderNode? hovered, RenderNode? pressed, RenderNode? card = null)

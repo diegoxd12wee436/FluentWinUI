@@ -31,3 +31,14 @@ Abre [Atlas / Motion Lab](samples/PresetGallery/Atlas.slnx) para probar las tran
 El motor incluye transferencia de datos entre controles ([Drag & Drop](docs/DRAG-DROP.md)), recortes y marcos de textura ([Atlas y NineSlice](docs/api/image-atlas.md)), [indicadores avanzados](CHEATSHEET.md#hud-carga-y-cooldown) y efectos procedurales ([partículas GPU](docs/PARTICULAS-GPU.md)). Son capacidades de UI, no física o render 3D de videojuegos. El controlador de juegos se instala por separado ([Gamepad](docs/guides/GAMEPAD.md)); el host normal no lo referencia ni necesita inicializarlo. Los efectos GPU tienen límites explícitos y se omiten sin GPU compatible o con ahorro de batería. Los resultados de pruebas portables no sustituyen las mediciones físicas del hardware.
 
 Consulta [Lagrange](samples/LagrangeProof/README.md) para un HUD e inventario de juego funcional.
+
+
+## UI compacta: estilos, layout, movimiento y texto
+
+- [Estilos reutilizables y temas por ventana](docs/api/theme-styles.md), sin repetir colores ni configuraciones.
+- [AutoGrid y GridItems/VirtualGrid](docs/ADAPTIVE-GRIDS.md), columnas adaptables y realización de los elementos visibles.
+- [Animaciones de entrada y por estado](CHEATSHEET.md#7-voltear-y-animar), sobre el mismo reloj; sin temporizadores por control.
+- [Máscaras alfa y efectos GPU](docs/ALPHA-Y-EFECTOS-GPU.md), capacidades optativas con recursos acotados.
+- [RichText](docs/guides/RICH-TEXT.md), párrafo de lectura con estilos, iconos y enlaces. No sustituye un editor de texto ni implementa bidi automático completo.
+
+Las pruebas portables y compilaciones con referencias reales no certifican el hardware físico ni el consumo de RAM/VRAM de una aplicación completa.

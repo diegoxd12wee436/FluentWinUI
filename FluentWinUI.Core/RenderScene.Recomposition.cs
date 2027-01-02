@@ -135,6 +135,15 @@ public sealed partial class RenderScene
             {
                 var state = new VirtualListState();
                 state.Position.Offset = oldState.Position.Offset;
+                if (list.IsGrid && old.VirtualList is { IsGrid: true } oldList && oldState.GridColumns > 0)
+                {
+                    state.GridColumns = oldState.GridColumns;
+                    state.GridPitch = oldState.GridPitch;
+                    int anchor = oldState.AnchorIndex(oldList.ItemCount);
+                    if (list.Indices is { } keyed && oldState.Rows.TryGetValue(anchor, out var oldTile) &&
+                        keyed.TryGetValue(oldTile.Id, out int mapped)) anchor = mapped;
+                    state.GridAnchor = anchor;
+                }
                 foreach (var (oldIndex, oldRow) in oldState.Rows)
                 {
                     int index = oldIndex;

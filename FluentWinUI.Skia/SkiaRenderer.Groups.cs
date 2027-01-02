@@ -15,16 +15,19 @@ public sealed partial class SkiaRenderer
     /// Geometric masks still apply; native editor fallback is reported by the scene.</summary>
     public int GroupEffectFallbacks { get; private set; }
 
-    private void BeginGroup(SKCanvas canvas, in LayoutBox box, GroupPaint group, float opacity, out long charge)
+    private void BeginGroup(SKCanvas canvas, in LayoutBox box, GroupPaint group, float opacity, int restoreCount, out long charge)
     {
         var original=canvas.TotalMatrix;
+        var projected=original;
+        var rect=RectOf(box.Bounds);
+        var outline=group.Outline;
+        bool alpha=outline.AlphaPixels.Length!=0;
         try
         {
             if (box.Node.Geometry is { Flat:false } plane) ApplyPlane(canvas,plane);
             else if (box.ClipBounds is { } clip) canvas.ClipRect(RectOf(clip));
-            var rect=RectOf(box.Bounds);
-            var outline=group.Outline;
-            if (outline==GroupMask.Rectangle||rect.IsEmpty) canvas.ClipRect(rect);
+            projected=canvas.TotalMatrix;
+            if (alpha||outline==GroupMask.Rectangle||rect.IsEmpty) canvas.ClipRect(rect);
             else if (outline==GroupMask.Ellipse)
             {
                 _roundedClip.SetOval(rect);
@@ -39,7 +42,7 @@ public sealed partial class SkiaRenderer
         }
         finally { canvas.SetMatrix(original); }
         charge=0;
-        bool composite=group.Blend!=GroupBlend.Normal || group.Blur>0;
+        bool composite=alpha || group.Blend!=GroupBlend.Normal || group.Blur>0;
         if (composite)
         {
             var b=canvas.DeviceClipBounds;
@@ -59,12 +62,14 @@ public sealed partial class SkiaRenderer
                 p.ImageFilter=group.Blur<=0 ? null : GroupFilter(group.Blur);
                 // Canvas is already clipped to the projected owner and all active parents.
                 canvas.SaveLayer(p);
+                if(alpha) (_alphaLayers??=new()).Push(new(restoreCount,outline,rect,projected));
                 charge=pixels*factor;
                 _liveGroupPixels+=charge;
                 return;
             }
             if (pixels>0) GroupEffectFallbacks++;
         }
+        if(alpha && !canvas.DeviceClipBounds.IsEmpty) BinaryMask(canvas,outline,rect,projected);
         if (opacity is >0 and <1)
         {
             _opacityPaint.Color=SKColors.White.WithAlpha((byte)Math.Round(opacity*255));

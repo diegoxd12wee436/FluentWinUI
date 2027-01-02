@@ -209,6 +209,50 @@ primer dibujo llega más tarde. Las transformaciones 2D siguen
 siendo de pintura; las 2.5D conservan su proyección y área interactiva.
 
 
+**Entrada y animación automática cuando cambia un State:**
+```csharp
+sealed class EstadoAnimado
+{
+    readonly State<bool> seleccionado = new(false);
+    readonly State<double> giro = new(0);
+    void Cambiar() => seleccionado.Value = !seleccionado.Value;
+    void Girar(double angulo) => giro.Value = angulo;
+    public FluentElement Build() => VStack(
+        Button("Cambiar", Cambiar),
+        Card("tarjeta").Size(140, 90).Enter(Entrance.Pop)
+            .AnimateOnChange(seleccionado, MotionProperty.Scale,
+                whenTrue: 1.08, whenFalse: 1),
+        Card("plano").Size(140, 90).Perspective(400)
+            .AnimateOnChange(giro, MotionProperty.RotateY, ms: 320),
+        ValueSlider("ángulo", 0, min: -45, max: 45).OnChange(Girar));
+}
+```
+
+`AnimateOnChange` funciona también con `State<double>`. Usa DIP para X/Y,
+grados para rotación, factor positivo para escala y 0–1 para opacidad.
+`ms` indica milisegundos (0 = inmediato). La curva predeterminada es
+`AnimationCurve.Spring`; el giro o la opacidad pueden usar `AnimationCurve.EaseOut`.
+Si cambia el objetivo mientras se anima, parte del valor realmente alcanzado.
+El primer valor del State es inmediato; los cambios posteriores se inician en
+el muestreo de la escena. No hay reloj privado ni sondeo de State. Los objetivos
+numéricos inválidos se ignoran; se conserva el último válido. El último setter
+de una propiedad gana; las otras pistas siguen independientes.
+
+`Enter(Entrance.Fade)`, `Pop`, `Rise` y `Bounce` son entradas de una sola vez
+por montaje. Las entradas comienzan al pintarse, no al construir el objeto.
+En el movimiento reducido los valores saltan al destino y las entradas
+terminan; no se reanudan al reactivar el movimiento. Una rama colapsada o
+completamente recortada no solicita cuadros de estas pistas.
+
+Una salida decorativa se puede hacer animando `MotionProperty.Opacity` de 1 a
+0 con un State, mientras el nodo siga montado. Esto **no** cambia su visibilidad,
+layout ni hit testing: para desmontar/colapsar un botón, usa `Visible` o cambia la
+composición; no se mantiene una copia interactiva durante una salida. No hay
+desmontaje retrasado automático. La escala, rotación Z y traslación siguen
+siendo efectos pintados del elemento (no relayout ni picking 3D); la opacidad
+compone el subárbol. `RotateX` y `RotateY` actualizan las proyecciones y el área
+interactiva, con el fallback de editores nativos ya existente.
+
 ## 8. Ilustrar en el espacio local
 
 Para una ilustración completa usa `Panel("arte").Image("arte.svg", ImageFit.Contain)`. En `Shapes`, las medidas están en DIP. `X(50)` y `Y(50)` señalan el centro. `Radius(10)` calcula el 10 % del lado corto. `Animate(seconds: 2)` activa el reloj y repite el progreso de 0 a 1. Un dibujo estático no necesita reloj.

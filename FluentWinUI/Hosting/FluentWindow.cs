@@ -28,6 +28,10 @@ public partial class FluentWindow : Window, IFluentParent
         set => _surface.Theme = value;
     }
 
+    /// <summary>Optional custom light/dark palette pair for this window. Null restores the built-in colors.</summary>
+    public FluentThemeSet? ThemeSet { get => _surface.ThemeSet; set => _surface.ThemeSet = value; }
+    /// <summary>Optional fixed palette taking precedence over ThemeSet, except in system high contrast.</summary>
+    public FluentPalette? PaletteOverride { get => _surface.PaletteOverride; set => _surface.PaletteOverride = value; }
     public FluentPalette Palette => _surface.Palette;
     public event EventHandler? PaletteChanged
     {

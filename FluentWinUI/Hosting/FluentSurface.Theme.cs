@@ -27,6 +27,18 @@ internal sealed partial class FluentSurface
         }
     }
 
+    private FluentThemeSet? _themeSet;
+    internal FluentThemeSet? ThemeSet
+    {
+        get => _themeSet;
+        set
+        {
+            if (ReferenceEquals(_themeSet, value)) return;
+            _themeSet = value;
+            ApplyTheme();
+        }
+    }
+
     private FluentPalette? _paletteOverride;
     internal FluentPalette? PaletteOverride
     {
@@ -85,10 +97,11 @@ internal sealed partial class FluentSurface
     private void ApplyTheme()
     {
         bool dark = _theme == FluentTheme.Dark || (_theme == FluentTheme.System && IsSystemDark());
-        var palette = _themeSettings?.HighContrast == true
+        var contrast = _themeSettings?.HighContrast == true
             ? FluentPalette.CreateHighContrast(SystemColor(UIElementType.Window), SystemColor(UIElementType.WindowText),
                 SystemColor(UIElementType.Highlight), SystemColor(UIElementType.HighlightText), SystemColor(UIElementType.GrayText))
-            : _paletteOverride ?? (dark ? FluentPalette.Dark : FluentPalette.Light);
+            : null;
+        var palette = FluentThemeSet.ResolveEffective(dark, _themeSet, _paletteOverride, contrast);
         RequestedTheme = palette.IsDark ? ElementTheme.Dark : ElementTheme.Light;
         if (ReferenceEquals(_scene.Palette, palette))
             return;

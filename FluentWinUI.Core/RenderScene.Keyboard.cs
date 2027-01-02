@@ -167,6 +167,9 @@ public sealed partial class RenderScene
         {
             var node = boxes[index].Node;
             if (node == focused || GetTabIndex(node) < 0) continue;
+            // The viewport remains a Tab/Page stop, not a competing spatial tile.
+            if (node.VirtualList is { IsGrid: true } && index < originIndex &&
+                boxes[index].LastDescendantIndex >= originIndex) continue;
             var group = node.Control?.ChoiceSelection;
             if (group is not null && group.Selected != node && TryGetInteractiveBox(group.Selected, out _))
                 continue;

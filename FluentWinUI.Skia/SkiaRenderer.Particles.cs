@@ -30,9 +30,29 @@ public sealed partial class SkiaRenderer
         }
         """;
 
-    private SKRuntimeEffect? _particleEffect;
-    private LruCache<UiColor, SKPaint>? _particlePaints;
-    private bool _particleCompileFailed;
+    private const string WaveSkSL = """
+        uniform float4 tint;
+        half4 main(float2 p) {
+            float flow = p.y * 0.5 + 0.26 * sin(p.x * 1.5707963) + 0.18 * sin(p.x * 0.78539816 + 1.2);
+            float band = 1.0 - smoothstep(0.08, 0.5, abs(fract(flow) - 0.5));
+            float a = tint.a * band * band;
+            return half4(tint.rgb * a, a);
+        }
+        """;
+    private const string SweepSkSL = """
+        uniform float4 tint;
+        half4 main(float2 p) {
+            float distance = abs(fract((p.y + p.x * 0.5) * 0.25) - 0.5);
+            float band = 1.0 - smoothstep(0.035, 0.31, distance);
+            float edge = 1.0 - smoothstep(0.008, 0.05, distance);
+            float a = tint.a * (0.65 * band * band + 0.35 * edge);
+            return half4(tint.rgb * a, a);
+        }
+        """;
+
+    private SKRuntimeEffect?[]? _particleEffects;
+    private LruCache<(ProceduralKind Kind, UiColor Color), SKPaint>? _particlePaints;
+    private uint _particleCompileFailures;
     private bool _drawGpuParticles;
     private bool _particleSurfaceVerified;
     private bool _particleHostFrame;
@@ -53,11 +73,11 @@ public sealed partial class SkiaRenderer
             }
         }
     }
-    /// <summary>Accepted particle layers on the most recent full draw (at most four).</summary>
+    /// <summary>Accepted procedural decorations on the most recent full draw (at most four).</summary>
     public int ParticleLayersDrawn { get; private set; }
     /// <summary>Conservative device-pixel work requested by accepted layers, not allocated bytes.</summary>
     public long ParticlePixelsDrawn { get; private set; }
-    /// <summary>Number of cached color shaders. Independent of particle count and animation time.</summary>
+    /// <summary>Number of cached kind/color shaders. Independent of particle count and animation time.</summary>
     public int ParticleShadersCached => _particlePaints?.Count ?? 0;
     public string? ParticleShaderError { get; private set; }
 
@@ -66,6 +86,7 @@ public sealed partial class SkiaRenderer
     internal void BeginParticleHostFrame()
     {
         _particleHostFrame = true;
+        _alphaUsed=false;
         ParticleLayersDrawn = 0;
         ParticlePixelsDrawn = 0;
     }
@@ -80,40 +101,54 @@ public sealed partial class SkiaRenderer
     {
         if (!_particleHostFrame)
         {
+            _alphaUsed=false;
             ParticleLayersDrawn = 0;
             ParticlePixelsDrawn = 0;
         }
-        _drawGpuParticles = !capture && AllowGpuParticles && !_particleCompileFailed &&
+        _drawGpuParticles = !capture && AllowGpuParticles &&
             scene.PaintMotionEnabled && !scene.Palette.IsHighContrast;
         _particleSurfaceVerified = false;
     }
 
-    private SKPaint? ParticlePaint(UiColor color)
+    private SKPaint? ParticlePaint(ParticleField field)
     {
-        if (_particleCompileFailed) return null;
-        if (_particlePaints?.TryGetValue(color, out var cached) == true) return cached;
-        if (_particleEffect is null)
+        var key=(field.Kind,field.Color);
+        int index=(int)field.Kind;
+        uint failed=1u<<index;
+        if ((_particleCompileFailures & failed)!=0) return null;
+        if (_particlePaints?.TryGetValue(key, out var cached) == true) return cached;
+        var effects=_particleEffects??=new SKRuntimeEffect?[3];
+        var effect=effects[index];
+        if (effect is null)
         {
-            _particleEffect = SKRuntimeEffect.CreateShader(ParticleSkSL, out var error);
-            if (_particleEffect is null)
+            string source=field.Kind switch
+            {
+                ProceduralKind.AuroraWaves=>WaveSkSL,
+                ProceduralKind.LightSweep=>SweepSkSL,
+                _=>ParticleSkSL
+            };
+            effect=SKRuntimeEffect.CreateShader(source, out var error);
+            if (effect is null)
             {
                 ParticleShaderError = error ?? "Shader unavailable";
-                _particleCompileFailed = true;
+                _particleCompileFailures |= failed;
                 return null;
             }
+            effects[index]=effect;
         }
-        using var uniforms = new SKRuntimeEffectUniforms(_particleEffect);
+        using var uniforms = new SKRuntimeEffectUniforms(effect);
+        var color=field.Color;
         uniforms["tint"] = new float[] { color.Red / 255f, color.Green / 255f, color.Blue / 255f, color.Alpha / 255f };
-        using var shader = _particleEffect.ToShader(uniforms);
+        using var shader = effect.ToShader(uniforms);
         if (shader is null)
         {
             ParticleShaderError = "Shader uniforms unavailable";
-            _particleCompileFailed = true;
+            _particleCompileFailures |= failed;
             return null;
         }
         var paint = new SKPaint { Shader = shader, IsAntialias = false };
         _particlePaints ??= new(4, static p => p.Dispose());
-        _particlePaints.Add(color, paint);
+        _particlePaints.Add(key, paint);
         return paint;
     }
 
@@ -135,7 +170,7 @@ public sealed partial class SkiaRenderer
             }
         }
 
-        var paint = ParticlePaint(field.Color);
+        var paint = ParticlePaint(field);
         if (paint is null) return;
         double elapsed = scene.ParticleTime(box);
         float phase = (float)((elapsed * field.Speed / field.Spacing) % 256.0);
@@ -156,14 +191,19 @@ public sealed partial class SkiaRenderer
     private void EndParticles()
     {
         _drawGpuParticles = false;
-        if (!_particleHostFrame && ParticleLayersDrawn == 0) ReleaseParticles();
+        if (!_particleHostFrame)
+        {
+            if (ParticleLayersDrawn == 0) ReleaseParticles();
+            if (!_alphaUsed || _releaseAlphaPending) ReleaseAlphaMasks();
+        }
     }
 
     private void ReleaseParticles()
     {
         _particlePaints?.Clear();
         _particlePaints = null;
-        _particleEffect?.Dispose();
-        _particleEffect = null;
+        if (_particleEffects!=null)
+            foreach(var effect in _particleEffects) effect?.Dispose();
+        _particleEffects=null;
     }
 }

@@ -157,7 +157,11 @@ internal sealed partial class FluentSurface
         }
         else
         {
-            if (_renderer is { } renderer) renderer.AllowGpuParticles = false;
+            if (_renderer is { } renderer)
+            {
+                renderer.AllowGpuParticles = false;
+                renderer.ReleaseAlphaMasks();
+            }
             ScheduleImageTrim();
             _scene.DismissTooltip();
             ListenForAnimationFrames(false);

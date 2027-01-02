@@ -41,8 +41,21 @@ public sealed partial class RenderScene
             box.Node.Style.Border is { IsVisible: true, Gradient.HasMotion: true };
         var control = box.Node.Control;
         bool progress = control?.IsProgressIndicator == true;
-        if ((!hasMotion && !progress) || !IsVisible(box, box.Bounds))
+        var stateMotion = box.Node.Paint?.StateMotion;
+        if ((!hasMotion && !progress && stateMotion is null) || !IsVisible(box, box.Bounds))
             return default;
+
+        if (stateMotion is not null)
+        {
+            _sampledStateMotion = true;
+            bool play = _paintMotionEnabled && !_bindingsDetached;
+            if (play && !_paintTimeSampled && stateMotion.NeedsTimestamp(plane: false))
+            {
+                _paintMotionTime = _clock.GetTimestamp();
+                _paintTimeSampled = true;
+            }
+            _hasPaintMotion |= stateMotion.Update(plane: false, _clock, _paintMotionTime, play);
+        }
 
         if (progress)
         {

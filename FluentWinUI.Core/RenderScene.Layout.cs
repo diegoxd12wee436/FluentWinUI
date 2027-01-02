@@ -161,7 +161,7 @@ public sealed partial class RenderScene
         node.SharesChildDepth || node.Plane is { } plane &&
         (plane.X != 0 || plane.Y != 0 || plane.Depth != 0 || plane.FaceDistance != 0 ||
          plane.Cube || plane.HasBack || plane.Hover || plane.MotionX is not null ||
-         plane.MotionY is not null || plane.Float is not null);
+         plane.MotionY is not null || plane.Float is not null || node.Paint?.StateMotion?.ChangesProjection == true);
 
     private UiRect ArrangeNode(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,
         UiRect? clip, bool fillWidth, float? rowHeight = null, float? alignmentHeight = null, float? containerWidth = null,
@@ -224,7 +224,7 @@ public sealed partial class RenderScene
             Coordinate((double)slot.Width - horizontalMargin), slot.Height);
         var padding = layout.Padding;
         var typography = node.Style.Typography;
-        bool fitText = typography.Wrap || typography.Ellipsis;
+        bool fitText = node.Rich is not null || typography.Wrap || typography.Ellipsis;
         var text = fitText ? default : MeasureLabel(node, textMeasurer);
         var icon = node.Style.Icon;
         double iconWidth = icon is { } glyph ? (double)glyph.Size + (node.DisplayText.Length == 0 ? 0 : glyph.Gap) : 0;
@@ -313,16 +313,24 @@ public sealed partial class RenderScene
 
         float childY = Position((double)innerY + labelHeight);
         float childHeight = 0;
-        if (node.VirtualList is { } virtualList)
+        if (node.Rich is { } rich)
+        {
+            if (!_measuring)
+                ArrangeRichLinks(node, rich, innerX, innerY, innerWidth, labelHeight,
+                    heightLimit is float h ? Coordinate((double)h - padding.Top - bottomReserve) : float.PositiveInfinity,
+                    textMeasurer, clip);
+        }
+        else if (node.VirtualList is { } virtualList)
         {
             double available = heightLimit is float listHeight
                 ? (double)listHeight - padding.Top - padding.Bottom - labelHeight
                 : AvailableScrollHeight(childY, padding.Bottom, clip);
+            var metrics = VirtualGridMetrics.Create(virtualList, innerWidth, layout.Gap);
             if (fixedHeight is null)
-                available = Math.Min(available, virtualList.Extent);
+                available = Math.Min(available, metrics.Extent);
             childHeight = Coordinate(available);
             if (!_measuring)
-                ArrangeVirtualRows(node, virtualList, new(innerX, childY, innerWidth, childHeight), textMeasurer, clip);
+                ArrangeVirtualRows(node, virtualList, metrics, new(innerX, childY, innerWidth, childHeight), textMeasurer, clip);
         }
         else if (node.ScrollPosition is { } scrollPosition)
         {
@@ -776,9 +784,8 @@ public sealed partial class RenderScene
         ITextMeasurer? textMeasurer, UiRect? clip, float? availableHeight)
     {
         float gap = layout.Gap;
-        double fit = Math.Floor((area.Width + (double)gap) / (layout.MinColumnWidth + (double)gap));
         int columns = layout.Columns is { } tracks ? tracks.Length
-            : (int)Math.Clamp(fit, 1, nodes.Length);
+            : AdaptiveGridGeometry.Columns(area.Width, layout.MinColumnWidth, gap, nodes.Length);
         if (UsesGridCells(layout, nodes))
             return ArrangeGridCells(nodes, area, layout, columns, textMeasurer, clip, availableHeight);
         if (layout.Columns is not null && columns > 1)
@@ -1000,6 +1007,8 @@ public sealed partial class RenderScene
     private TextMeasurement MeasureLabel(RenderNode node, ITextMeasurer? textMeasurer,
         float maxWidth = float.PositiveInfinity, float maxHeight = float.PositiveInfinity, bool intrinsic = false)
     {
+        if (node.Rich is { } rich && textMeasurer is IRichTextMeasurer inline)
+            return rich.Measure(inline, node.Style.Typography, node.Style.TextAlignment, maxWidth, maxHeight).Measurement;
         string text = node.DisplayText;
         if (text.Length == 0)
             return default;

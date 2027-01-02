@@ -20,6 +20,10 @@ try {
 
     # Portable regression suites for the optional geometry and motion modules.
     $additionalSuites = @(
+        'FluentWinUI.AdaptiveGrid.Tests/FluentWinUI.AdaptiveGrid.Tests.csproj',
+        'FluentWinUI.CrossGrid.Tests/FluentWinUI.CrossGrid.Tests.csproj',
+        'FluentWinUI.AlphaFx.Tests/FluentWinUI.AlphaFx.Tests.csproj',
+        'FluentWinUI.RichText.Tests/FluentWinUI.RichText.Tests.csproj',
         'FluentWinUI.DragDrop.Tests/FluentWinUI.DragDrop.Tests.csproj',
         'FluentWinUI.Particles.Tests/FluentWinUI.Particles.Tests.csproj',
         'FluentWinUI.Gamepad.Tests/FluentWinUI.Gamepad.Tests.csproj',
@@ -40,12 +44,14 @@ try {
         'FluentWinUI.Presets.Tests/CrossStage/CrossStage.csproj',
         'FluentWinUI.AnimationTicks.Tests/FluentWinUI.AnimationTicks.Tests.csproj',
         'FluentWinUI.Keyframes.Tests/FluentWinUI.Keyframes.Tests.csproj',
+        'FluentWinUI.StateMotion.Tests/FluentWinUI.StateMotion.Tests.csproj',
         'FluentWinUI.ProgressHUD.Tests/FluentWinUI.ProgressHUD.Tests.csproj',
         'FluentWinUI.SharedNavigation.Tests/FluentWinUI.SharedNavigation.Tests.csproj',
         'FluentWinUI.HorizontalScroll.Tests/FluentWinUI.HorizontalScroll.Tests.csproj',
         'FluentWinUI.GroupPaint.Tests/FluentWinUI.GroupPaint.Tests.csproj',
         'FluentWinUI.VisualCross.Tests/FluentWinUI.VisualCross.Tests.csproj',
         'FluentWinUI.BlurSharing.Tests/FluentWinUI.BlurSharing.Tests.csproj',
+        'FluentWinUI.ThemeStyle.Tests/FluentWinUI.ThemeStyle.Tests.csproj',
         'FluentWinUI.GradientCache.Tests/FluentWinUI.GradientCache.Tests.csproj'
     )
     foreach ($suite in $additionalSuites) {

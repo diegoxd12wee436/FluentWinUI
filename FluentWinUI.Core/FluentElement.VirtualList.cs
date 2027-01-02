@@ -4,7 +4,8 @@ internal readonly record struct VirtualListDefinition(int ItemCount, float ItemH
 {
     internal Dictionary<string, int>? Indices { get; init; }
     internal bool ValidateRowIds { get; init; }
-    internal double Extent => (double)ItemCount * ItemHeight;
+    internal float MinTileWidth { get; init; }
+    internal bool IsGrid => MinTileWidth > 0;
 }
 
 public partial class FluentElement
@@ -76,6 +77,42 @@ public partial class FluentElement
         }, validateRowIds: true);
     }
 
+    /// <summary>A width-adaptive, vertically scrolling grid with uniform tile heights.
+    /// Items are realized directly by index, not by building nested rows of elements.</summary>
+    public static FluentElement VirtualGrid(string id, int count, double minTileWidth, double tileHeight,
+        Func<int, FluentElement> createItem, double gap = 8)
+    {
+        float minimum = ValidateTileWidth(minTileWidth);
+        if (FluentNumber.Finite(tileHeight, nameof(tileHeight)) < 1)
+            throw new ArgumentOutOfRangeException(nameof(tileHeight));
+        FluentNumber.NonNegative(gap, nameof(gap));
+        return VirtualList(id, count, tileHeight, createItem).AsVirtualGrid(minimum, gap);
+    }
+
+    /// <summary>Use stable keys when tiles can be inserted, removed or reordered.</summary>
+    public static FluentElement GridItems<T, TKey>(string id, IEnumerable<T> items, Func<T, FluentElement> tile,
+        double minTileWidth, double tileHeight, Func<T, TKey> key, double gap = 8) where TKey : notnull
+    {
+        float minimum = ValidateTileWidth(minTileWidth);
+        if (FluentNumber.Finite(tileHeight, nameof(tileHeight)) < 1)
+            throw new ArgumentOutOfRangeException(nameof(tileHeight));
+        FluentNumber.NonNegative(gap, nameof(gap));
+        return List(id, items, tile, tileHeight, key).AsVirtualGrid(minimum, gap);
+    }
+
+    private static float ValidateTileWidth(double minTileWidth)
+    {
+        float minimum = FluentNumber.Finite(minTileWidth, nameof(minTileWidth));
+        if (minimum < 1) throw new ArgumentOutOfRangeException(nameof(minTileWidth));
+        return minimum;
+    }
+
+    private FluentElement AsVirtualGrid(float minimum, double gap)
+    {
+        _virtualList = _virtualList!.Value with { MinTileWidth = minimum };
+        return Gap(gap);
+    }
+
     /// <summary>Captures one or two plain row designs once. IDs use the template ID plus "-index".
     /// Use VirtualList for nested, stateful or asynchronous controls.</summary>
     /// <remarks>cachePixels opts into bounded raster snapshots. Profile first for short labels.
@@ -95,7 +132,7 @@ public partial class FluentElement
             ArgumentNullException.ThrowIfNull(template);
             var node = template.CreateNode();
             RenderScene.ValidateRoot(node);
-            if (node.Children.Length != 0 || node.TextBox is not null || node.Control is not null ||
+            if (node.Rich is not null || node.Children.Length != 0 || node.TextBox is not null || node.Control is not null ||
                 node.IsScrollContainer || node.ChoiceSelection is not null || node.IsCard ||
                 template._clickAsync is not null || node.Bindings is not null ||
                 (onClick is not null && (!node.IsButton || node.Click is not null)))

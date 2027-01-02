@@ -109,7 +109,7 @@ public sealed partial class RenderScene
         // Only opt-in plane scenes need to certify static opaque covers.
         for (int i = start; i < _boxes.Count; i++)
             if (_boxes[i].LastDescendantIndex > i &&
-                _boxes[i].Node.Paint is { Opacity: not null } or { OpacityMotion: not null })
+                _boxes[i].Node.Paint?.HasDynamicOpacity == true)
             {
                 _hasDynamicOpacityGroups = true;
                 break;
@@ -328,6 +328,21 @@ public sealed partial class RenderScene
 
             double x = p?.MotionX?.Sample(elapsed, !play) ?? p?.X ?? 0;
             double y = p?.MotionY?.Sample(elapsed, !play) ?? p?.Y ?? 0;
+            bool stateAnimating = false;
+            if (g.Node.Paint?.StateMotion is { } stateMotion)
+            {
+                _sampledStateMotion = true;
+                bool playState = play && !_bindingsDetached && !g.Hidden &&
+                    (parent == null || parent.Visible && parent.Rear == g.BackChild);
+                stateAnimating = stateMotion.Update(plane: true, _clock, now, playState);
+                // Arrangement may precede the first paint. A projected node's
+                // numeric paint tracks share the exact retarget timestamp of its
+                // projected rotation. Entrance still starts at visible paint.
+                stateMotion.Update(plane: false, _clock, now, _paintMotionEnabled && !_bindingsDetached &&
+                    !g.Hidden && (parent == null || parent.Visible && parent.Rear == g.BackChild), includeEntrance: false);
+                x = stateMotion.Value(MotionProperty.RotateX, !playState) is double sx ? sx % 360 : x;
+                y = stateMotion.Value(MotionProperty.RotateY, !playState) is double sy ? sy % 360 : y;
+            }
             if (p is { DragRotate: true })
             {
                 x += g.TurnX;
@@ -387,7 +402,7 @@ public sealed partial class RenderScene
                     Math.Max(r.Right, face.Right) - left, Math.Max(r.Bottom, face.Bottom) - top);
             }
             if (play && !g.Hidden && (parent == null || parent.Visible && parent.Rear == g.BackChild) && (p?.MotionX?.NeedsFrames(elapsed) == true || p?.MotionY?.NeedsFrames(elapsed) == true ||
-                p?.Float?.NeedsFrames(elapsed) == true) && (g.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||
+                p?.Float?.NeedsFrames(elapsed) == true || stateAnimating) && (g.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||
                     b.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||
                     parent?.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 }))
                 _planesAnimating = true;

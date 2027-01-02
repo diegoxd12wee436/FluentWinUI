@@ -388,6 +388,7 @@ public partial class FluentElement
         _layout = _layout with { Opacity = (float)value };
         _paintOpacity = null;
         _opacityMotion = null;
+        ClearStateTrack(MotionProperty.Opacity);
         return this;
     }
 
@@ -398,6 +399,7 @@ public partial class FluentElement
         _layout = _layout with { Opacity = 1 };
         _paintOpacity = value;
         _opacityMotion = null;
+        ClearStateTrack(MotionProperty.Opacity);
         return this;
     }
 
@@ -407,6 +409,7 @@ public partial class FluentElement
         _layout = _layout with { Opacity = 1 };
         _paintOpacity = null;
         _opacityMotion = motion;
+        ClearStateTrack(MotionProperty.Opacity);
         return this;
     }
 

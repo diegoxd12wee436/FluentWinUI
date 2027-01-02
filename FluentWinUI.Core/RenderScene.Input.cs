@@ -524,7 +524,7 @@ public sealed partial class RenderScene
         if (_hasDynamicOpacityGroups || !_hasPlanes)
             for (int i = sourceIndex - 1; i >= 0; i--)
                 if (_boxes[i].LastDescendantIndex >= sourceIndex &&
-                    _boxes[i].Node.Paint is { Opacity: not null } or { OpacityMotion: not null })
+                    _boxes[i].Node.Paint?.HasDynamicOpacity == true)
                     return false;
         return true;
     }

@@ -136,15 +136,42 @@ internal static class ApplyHostScenario
             Checkpoint($"peer cache lifetime diagnostic: peak={cachePeak}, last={cacheLast}, after GetChildren={cacheAfterGetChildren}; native client/GC retention not inferred");
 
             host.Theme = FluentTheme.Light;
+            var customThemes = new FluentThemeSet(
+                FluentPalette.Light.With((ThemeColor.Surface, "#F0EAFE"), (ThemeColor.AccentButton, "#583CCE")),
+                FluentPalette.Dark.With((ThemeColor.Surface, "#1B172A"), (ThemeColor.AccentButton, "#AD96FF")));
+            var beforeTheme = host.Surface.ProbeScene.Boxes[0].Node;
+            bool systemContrast = host.Palette.IsHighContrast;
+            void RequirePalette(FluentPalette expected, string message) =>
+                Require(systemContrast ? host.Palette.IsHighContrast : ReferenceEquals(host.Palette, expected), message);
             int paletteChanges = 0;
-            host.PaletteChanged += (_, _) => paletteChanges++;
-            host.PaletteOverride = FluentPalette.Dark;
-            if (!host.Palette.IsHighContrast)
-                Require(ReferenceEquals(host.Palette,FluentPalette.Dark) && paletteChanges == 1, "Palette override is effective");
-            host.PaletteOverride = null;
-            if (!host.Palette.IsHighContrast)
-                Require(ReferenceEquals(host.Palette,FluentPalette.Light) && paletteChanges == 2, "Palette reset to theme");
-            Checkpoint("per-host palette override; system contrast precedence retained");
+            EventHandler changed = (_, _) => paletteChanges++;
+            host.PaletteChanged += changed;
+            try
+            {
+                host.ThemeSet = customThemes;
+                RequirePalette(customThemes.Light,
+                    "ThemeSet supplies the effective light palette");
+                host.Theme = FluentTheme.Dark;
+                RequirePalette(customThemes.Dark,
+                    "Changing mode selects the dark palette without recomposing");
+                host.PaletteOverride = FluentPalette.Light;
+                RequirePalette(FluentPalette.Light,
+                    "Fixed override takes priority unless system contrast is active");
+                host.PaletteOverride = null;
+                RequirePalette(customThemes.Dark,
+                    "Resetting fixed override returns to ThemeSet");
+                Require(ReferenceEquals(host.Surface.ProbeScene.Boxes[0].Node, beforeTheme), "Theme leaves the mounted node intact");
+                if (!systemContrast)
+                    Require(paletteChanges == 4, "Four effective palette changes");
+            }
+            finally { host.PaletteChanged -= changed; }
+            int detachedCount = paletteChanges;
+            host.Theme = FluentTheme.Light;
+            host.ThemeSet = null;
+            Require(paletteChanges == detachedCount, "Unsubscribed PaletteChanged handler receives no notifications");
+            RequirePalette(FluentPalette.Light,
+                "Null ThemeSet restores the built-in palette");
+            Checkpoint("per-host ThemeSet, mode changes, fixed override, system contrast and detached handler");
 
             // A started action must cancel when this real host leaves the visual tree.
             var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
