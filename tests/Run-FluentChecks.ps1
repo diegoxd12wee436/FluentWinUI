@@ -24,6 +24,7 @@ try {
         'FluentWinUI.LayoutAdversarial.Tests/FluentWinUI.LayoutAdversarial.Tests.csproj',
         'FluentWinUI.PointerReentry.Tests/FluentWinUI.PointerReentry.Tests.csproj',
         'FluentWinUI.ImageRender.Tests/FluentWinUI.ImageRender.Tests.csproj',
+        'FluentWinUI.ChartRender.Tests/FluentWinUI.ChartRender.Tests.csproj',
         'FluentWinUI.Presets.Tests/FluentWinUI.Presets.Tests.csproj',
         'FluentWinUI.TextPresets.Tests/FluentWinUI.TextPresets.Tests.csproj',
         'FluentWinUI.Presets.Tests/CrossStage/CrossStage.csproj',
