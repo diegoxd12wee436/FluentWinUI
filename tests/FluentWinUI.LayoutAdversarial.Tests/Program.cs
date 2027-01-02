@@ -174,11 +174,198 @@ for(int seed=0;seed<128;seed++)
     scene.ReleasePointer(20, 94)?.Invoke();
     Check(clicked == 9, $"Visible final row should receive click, got {clicked}");
 }
+// Auto-height overlays must align within their actual constrained content
+// rectangle, not a provisional intrinsic height which will be clamped later.
+for (int seed = 0; seed < 128; seed++)
+{
+    var random = new Random(76891 + seed);
+    int pad = random.Next(0, 14), margin = random.Next(2, 12);
+    int childHeight = random.Next(12, 28), limit = random.Next(115, 260);
+    bool label = seed % 2 == 0;
+    foreach (string sizing in new[] { "minimum", "maximum", "minimum-not-binding", "maximum-not-binding" })
+    {
+        var scene = new RenderScene();
+        var overlay = FluentElement.Panel("card").Width(300).Overlay().Padding(pad);
+        if (label) overlay.Text("Header");
+        bool minimum = sizing.StartsWith("minimum", StringComparison.Ordinal);
+        overlay = minimum ? overlay.MinHeight(limit) : overlay.MaxHeight(limit);
+        if (sizing is "maximum" or "minimum-not-binding")
+            overlay.Child(FluentElement.Panel("natural-height").Height(limit + 64));
+        overlay.Child(
+            FluentElement.Panel("anchor").Size(36, childHeight).Place(right: 0, bottom: margin),
+            FluentElement.Panel("center").Size(31, childHeight).VAlign(Align.Center),
+            FluentElement.Panel("stretch").Width(24).Place(top: 3, bottom: margin),
+            FluentElement.Panel("end").Size(31, childHeight).VAlign(Align.End).Margin(0, 2, 0, margin));
+        scene.Mount(FluentElement.Panel("page").VStack(0).Child(
+            overlay, FluentElement.Panel("after").Height(20)));
+        foreach (int width in new[] { 340, 185 })
+        {
+            scene.Arrange(width, 480);
+            var card = Box(scene, "card");
+            float top = card.ContentBounds.Bottom;
+            float bottom = card.Bounds.Bottom - pad;
+            float innerHeight = Math.Max(0, bottom - top);
+            var anchor = Box(scene, "anchor").Bounds;
+            var center = Box(scene, "center").Bounds;
+            var stretch = Box(scene, "stretch").Bounds;
+            var end = Box(scene, "end").Bounds;
+            Check(sizing switch
+            {
+                "minimum" or "maximum" => Near(card.Bounds.Height, limit),
+                "minimum-not-binding" => card.Bounds.Height > limit,
+                _ => card.Bounds.Height < limit
+            }, $"Overlay {sizing} seed {seed}: parent height {card.Bounds.Height}/{limit}");
+            Check(Near(anchor.Bottom, bottom - margin) && Near(anchor.Height, childHeight),
+                $"Overlay {sizing} seed {seed}: bottom anchor ended {anchor.Bottom}/{bottom - margin}");
+            Check(Near(center.Y, top + (innerHeight - childHeight) / 2f),
+                $"Overlay {sizing} seed {seed}: center misplaced {center.Y}");
+            Check(Near(stretch.Y, top + 3) && Near(stretch.Height, innerHeight - 3 - margin),
+                $"Overlay {sizing} seed {seed}: stretch height {stretch.Height}/{innerHeight - 3 - margin}");
+            Check(Near(end.Bottom, bottom - margin),
+                $"Overlay {sizing} seed {seed}: End margin not preserved");
+            Check(Near(Box(scene, "after").Bounds.Y, card.Bounds.Bottom),
+                $"Overlay {sizing} seed {seed}: next sibling not positioned after constrained parent");
+        }
+    }
+}
+
+// Raster and activation: a bottom-anchored button's full rectangle is visible
+// at the capped edge; no fixed root padding and no painted overflow.
+{
+    int clicked = 0;
+    var scene = new RenderScene();
+    scene.Mount(FluentElement.Panel("page").VStack(0).Child(
+        FluentElement.Panel("card").Width(160).MaxHeight(80).Overlay().Child(
+            FluentElement.Panel("tall").Height(150),
+            FluentElement.Design("button").Size(60, 20).Place(left: 12, bottom: 10)
+                .Bg("#EF2244").OnClick(() => clicked++))));
+    using var renderer = new SkiaRenderer();
+    scene.Arrange(240, 160, renderer);
+    foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+    {
+        using var bitmap = new SKBitmap((int)(240 * scale), (int)(160 * scale));
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear();
+        canvas.Scale(scale);
+        renderer.Draw(canvas, scene);
+        var ink = bitmap.GetPixel((int)(24 * scale), (int)(60 * scale));
+        var outside = bitmap.GetPixel((int)(24 * scale), (int)(120 * scale));
+        Check(ink.Red > 210 && ink.Green < 80 && ink.Alpha == 255 && outside.Alpha == 0,
+            $"Auto capped overlay at {scale:0.00}x: anchor pixel {ink}; outside {outside}");
+    }
+    scene.PressPointer(24, 60);
+    scene.ReleasePointer(24, 60)?.Invoke();
+    Check(clicked == 1, "Bottom-anchored visible target should activate");
+}
+
+// Local projection uses the same final constrained slot. The layout change
+// must leave perspective and inverse hit geometry intact.
+foreach (bool cap in new[] { false, true })
+{
+    int clicks = 0;
+    var scene = new RenderScene();
+    var card = FluentElement.Panel("projected-card").Width(180).Overlay().Padding(10)
+        .Rotate(x: 12, y: 18).Perspective(500);
+    if (cap) card.MaxHeight(120).Child(FluentElement.Panel("tall-project").Height(180));
+    else card.MinHeight(120);
+    card.Child(
+        FluentElement.Panel("projected-stretch").Width(20).Place(top: 5, bottom: 7),
+        FluentElement.Design("projected-target").Size(40, 22).Place(left: 70, bottom: 8)
+            .Bg("#EF2244").OnClick(() => clicks++));
+    scene.Mount(FluentElement.Panel("page").VStack(0).Child(card));
+    scene.Arrange(320, 240);
+    var bounds = Box(scene, "projected-card").Bounds;
+    var target = Box(scene, "projected-target");
+    var stretch = Box(scene, "projected-stretch").Bounds;
+    Check(Near(bounds.Height, 120) && Near(target.Bounds.Bottom, bounds.Bottom - 18),
+        $"Projected {(cap ? "max" : "min")}: local anchor end {target.Bounds.Bottom}");
+    Check(Near(stretch.Y, bounds.Y + 15) && Near(stretch.Height, 88),
+        $"Projected {(cap ? "max" : "min")}: local stretch {stretch}");
+    float x = target.Bounds.X + target.Bounds.Width / 2, y = target.Bounds.Y + target.Bounds.Height / 2;
+    if (target.Node.TryProject(x, y, out float u, out float v) &&
+        target.Node.TryUnproject(u, v, out float localX, out float localY))
+    {
+        Check(Math.Abs(localX - x) < .01f && Math.Abs(localY - y) < .01f && target.Node.HasProjection,
+            "Projected inverse geometry remains valid after auto-height placement");
+        scene.PressPointer(u, v);
+        scene.ReleasePointer(u, v)?.Invoke();
+        Check(clicks == 1, "Projected, constrained anchored target activates");
+    }
+    else
+    {
+        Check(false, "Projected target was not projectable");
+        Check(false, "Projected target could not be activated");
+    }
+}
+
+// No new warmed managed allocations should come from constraining the slot.
+{
+    var scene = new RenderScene();
+    scene.Mount(FluentElement.Panel("page").VStack(0).Child(
+        FluentElement.Panel("warm").Width(160).MinHeight(180).Overlay().Child(
+            FluentElement.Panel("warm-child").Size(40, 20).Place(bottom: 8),
+            FluentElement.Panel("warm-stretch").Place(left: 6, right: 6, top: 5, bottom: 6))));
+    for (int i = 0; i < 256; i++) scene.Arrange(280, 240);
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 1024; i++) scene.Arrange(280, 240);
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+    Check(allocated == 0, $"Auto-height overlay allocated {allocated} managed bytes in warm layout");
+    Console.WriteLine($"Auto-height overlay hot layout: {allocated} B / 1024 arrangements.");
+}
+
+// HStack uses a single native row. Its auto min/max constrains the
+// vertical alignment cell just like Overlay, without changing widths or Flow.
+foreach (bool cap in new[] { false, true })
+{
+    var scene = new RenderScene();
+    var row = FluentElement.Panel("row").HStack(0);
+    if (cap) row.MaxHeight(70).Child(FluentElement.Panel("tall").Size(40, 180));
+    else row.MinHeight(140);
+    row.Child(FluentElement.Panel("end").Size(40, 20).VAlign(Align.End),
+        FluentElement.Panel("center").Size(40, 30).VAlign(Align.Center));
+    scene.Mount(FluentElement.Panel("root").VStack(0).Child(row));
+    scene.Arrange(240, 320);
+    var bounds = Box(scene, "row").Bounds;
+    var end = Box(scene, "end").Bounds;
+    var center = Box(scene, "center").Bounds;
+    Check(Near(end.Bottom, bounds.Bottom) && Near(center.Y, bounds.Y + (bounds.Height - center.Height) / 2),
+        $"Auto {(cap ? "max" : "min")} HStack: parent {bounds.Height}, End {end.Bottom}, Center {center.Y}");
+}
+
+// In an auto MaxHeight row, End alignment must move painted content
+// and its logical hit region together after the constraint is imposed.
+{
+    int clicked = 0;
+    var scene = new RenderScene();
+    scene.Mount(FluentElement.Panel("page").VStack(0).Child(
+        FluentElement.Panel("row").HStack(0).MaxHeight(70).Child(
+            FluentElement.Panel("tall").Size(40, 180),
+            FluentElement.Design("target").Size(60, 20).VAlign(Align.End)
+                .Bg("#EF2244").OnClick(() => clicked++))));
+    using var renderer = new SkiaRenderer();
+    scene.Arrange(240, 120, renderer);
+    foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+    {
+        using var bitmap = new SKBitmap((int)(240 * scale), (int)(120 * scale));
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear();
+        canvas.Scale(scale);
+        renderer.Draw(canvas, scene);
+        var ink = bitmap.GetPixel((int)(60 * scale), (int)(60 * scale));
+        var outside = bitmap.GetPixel((int)(60 * scale), (int)(95 * scale));
+        Check(ink.Red > 210 && ink.Green < 80 && ink.Alpha == 255 && outside.Alpha == 0,
+            $"Auto capped HStack at {scale:0.00}x: {ink}; outside {outside}");
+    }
+    scene.PressPointer(60, 60);
+    scene.ReleasePointer(60, 60)?.Invoke();
+    Check(clicked == 1, "Auto-height HStack End target should activate");
+}
+
 if (failures != 0)
 {
     Console.WriteLine(string.Join(Environment.NewLine, examples));
     Console.WriteLine($"FAIL {failures}/{checks} layout assertions");
     return 1;
 }
-Console.WriteLine($"PASS {checks} layout assertions; 192 seeds, 768 viewport states; nested top/bottom clipping; 128 Grid/Flow/responsive seeds; 4 raster scales and final-row activation.");
+Console.WriteLine($"PASS {checks} layout assertions; 192 seeds, 768 viewport states; nested top/bottom clipping; 128 Grid/Flow/responsive seeds; 4 raster scales and final-row activation; 128 auto-height Overlay seeds, 1024 constrained viewport states, and anchored raster/activation (flat and projected); auto min/max HStack Center/End, raster and activation.");
 return 0;
