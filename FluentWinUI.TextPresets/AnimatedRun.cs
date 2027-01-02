@@ -11,7 +11,7 @@ internal sealed partial class AnimatedRun(TextPresetStage stage, string label, T
     double elapsed;
     bool disposed;
     public bool Done => elapsed >= duration;
-    public void Advance(double ms) => elapsed = Math.Min(duration, elapsed + ms);
+    public bool Advance(double ms) { elapsed=Math.Min(duration,elapsed+ms);return !Done; }
     public void Finish() => elapsed = duration;
     public void Replay(bool reduced) => elapsed = reduced || (label.Length == 0 && string.IsNullOrEmpty(previous)) ? duration : 0;
 

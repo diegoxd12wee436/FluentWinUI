@@ -27,29 +27,66 @@ public sealed partial class RenderScene : IFluentParent
         }
     }
 
-    // Mutations requested from a synchronous cancellation/focus callback run
-    // after the current scene transaction completes, in request order.
-    private bool _changingComposition;
+    // Virtual row eviction, binding and focus callbacks can synchronously
+    // request a different composition and layout. Finish the current operation
+    // before applying their requests in order; otherwise they invalidate its
+    // live arrays and viewport indices. Layout is not composition teardown:
+    // input callbacks retain their ordinary behavior during a layout pass.
+    private bool _changingComposition, _arrangingLayout, _drainingSceneChanges;
     private Queue<Action>? _pendingCompositionChanges;
+    private bool SceneChangeInProgress => _changingComposition || _arrangingLayout;
+
+    private void DeferComposition(Action change) =>
+        (_pendingCompositionChanges ??= []).Enqueue(() => ChangeComposition(change));
 
     private void ChangeComposition(Action change)
     {
-        if (_changingComposition)
+        if (SceneChangeInProgress)
         {
-            (_pendingCompositionChanges ??= []).Enqueue(change);
+            DeferComposition(change);
             return;
         }
         _changingComposition = true;
         try
         {
             change();
-            while (_pendingCompositionChanges is { Count: > 0 } pending)
-                pending.Dequeue()();
+        }
+        catch
+        {
+            _pendingCompositionChanges?.Clear();
+            throw;
         }
         finally
         {
-            _pendingCompositionChanges?.Clear();
             _changingComposition = false;
+        }
+        DrainSceneChanges();
+    }
+
+    private void DrainSceneChanges()
+    {
+        if (_drainingSceneChanges || _pendingCompositionChanges is not { Count: > 0 } pending)
+            return;
+
+        _drainingSceneChanges = true;
+        try
+        {
+            // Drain complete FIFO batches. A callback producing a large finite
+            // batch is fine; a self-sustaining chain must not hang the UI thread.
+            int waves = 0;
+            while (pending.Count != 0)
+            {
+                if (++waves > 256)
+                    throw new InvalidOperationException("Scene callbacks repeatedly requested composition or layout without settling.");
+                int count = pending.Count;
+                while (count-- > 0)
+                    pending.Dequeue()();
+            }
+        }
+        finally
+        {
+            pending.Clear();
+            _drainingSceneChanges = false;
         }
     }
 
@@ -57,8 +94,8 @@ public sealed partial class RenderScene : IFluentParent
     {
         ArgumentNullException.ThrowIfNull(node);
         ValidateRoot(node);
-        if (_changingComposition)
-            (_pendingCompositionChanges ??= []).Enqueue(() => AddCore(node));
+        if (SceneChangeInProgress)
+            DeferComposition(() => AddCore(node));
         else
             AddCore(node);
     }

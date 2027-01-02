@@ -25,12 +25,14 @@ internal sealed partial class FluentSurface
     {
         var point = e.GetCurrentPoint(this);
         var properties = point.Properties;
-        if (properties.IsHorizontalMouseWheel || properties.MouseWheelDelta == 0)
+        if (properties.MouseWheelDelta == 0)
             return;
 
         ArrangeScene();
-        double delta = -properties.MouseWheelDelta / WheelDeltaPerNotch * DipsPerWheelNotch;
-        if (_scene.ScrollBy((float)point.Position.X, (float)point.Position.Y, delta))
+        var axis = properties.IsHorizontalMouseWheel || IsShiftDown() ? ScrollAxis.Horizontal : ScrollAxis.Vertical;
+        // Windows reports positive horizontal delta to the right, vertical up.
+        double delta = (properties.IsHorizontalMouseWheel ? 1 : -1) * properties.MouseWheelDelta / WheelDeltaPerNotch * DipsPerWheelNotch;
+        if (_scene.ScrollBy((float)point.Position.X, (float)point.Position.Y, delta, axis))
         {
             _layoutDirty = true;
             e.Handled = true;
@@ -47,9 +49,10 @@ internal sealed partial class FluentSurface
         for (int i = viewports.Length - 1; i >= 0; i--)
         {
             var viewport = viewports[i];
+            bool horizontal = viewport.Axis == ScrollAxis.Horizontal;
             if (viewport.MaximumOffset <= 0 ||
                 !viewport.Node.TryUnproject(x, y, out float planeX, out float planeY) ||
-                (!touch && (viewport.TrackBounds.Width < 6 || !viewport.TrackBounds.Contains(planeX, planeY))) ||
+                (!touch && ((horizontal ? viewport.TrackBounds.Height : viewport.TrackBounds.Width) < 6 || !viewport.TrackBounds.Contains(planeX, planeY))) ||
                 !_scene.CanScrollAt(viewport, x, y))
                 continue;
             if (!CapturePointer(e.Pointer))
@@ -67,8 +70,10 @@ internal sealed partial class FluentSurface
                 if (_scene.FocusNodeCore(viewport.Node))
                     Focus(Microsoft.UI.Xaml.FocusState.Pointer);
                 var thumb = viewport.ThumbBounds;
-                grabOffset = thumb.Contains(planeX, planeY) ? planeY - thumb.Y : thumb.Height / 2;
-                ScrollThumbTo(viewport, planeY, grabOffset);
+                float coord = horizontal ? planeX : planeY;
+                grabOffset = thumb.Contains(planeX, planeY) ? coord - (horizontal ? thumb.X : thumb.Y)
+                    : (horizontal ? thumb.Width : thumb.Height) / 2;
+                ScrollThumbTo(viewport, coord, grabOffset);
             }
 
             _scrollGesture = new ScrollGesture(viewport.Node, touch, x, y, grabOffset, Dragging: !touch);
@@ -91,26 +96,26 @@ internal sealed partial class FluentSurface
             return false;
 
         if (_scene.TryGetScrollViewport(gesture.List, out var viewport) &&
-            gesture.List.TryUnproject(x, y, out _, out float planeY))
+            gesture.List.TryUnproject(x, y, out float planeX, out float planeY))
         {
             if (!gesture.Touch)
             {
-                ScrollThumbTo(viewport, planeY, gesture.ThumbGrabOffset);
+                ScrollThumbTo(viewport, viewport.Axis == ScrollAxis.Horizontal ? planeX : planeY, gesture.ThumbGrabOffset);
             }
             else if (gesture.Dragging ||
-                (gesture.List.TryUnproject(gesture.LastX, gesture.LastY, out _, out float startY) &&
-                 Math.Abs(planeY - startY) >= TouchDragThreshold))
+                (gesture.List.TryUnproject(gesture.LastX, gesture.LastY, out float startX, out float startY) &&
+                 Math.Max(Math.Abs(planeX - startX), Math.Abs(planeY - startY)) >= TouchDragThreshold))
             {
                 if (!gesture.Dragging)
                 {
                     _scene.CancelPointer();
                     RequestFrame();
                 }
-                if (_scene.ScrollDragFrom(viewport.Node, gesture.LastX, gesture.LastY, x, y, out var scrolled))
+                if (_scene.ScrollDragFrom(viewport.Node, gesture.LastX, gesture.LastY, x, y, out var scrolled, gesture.DragAxis))
                 {
                     _layoutDirty = true;
                     RequestFrame();
-                    gesture = gesture with { List = scrolled! };
+                    gesture = gesture with { List = scrolled!, DragAxis = scrolled!.ScrollAxis };
                 }
                 _scrollGesture = gesture with { Dragging = true, LastX = x, LastY = y };
             }
@@ -126,12 +131,14 @@ internal sealed partial class FluentSurface
         return true;
     }
 
-    private void ScrollThumbTo(VirtualScrollViewport viewport, float y, float grabOffset)
+    private void ScrollThumbTo(VirtualScrollViewport viewport, float coordinate, float grabOffset)
     {
         var track = viewport.TrackBounds;
-        float travel = track.Height - viewport.ThumbBounds.Height;
+        bool horizontal = viewport.Axis == ScrollAxis.Horizontal;
+        var thumb = viewport.ThumbBounds;
+        float travel = horizontal ? track.Width - thumb.Width : track.Height - thumb.Height;
         if (travel > 0)
-            ScrollTo(viewport.Node, viewport.MaximumOffset * (y - track.Y - grabOffset) / travel);
+            ScrollTo(viewport.Node, viewport.MaximumOffset * (coordinate - (horizontal ? track.X : track.Y) - grabOffset) / travel);
     }
 
     private void ScrollTo(RenderNode list, double offset)
@@ -144,5 +151,5 @@ internal sealed partial class FluentSurface
     }
 
     private readonly record struct ScrollGesture(RenderNode List, bool Touch, float LastX, float LastY,
-        float ThumbGrabOffset, bool Dragging);
+        float ThumbGrabOffset, bool Dragging, ScrollAxis? DragAxis = null);
 }

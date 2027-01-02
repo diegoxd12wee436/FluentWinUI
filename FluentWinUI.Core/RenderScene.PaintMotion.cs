@@ -6,9 +6,10 @@ public sealed partial class RenderScene
     private uint _paintMotionFrame;
     private long _paintMotionTime;
     private bool _hasPaintMotion;
+    private bool _paintTimeSampled;
     private bool _paintMotionEnabled = true;
 
-    /// <summary>Determines whether paint motions play. Disabled motions draw their initial values.</summary>
+    /// <summary>Determines whether paint motions play. Disabled finite tracks draw their final pose; loops draw their initial pose.</summary>
     public bool PaintMotionEnabled
     {
         get => _paintMotionEnabled;
@@ -29,6 +30,7 @@ public sealed partial class RenderScene
             SamplePlanes(_paintMotionTime, true);
         }
         _paintMotionFrame++;
+        _paintTimeSampled = _hasPlanes;
         _hasPaintMotion = false;
     }
 
@@ -46,11 +48,14 @@ public sealed partial class RenderScene
         {
             if (control!.ProgressSource is { } sample)
             {
+                long version = LayoutVersion;
                 double? previous = control.ProgressValue;
                 double? current = ElementControl.NormalizeProgress(sample());
+                if (version != LayoutVersion) return default;
                 control.ProgressValue = current;
                 if (previous is double from && current is double to && from != to)
                     ControlValueChanged?.Invoke(box.Node, from, to);
+                if (version != LayoutVersion) return default;
             }
             hasMotion |= control!.ProgressValue is null;
         }
@@ -58,19 +63,43 @@ public sealed partial class RenderScene
         if (!_paintMotionEnabled || !hasMotion)
             return default;
 
-        if (!_hasPaintMotion)
+        if (!_paintTimeSampled)
         {
-            if (!_hasPlanes) _paintMotionTime = _clock.GetTimestamp();
-            _hasPaintMotion = true;
+            _paintMotionTime = _clock.GetTimestamp();
+            _paintTimeSampled = true;
         }
-        long start = _paintMotionClocks.TryGetValue(box.Node, out var motion) ? motion.Start : _paintMotionTime;
+        long start = _paintMotionClocks.TryGetValue(box.Node, out var motion) ? motion.Start :
+            KeyframeStart(box.Node);
         _paintMotionClocks[box.Node] = (start, _paintMotionFrame);
         var elapsed = _clock.GetElapsedTime(start, _paintMotionTime);
         if (box.Node.Geometry is { Delay: > 0 } g)
             elapsed = TimeSpan.FromMilliseconds(Math.Max(0, elapsed.TotalMilliseconds - g.Delay));
-        if (box.Node.CycleSeconds > 0) box.Node.ElapsedSeconds = elapsed.TotalSeconds;
+        if (box.Node.CycleSeconds > 0)
+            box.Node.ElapsedSeconds = elapsed.TotalSeconds;
+        _hasPaintMotion |= box.Node.CycleSeconds > 0 || progress && control!.ProgressValue is null ||
+            box.Node.Paint?.NeedsFrames(elapsed) == true || box.Node.Style.GradientFill?.NeedsFrames(elapsed) == true ||
+            box.Node.Style.Border is { IsVisible: true, Gradient: { } border } && border.NeedsFrames(elapsed);
+        // Keep the clock for visible tracks even after completion, so a later redraw
+        // (including a dirty-region repaint) retains their final pose.
         return elapsed;
     }
+
+    private long KeyframeStart(RenderNode node)
+    {
+        // A projected keyframe's geometry is sampled from its mount timestamp.
+        // Use that timestamp for its paint tracks too, avoiding a different phase
+        // if Arrange and the first Draw occur on different composition frames.
+        // Legacy (non-keyframe) animations keep their first-visible-paint clock.
+        if (node.Geometry is { Flat: false } g && (node.Paint?.HasKeyframes == true ||
+            node.Style.GradientFill?.HasKeyframes == true || node.Style.Border.Gradient?.HasKeyframes == true ||
+            node.Plane?.MotionX?.HasKeyframes == true || node.Plane?.MotionY?.HasKeyframes == true))
+            return g.Start;
+        return _paintMotionTime;
+    }
+
+    // A render callback replaced its geometry. Notify the host only after the
+    // renderer has unwound its frame state; never retry synchronously in Draw.
+    internal void RequestPaintRestart() => RequestLayout();
 
     public void EndPaintMotionFrame()
     {

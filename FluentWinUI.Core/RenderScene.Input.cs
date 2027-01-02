@@ -50,7 +50,7 @@ public sealed partial class RenderScene
         {
             if (!slider.TryUnproject(x, y, out float sliderX, out _)) return CancelPointer();
             AdjustPointerSlider(slider, sliderX);
-            if (dispatch != _pointerDispatchVersion || _customCapture is null)
+            if (dispatch != _pointerDispatchVersion)
                 return true;
             sliding = true;
         }
@@ -340,8 +340,8 @@ public sealed partial class RenderScene
                 canceled = capture;
         }
 
-        var pressed = canceled is null && _pressed is { } node && IsEnabled(node) && IsAvailable(node) &&
-            (!_hasPlanes || TryGetVisibleBox(node, out _)) ? node : null;
+        var pressed = canceled is null && _pressed is { } node &&
+            (_customCapture?.Node == node || TryGetVisibleBox(node, out var visible) && visible.IsEnabled) ? node : null;
         var canceledGesture = canceled is null ? default : _pointerGesture;
         if (canceled is not null)
             _pointerGesture = default;
@@ -490,6 +490,9 @@ public sealed partial class RenderScene
         if (style.HoverScale != 1 || style.PressedScale != 1 ||
             (style.HoverToken is { } ht ? Palette[ht] : style.HoverBackground) is { Alpha: < 255 } ||
             (style.PressedToken is { } pt ? Palette[pt] : style.PressedBackground) is { Alpha: < 255 }) return false;
+        // A blur can turn opaque fill at the source edge translucent.
+        for (var group=box.GroupScope; group is not null; group=group.Parent)
+            if (group.Owner.GroupPaint!.Blur>0) return false;
         // A dynamic gradient or custom paint cannot certify opacity cheaply.
         // A fully opaque backdrop tint is also a certified painted occluder.
         // The compact theme material is opaque only in system high contrast.
@@ -514,7 +517,7 @@ public sealed partial class RenderScene
     }
 
     private static bool ContainsPoint(in LayoutBox box, float x, float y) =>
-        !box.Node.IsPlaneVisible ? false : box.Node.UsesCubePicking
+        !box.Node.IsPlaneVisible || (box.GroupScope is { } scope && !scope.Contains(x,y)) ? false : box.Node.UsesCubePicking
             ? HitsCube(box.Node.Geometry!, x, y) ||
                 box.Node.KeepsCubePlatePicking && box.Node.ContainsProjected(x,y) :
         box.Node.HasProjection ? box.Node.ContainsProjected(x, y) :

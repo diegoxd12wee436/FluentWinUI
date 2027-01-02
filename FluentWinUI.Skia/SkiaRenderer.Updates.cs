@@ -99,12 +99,19 @@ public sealed partial class SkiaRenderer
         _retainedScene = null;
         var canvas = preserveRaster ? target : _retained!.Canvas;
         canvas.SetMatrix(matrix);
+        long version = scene.LayoutVersion;
         scene.BeginPaintMotionFrame();
         int saved = canvas.Save();
         try
         {
+            // Do not replay cached indices after a callback rebuilt the scene.
+            // A false return leaves the retained frame invalid and uses full drawing.
+            if (scene.LayoutVersion != version || !(context is null ? scene.CanRedrawRegion : scene.CanRedrawGpuRegion))
+                return false;
+            focusChanged = _retainedFocus != scene.Focused || _retainedVisualFocus != scene.VisibleFocus;
+            reset |= focusChanged && !scene.CanRedrawFocus;
             if (reset) _layerVersions?.Clear();
-            var current = SamplePaint(canvas, scene);
+            if (SamplePaint(canvas, scene, version) is not { } current) return false;
             if (reset)
             {
                 _rounded.Clear();
@@ -143,7 +150,11 @@ public sealed partial class SkiaRenderer
                 canvas.DrawColor(clear, SKBlendMode.Src);
             }
             if (!canvas.IsClipEmpty)
-                paintedBoxes = Replay(canvas, scene, reset);
+            {
+                int painted = Replay(canvas, scene, reset, version);
+                if (painted < 0) return false;
+                paintedBoxes = painted;
+            }
             _previousPaint = current;
         }
         finally
@@ -151,6 +162,7 @@ public sealed partial class SkiaRenderer
             _pendingFocus = null;
             canvas.RestoreToCount(saved);
             scene.EndPaintMotionFrame();
+            if (scene.LayoutVersion != version) scene.RequestPaintRestart();
         }
         _retainedScene = scene;
         _retainedFocus = scene.Focused;
@@ -198,7 +210,7 @@ public sealed partial class SkiaRenderer
         return new(full.Left, full.Top, full.Right, full.Bottom);
     }
 
-    private SKRect SamplePaint(SKCanvas canvas, RenderScene scene)
+    private SKRect? SamplePaint(SKCanvas canvas, RenderScene scene, long version)
     {
         _samples.Clear();
         SKRect area = default;
@@ -207,7 +219,8 @@ public sealed partial class SkiaRenderer
         var boxes = scene.Boxes;
         for (int i = 0; i < boxes.Length; i++)
         {
-            ref readonly var box = ref boxes[i];
+            if (scene.LayoutVersion != version) return null;
+            var box = boxes[i];
             var node = box.Node;
             if (box.IsHidden || !node.IsPlaneVisible || box.EffectiveOpacity <= 0)
                 continue;
@@ -215,16 +228,19 @@ public sealed partial class SkiaRenderer
             if (node.Drawing?.Target is IVersionedDrawing drawing)
             {
                 _layerVersions ??= [];
-                changed = !_layerVersions.TryGetValue(i, out long version) || version != drawing.Revision;
+                changed = !_layerVersions.TryGetValue(i, out long previousVersion) || previousVersion != drawing.Revision;
                 if (changed) _layerVersions[i] = drawing.Revision;
             }
             if (!changed && !scene.NeedsPaintSample(node))
                 continue;
             var elapsed = scene.GetPaintMotionElapsed(box);
-            float opacity = box.LayerOpacity * node.ResolvePaintOpacity(elapsed);
+            if (scene.LayoutVersion != version) return null;
+            float opacity = box.LayerOpacity * node.ResolvePaintOpacity(elapsed, !scene.PaintMotionEnabled);
+            if (scene.LayoutVersion != version) return null;
             var b = box.Bounds;
             bool visible = opacity > 0 && b.Width > 0 && b.Height > 0 && (node.HasProjection || box.ClipBounds is not ({ Width: <= 0 } or { Height: <= 0 }));
-            var transform = visible ? node.ResolvePaintTransform(elapsed) : ElementTransform.Identity;
+            var transform = visible ? node.ResolvePaintTransform(elapsed, !scene.PaintMotionEnabled) : ElementTransform.Identity;
+            if (scene.LayoutVersion != version) return null;
             _samples.Add(new(i, elapsed, transform, opacity));
             if (!visible) continue;
             // Use exactly the same matrix order as DrawClippedBox and DrawBox.
@@ -244,7 +260,7 @@ public sealed partial class SkiaRenderer
         return area;
     }
 
-    private int Replay(SKCanvas canvas, RenderScene scene, bool all)
+    private int Replay(SKCanvas canvas, RenderScene scene, bool all, long version)
     {
         var clip = canvas.LocalClipBounds;
         var deviceClip = canvas.DeviceClipBounds;
@@ -254,7 +270,8 @@ public sealed partial class SkiaRenderer
         bool shadows = !scene.CanRedrawGpuRegion;
         for (int i = 0; i < boxes.Length; i++)
         {
-            ref readonly var box = ref boxes[i];
+            if (scene.LayoutVersion != version) return -1;
+            var box = boxes[i];
             bool sampled = next < _samples.Count && _samples[next].Index == i;
             var sample = sampled ? _samples[next++] : default;
             var b = box.Bounds;
@@ -292,6 +309,7 @@ public sealed partial class SkiaRenderer
             DrawClippedBox(canvas, scene, box, sample.Elapsed, i, sampled ? sample.Transform : null);
             if (opacity < 1) canvas.Restore();
             if (keepOrigin) ApplyDamageClip();
+            if (scene.LayoutVersion != version) return -1;
             CompleteFocus(canvas, scene, i);
             painted++;
         }

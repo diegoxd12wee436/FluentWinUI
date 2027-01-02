@@ -191,6 +191,7 @@ public partial class FluentElement : IFluentParent
     private RenderNode CreateNode(RenderNode[] children, ChoiceSelection? choiceSelection = null) =>
         new(_id, _text, _isButton, ResolveStyle(), _clickAsync is { } create ? create().Activate : _click, children, CaptureBindings())
         {
+            GroupPaint = _groupPaint,
             AutomationName = _automationName,
             IsSemanticText = IsSemanticText,
             IntrinsicText = _intrinsicText,
@@ -210,6 +211,7 @@ public partial class FluentElement : IFluentParent
                 ? null : new(_paintRotation, _paintTranslation, _paintScale, _paintOpacity, _paintBackground, _paintForeground,
                     _rotationMotion, _scaleMotion, _opacityMotion, _translateX, _translateY),
             VirtualList = _virtualList,
+            ScrollAxis = _scrollAxis,
             ScrollPosition = _scrolls ? _scrollPosition ?? new ScrollPosition() : null,
             UsesSharedScrollPosition = _scrolls && _scrollPosition is not null,
             IsCard = _isCard,

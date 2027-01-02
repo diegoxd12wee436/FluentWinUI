@@ -52,10 +52,29 @@ public sealed class AtlasGallery
             chip.Build(),chooser.Build()
         ).Pad(18).Bg(bg).Scroll();
     }
+    // One stable ID, two independently authored sizes/positions. No per-frame math in the app.
+    public FluentElement SharedCover(bool large)
+    {
+        const string coverId="atlas-cover";
+        var cover=Overlay(coverId,
+            Circle(large?72:32,"#F5CF83").Place(left:large?28:12,top:large?20:9),
+            Circle(large?34:15,"#D38F68").Place(left:large?81:36,top:large?54:24),
+            Text("A T L A S",large?14:6,TextWeight.Bold,"#DECBB1").Place(right:large?20:9,top:large?16:7),
+            Text("08° N  /  MAR",large?18:8,TextWeight.Bold,"#FCF1DF").Place(left:large?28:12,bottom:large?18:8)
+        ).Size(large?252:112,large?158:70).Round(large?25:11).Bg(large?"#43595C":"#29453D");
+        return VStack("atlas-shared",12,
+            Text(large?"El Pacífico":"Cuaderno de campo",28,TextWeight.Bold,"#F8E6CA"),
+            Overlay(cover.Place(left:large?42:0,top:large?12:0)).Height(172),
+            Button(large?"Reducir portada":"Abrir portada",
+                ()=>stage.TransitionShared(()=>SharedCover(!large),coverId),"atlas-shared-toggle"),
+            Button("Volver al catálogo",OpenCatalog,"atlas-shared-back")
+        ).Pad(18).Bg("#1A2B30");
+    }
     public FluentElement Catalog()=>VStack("atlas-catalog-page",10,
         Text("ATLAS / LABORATORIO",12,TextWeight.Bold,"#8CE3B2"),
         Text(active.ToString(),30,TextWeight.Bold,"#E6F2D1"),
         HStack(8,Button("Anterior",PrevPattern,"cat-prev"),Button("Siguiente",NextPattern,"cat-next")),
-        catalog[active].Build(),Button("Volver al cuaderno",OpenForest,"cat-home")
+        catalog[active].Build(),Button("Ver portada compartida",()=>stage.Show(()=>SharedCover(false)),"cat-shared"),
+        Button("Volver al cuaderno",OpenForest,"cat-home")
     ).Pad(18).Bg("#183833").Scroll();
 }

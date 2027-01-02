@@ -12,6 +12,7 @@ public sealed class TextPresetStage(Action? invalidate = null, Action? onDispose
     readonly Dictionary<string, AnimatedRun> named = new(StringComparer.Ordinal);
     internal readonly SkiaRenderer Renderer = new();
     bool disposed, active, reduced;
+    long demandRevision;
     public bool IsActive => active;
     public event Action<bool>? FrameDemand;
     public bool ReducedMotion
@@ -95,8 +96,16 @@ public sealed class TextPresetStage(Action? invalidate = null, Action? onDispose
     {
         Check(); if (delta.Ticks < 0) throw new ArgumentOutOfRangeException(nameof(delta));
         if (!active || delta.Ticks == 0) return;
-        foreach (var weak in entries) if(weak.TryGetTarget(out var run)) run.Advance(delta.TotalMilliseconds);
-        Demand(); redraw?.Invoke();
+        double ms=delta.TotalMilliseconds;
+        bool now=false,collected=false;
+        // Update the playheads and clock demand together. Advance itself never calls application code.
+        foreach(var weak in entries)
+        {
+            if(weak.TryGetTarget(out var run))now |= run.Advance(ms);
+            else collected=true;
+        }
+        if(collected)entries.RemoveAll(static weak=>!weak.TryGetTarget(out _));
+        PublishDemand(now);redraw?.Invoke();
     }
     void Untrack(AnimatedRun target)
     {
@@ -107,9 +116,19 @@ public sealed class TextPresetStage(Action? invalidate = null, Action? onDispose
         bool now = false;
         for(int i=entries.Count-1;i>=0;i--){
             if(!entries[i].TryGetTarget(out var run)) entries.RemoveAt(i);
-            else if(!run.Done) now=true;
+            else if(!run.Done)now=true;
         }
-        if (active == now) return; active = now; FrameDemand?.Invoke(now);
+        PublishDemand(now);
+    }
+    void PublishDemand(bool now)
+    {
+        if(active==now)return;
+        active=now;var ticket=++demandRevision;
+        foreach(var notify in Delegate.EnumerateInvocationList(FrameDemand))
+        {
+            if(ticket!=demandRevision)break;
+            notify(now);
+        }
     }
     void Check() => ObjectDisposedException.ThrowIf(disposed, this);
     public void Dispose()
@@ -118,8 +137,7 @@ public sealed class TextPresetStage(Action? invalidate = null, Action? onDispose
         disposed = true;
         foreach (var weak in entries) if(weak.TryGetTarget(out var run)) run.Dispose();
         entries.Clear(); named.Clear(); Renderer.Dispose();
-        bool wasActive = active; active = false;
-        try { if (wasActive) FrameDemand?.Invoke(false); } finally { FrameDemand = null; redraw = null; var detach = release; release = null; detach?.Invoke(); }
+        try { PublishDemand(false); } finally { FrameDemand = null; redraw = null; var detach = release; release = null; detach?.Invoke(); }
     }
 }
 

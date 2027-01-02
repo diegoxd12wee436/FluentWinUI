@@ -369,5 +369,200 @@ foreach(bool wheel in new[]{false,true})
         "nested PageDown composes offsets and retains only live viewport focus");
 }
 
+// An ordinary planar button that became fully hidden cannot revive its press
+// when the window is restored. Adding a passive pointer observer must not
+// change ownership. Leaving the window during a press is legal, but doesn't
+// exempt that press from geometry revalidation.
+foreach(bool observe in new[]{false,true})
+foreach(bool leave in new[]{false,true})
+{
+    var s=new RenderScene();int clicks=0,cancels=0,releases=0;
+    var b=Button("B").Size(80,40).OnClick(()=>clicks++);
+    if(observe)b.OnPointer(e=>
+    {
+        if(e.Kind==ElementPointerEventKind.Canceled)cancels++;
+        if(e.Kind==ElementPointerEventKind.Released)releases++;
+    });
+    s.Mount(Panel("root").HStack(0).Child(Panel("lead").Size(120,40),b));Arrange(s);
+    string label=$"observer={observe}, leave={leave}";
+    Check(s.PressPointer(150,20)&&s.Pressed?.Id=="B","initial planar press "+label);
+    if(leave)s.LeavePointer();
+    s.Arrange(100,140);
+    Check(!s.TryGetVisibleBox(Find(s,"B"),out _),"button really fully clipped "+label);
+    Check(s.Pressed is null&&cancels==(observe?1:0),"fully clipped press cancels immediately "+label);
+    Arrange(s);
+    var release=s.ReleasePointer(150,20);release?.Invoke();
+    Check(release is null&&clicks==0&&releases==0&&cancels==(observe?1:0),
+        "restored geometry must not revive hidden press "+label);
+    Check(Click(s,(150,20))&&clicks==1,"fresh press after clipped cancellation "+label);
+}
+
+// Partial visibility and pointer excursion do not cancel a still-visible press.
+foreach(bool observe in new[]{false,true})
+{
+    var s=new RenderScene();int clicks=0,cancels=0;
+    var b=Button("B").Size(80,40).OnClick(()=>clicks++);
+    if(observe)b.OnPointer(e=>{if(e.Kind==ElementPointerEventKind.Canceled)cancels++;});
+    s.Mount(Panel("root").HStack(0).Child(Panel("lead").Size(120,40),b));Arrange(s);
+    s.PressPointer(150,20);s.LeavePointer();s.Arrange(135,140);
+    Check(s.Pressed?.Id=="B"&&cancels==0&&s.TryGetVisibleBox(Find(s,"B"),out _),
+        "partially clipped target keeps press");
+    Arrange(s);s.MovePointer(150,20);
+    s.ReleasePointer(150,20)?.Invoke();
+    Check(clicks==1&&cancels==0,"moving outside and back to a still-visible target keeps click");
+}
+
+// A disabled target must lose ordinary press even after pointer exit.
+foreach(bool observe in new[]{false,true})
+{
+    var s=new RenderScene();bool enabled=true;int clicks=0,cancels=0;
+    var b=Button("B").Size(80,40).Enabled(()=>enabled).OnClick(()=>clicks++);
+    if(observe)b.OnPointer(e=>{if(e.Kind==ElementPointerEventKind.Canceled)cancels++;});
+    s.Mount(b);Arrange(s);
+    s.PressPointer(20,20);s.LeavePointer();
+    enabled=false;Check(s.RefreshEnabled()&&s.Pressed is null&&cancels==(observe?1:0),"disabled press cancels outside viewport");
+    enabled=true;s.RefreshEnabled();s.ReleasePointer(20,20)?.Invoke();
+    Check(clicks==0&&cancels==(observe?1:0),"re-enabled control does not revive canceled press");
+    Check(Click(s,(20,20))&&clicks==1,"fresh press after enable");
+}
+
+// Slider capture is logical whether or not it has raw observers. It updates
+// its own value while hover tracks the actual hit, and cannot activate B.
+foreach(bool observe in new[]{false,true})
+{
+    var s=new RenderScene();int clicks=0,moves=0,enters=0;bool? isOver=null;
+    var slider=ValueSlider("v",10).Size(180,40);
+    if(observe)slider.OnPointer(e=>{if(e.Kind==ElementPointerEventKind.Moved){moves++;isOver=e.IsOver;}});
+    s.Mount(Panel("root").HStack(0).Child(slider,Button("B").Size(80,40).OnClick(()=>clicks++)
+        .OnPointer(e=>{if(e.Kind==ElementPointerEventKind.Entered)enters++;})));Arrange(s);
+    string label=$"observer={observe}";
+    Check(s.PressPointer(20,20),"slider press "+label);
+    Check(s.MovePointer(210,20)&&Find(s,"v").Control!.Value==100&&s.Pressed?.Id=="v",
+        "drag keeps slider ownership and reaches max "+label);
+    Check(s.Hovered?.Id=="B"&&enters==1&&moves==(observe?1:0)&&isOver==(observe?false:null),
+        "hover follows hit independently of raw slider observer "+label);
+    var release=s.ReleasePointer(210,20);release?.Invoke();
+    Check(release is null&&clicks==0&&s.Pressed is null,"slider drag cannot click sibling "+label);
+    Check(Click(s,(210,20))&&clicks==1,"fresh sibling click after slider drag "+label);
+}
+
+// OnChange may cancel or supersede raw motion. The earlier slider update
+// may not overwrite hover/capture or coordinates established by the callback.
+foreach(bool observe in new[]{false,true})
+foreach(bool cancel in new[]{false,true})
+{
+    var s=new RenderScene();bool armed=false;int clicks=0,cancels=0;
+    var slider=ValueSlider("v",10).Size(180,40).OnChange(_=>
+    {
+        if(!armed)return;armed=false;
+        if(cancel)s.CancelPointer();else s.MovePointer(80,20);
+    });
+    if(observe)slider.OnPointer(e=>{if(e.Kind==ElementPointerEventKind.Canceled)cancels++;});
+    s.Mount(Panel("root").HStack(0).Child(slider,Button("B").Size(80,40).OnClick(()=>clicks++)));Arrange(s);
+    s.PressPointer(20,20);armed=true;s.MovePointer(210,20);
+    var n=Find(s,"v");
+    Check(cancel?s.Pressed is null&&s.Hovered is null&&cancels==(observe?1:0):
+        s.Pressed==n&&s.Hovered==n&&n.Control!.Value<100&&cancels==0,
+        $"slider OnChange {(cancel?"cancel":"newer move")} wins, observer={observe}");
+    s.ReleasePointer(210,20)?.Invoke();Check(clicks==0,"reentrant slider move never activates sibling");
+}
+
+// Local UpdateText can reflow a fixed panel around a pressed planar button.
+// LeavePointer does not release the press, but if reflow fully clips it,
+// restoration may not revive the old click. Observer attachment is immaterial.
+foreach(bool observe in new[]{false,true})
+foreach(bool partial in new[]{false,true})
+{
+    var s=new RenderScene();int clicks=0,cancels=0,releases=0;
+    var b=Button("B").Size(80,32).OnClick(()=>clicks++);
+    if(observe)b.OnPointer(e=>
+    {
+        if(e.Kind==ElementPointerEventKind.Canceled)cancels++;
+        if(e.Kind==ElementPointerEventKind.Released)releases++;
+    });
+    s.Mount(Panel("root").Size(160,partial?48:32).VStack(0).Child(Panel("label"),b));Arrange(s);
+    string label=$"observer={observe}, partial={partial}";
+    var n=Find(s,"B");
+    Check(s.TryGetVisibleBox(n,out _)&&s.PressPointer(20,10)&&s.Pressed==n&&s.Focused==n,
+        "initial exposed plain control "+label);
+    s.LeavePointer();
+    var changed=s.UpdateText("label","x");
+    if(changed.Changed&&changed.Damage is null)Arrange(s);
+    bool visible=s.TryGetVisibleBox(n,out var reflow);
+    Check(changed.Changed&&visible==partial,"expected actual clip after label grows "+label);
+    Check(partial?s.Pressed==n&&s.Focused==n&&cancels==0:s.Pressed is null&&s.Focused is null&&cancels==(observe?1:0),
+        "local reflow must revalidate press and focus against actual exposed area "+label);
+    var restored=s.UpdateText("label","");
+    if(restored.Changed&&restored.Damage is null)Arrange(s);
+    Check(restored.Changed&&s.TryGetVisibleBox(n,out _),"button exposed again after label shrinks "+label);
+    var action=s.ReleasePointer(20,10);action?.Invoke();
+    bool expected=partial;
+    Check((action is not null)==expected&&clicks==(expected?1:0)&&
+        cancels==(!expected&&observe?1:0)&&releases==(expected&&observe?1:0),
+        "release after local reflow may activate only uninterrupted visible press "+label);
+    Check(Click(s,(20,10))&&clicks==(expected?2:1),"fresh press after label reflow "+label);
+}
+
+// A truly fixed isolated label remains on the one-box fast path even with a
+// pending press elsewhere in its parent's row after pointer exit. No extra
+// hot allocation is required, and the unaffected pressed/focused owner survives.
+{
+    var s=new RenderScene();int clicks=0;var b=Button("B").Size(80,40).OnClick(()=>clicks++);
+    s.Mount(Panel("root").Size(180,40).HStack(0).Child(Panel("label").Size(100,40).Text("a"),b));Arrange(s);
+    var n=Find(s,"B");
+    s.PressPointer(120,20);s.LeavePointer();long version=s.LayoutVersion;
+    bool ok=true;
+    for(int i=0;i<128;i++)
+    {
+        var u=s.UpdateText("label",i%2==0?"b":"a");
+        ok&=u.Changed&&u.ArrangedBoxes==1&&u.Damage.HasValue;
+    }
+    GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();
+    long before=GC.GetAllocatedBytesForCurrentThread();
+    for(int i=0;i<1024;i++)
+    {
+        var u=s.UpdateText("label",i%2==0?"b":"a");
+        ok&=u.Changed&&u.ArrangedBoxes==1&&u.Damage.HasValue;
+    }
+    long allocated=GC.GetAllocatedBytesForCurrentThread()-before;
+    Check(ok&&s.LayoutVersion==version&&s.Pressed==n&&s.Focused==n,
+        "isolated fixed label retains one-box update and unrelated interaction");
+    Check(allocated==0,"fixed-label update hot allocation: "+allocated+" bytes / 1024");
+    Console.WriteLine("fixed-label hot bytes="+allocated+" / 1024 updates");
+    s.ReleasePointer(120,20)?.Invoke();Check(clicks==1,"fixed update did not discard unrelated click");
+}
+
+// Logical keyboard focus must also be revalidated when the focused control's
+// slot changes, independently of whether a pointer was ever present.
+foreach(bool partial in new[]{false,true})
+{
+    var s=new RenderScene();
+    s.Mount(Panel("root").Size(160,partial?48:32).VStack(0).Child(Panel("label"),Button("B").Size(80,32)));
+    Arrange(s);var n=Find(s,"B");
+    Check(s.MoveFocus(false)&&s.Focused==n&&s.VisibleFocus==n,"keyboard focus starts on exposed button");
+    var update=s.UpdateText("label","x");
+    if(update.Changed&&update.Damage is null)Arrange(s);
+    Check(s.TryGetVisibleBox(n,out _)==partial&&(partial?s.Focused==n&&s.VisibleFocus==n:s.Focused is null),
+        "keyboard focus after local reflow, partial="+partial);
+    update=s.UpdateText("label","");
+    if(update.Changed&&update.Damage is null)Arrange(s);
+    Check(partial?s.Focused==n:s.Focused is null&&s.MoveFocus(false)&&s.Focused==n,
+        "fresh keyboard navigation after restore, partial="+partial);
+}
+// Focus on an unchanged sibling outside the updating fixed panel must not
+// disable local reflow; this also guards the existing regional update contract.
+{
+    var s=new RenderScene();
+    s.Mount(Panel("shell").Size(280,120).HStack(0).Child(
+        Panel("local").Size(160,32).VStack(0).Child(Panel("label"),Panel("tail").Size(80,32)),
+        Button("B").Size(80,32)));
+    Arrange(s);var n=Find(s,"B");
+    Check(s.FocusNode(n),"focus sibling outside local update");
+    long version=s.LayoutVersion;
+    var u=s.UpdateText("label","x");
+    Check(u.Damage.HasValue&&u.ArrangedBoxes==3&&s.LayoutVersion==version&&s.Focused==n&&s.VisibleFocus==n,
+        "unaffected outside focus preserves local update scope");
+}
+
 Console.WriteLine($"pointer-reentry checks={checks}; failures={failures.Count}");
 return failures.Count==0?0:1;

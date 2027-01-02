@@ -53,7 +53,7 @@ public sealed partial class SkiaRenderer
             ? InternationalScript.None : script;
     }
 
-    private static bool TryCreateInternationalLine(string source, ReadOnlySpan<char> line, SKFont requested,
+    private bool TryCreateInternationalLine(string source, ReadOnlySpan<char> line, SKFont requested,
         TextStyle style, out TextLine result, out SKFontMetrics metrics)
     {
         result = default;
@@ -72,7 +72,8 @@ public sealed partial class SkiaRenderer
         }
         else
         {
-            using var shaper = RunShaper.Open(font);
+            using var lease = BorrowShaper(font, fallback is null && line.Length <= 1024);
+            var shaper = lease.Value;
             if (shaper is null || !shaper.Shape(line, style.LetterSpacing, script, true, out width, out blob)) return false;
         }
         metrics = font.Metrics;
@@ -101,11 +102,65 @@ public sealed partial class SkiaRenderer
         return true;
     }
 
-    // Each request opens the exact font once, regardless of how many trial
-    // prefixes the line fitter inspects. The bounded LRU retains only final blobs.
+    // The common translated list/dashboard path uses the same font for many
+    // different labels. Keep one small shaper, not one per cached text run.
+    // Large faces, temporary fallback fonts and long paragraphs remain scoped.
+    private const int ShaperFontBudget = 1024 * 1024;
+    private SKFont? _shaperFont;
+    private RunShaper? _shaper;
+    private int _shaperMisses;
+
+    // No timer on a static view. The one small source is scoped to this
+    // renderer and also dropped after 64 unrelated new text measurements.
+    private void AgeShaper()
+    {
+        if (_shaper is not null && ++_shaperMisses >= 64)
+            ReleaseShaper();
+    }
+
+    private readonly record struct ShaperLease(RunShaper? Value, bool Owned) : IDisposable
+    {
+        public void Dispose() { if (Owned) Value?.Dispose(); }
+    }
+
+    private ShaperLease BorrowShaper(SKFont font, bool cache)
+    {
+        if (cache && ReferenceEquals(font, _shaperFont))
+        {
+            _shaperMisses = 0;
+            return new(_shaper, false);
+        }
+        if (cache)
+            ReleaseShaper();
+        var value = RunShaper.Open(font);
+        if (cache && value is { FontBytes: <= ShaperFontBudget })
+        {
+            _shaperFont = font;
+            _shaper = value;
+            return new(value, false);
+        }
+        return new(value, true);
+    }
+
+    private void ReleaseShaper()
+    {
+        _shaper?.Dispose();
+        _shaper = null;
+        _shaperFont = null;
+        _shaperMisses = 0;
+    }
+
+    private void DisposeFont(FontData data)
+    {
+        if (ReferenceEquals(data.Font, _shaperFont))
+            ReleaseShaper();
+        data.Font.Dispose();
+    }
+
     private sealed class RunShaper(SKFont skFont, SKData bytes, HarfBuzzSharp.Font native) : IDisposable
     {
         private readonly HarfBuzzSharp.Buffer _buffer = new();
+        public int FontBytes => checked((int)bytes.Size);
         public static RunShaper? Open(SKFont font)
         {
             if (font.Size > int.MaxValue / 64d) return null;
@@ -201,14 +256,36 @@ public sealed partial class SkiaRenderer
         result = [];
         if (Ascii.IsValid(source)) return false;
         var script = GetInternationalScript(source);
-        if (script is InternationalScript.None or InternationalScript.EastAsian ||
+        bool eastAsian = script == InternationalScript.EastAsian;
+        if (script == InternationalScript.None || (eastAsian && style.LetterSpacing != 0) ||
             !TryGetRunFont(requested, style, source, out var fallback)) return false;
         using var owned = fallback;
+        // Keep the existing native fitting path when the requested CJK
+        // face covers the text. Only repair the missing-face fallback.
+        if (eastAsian && fallback is null) return false;
         var font = fallback ?? requested;
         var metrics = font.Metrics;
         if (!(metrics.Descent > metrics.Ascent && float.IsFinite(metrics.Ascent) && float.IsFinite(metrics.Descent))) return false;
-        using var shaper = RunShaper.Open(font);
-        if (shaper is null) return false;
+        using var lease = eastAsian ? default : BorrowShaper(font, fallback is null && source.Length <= 1024);
+        var shaper = lease.Value;
+        if (!eastAsian && shaper is null) return false;
+
+        bool ShapeLine(ReadOnlySpan<char> value, bool build, out float measured, out SKTextBlob? blob)
+        {
+            if (!eastAsian)
+                return shaper!.Shape(value, style.LetterSpacing, script, build, out measured, out blob);
+
+            // Use the same plain Skia advances and blob as unwrapped CJK
+            // fallback. Do not introduce HarfBuzz metrics for this path.
+            measured = 0; blob = null;
+            if (value.IsEmpty) return true;
+            if (!HasGlyphCoverage(font, value, out _)) return false;
+            measured = font.MeasureText(value);
+            if (!float.IsFinite(measured) || measured < 0) return false;
+            if (!build) return true;
+            blob = SKTextBlob.Create(value, font);
+            return blob is not null;
+        }
 
         float baseY = Math.Max(baseline, -metrics.Ascent);
         float high = baseY + Math.Max(firstHeight - baseline, metrics.Descent);
@@ -235,26 +312,26 @@ public sealed partial class SkiaRenderer
                     if (style.Wrap && fit < n)
                     {
                         int space = fit;
-                        while (space > start && !IsBreakSpace(paragraph[At(space)])) space--;
+                        while (space > start && !IsBreakSpaceElement(paragraph[At(space)..])) space--;
                         end = space > start ? space : Math.Max(start+1, fit);
                     }
                     int next = end;
-                    while (next < n && IsBreakSpace(paragraph[At(next)])) next++;
+                    while (next < n && IsBreakSpaceElement(paragraph[At(next)..])) next++;
                     bool mark = style.Ellipsis && ((!style.Wrap && fit < n) ||
                         (lines.Count+1 == limit && (next < n || more)) || end > fit && style.Wrap);
                     // Do not trim paragraph-final whitespace unless adding the marker.
                     var chars = paragraph[offset..At(end)];
-                    if (end < n || mark) chars = chars.TrimEnd();
+                    if (end < n || mark) chars = TrimEndElements(chars);
                     if (mark)
                     {
                         int markedEnd = Prefix(paragraph, start, end, true);
                         if (markedEnd == -1) return false; // font can't shape marker
                         if (markedEnd == -2) { lines.Add(default); start = next; continue; }
-                        chars = paragraph[offset..At(markedEnd)].TrimEnd();
+                        chars = TrimEndElements(paragraph[offset..At(markedEnd)]);
                     }
                     Span<char> scratch = default; // heap only for the truncating line, never warm
                     scoped ReadOnlySpan<char> display = mark ? AppendMarker(chars, scratch) : chars;
-                    if (!shaper.Shape(display, style.LetterSpacing, script, true, out float lineWidth, out var blob)) return false;
+                    if (!ShapeLine(display, true, out float lineWidth, out var blob)) return false;
                     source.AsSpan().Overlaps(chars, out int sourceOffset);
                     lines.Add(new TextLine { Start=sourceOffset, Length=chars.Length, Width=lineWidth, Blob=blob });
                     start = next;
@@ -269,7 +346,7 @@ public sealed partial class SkiaRenderer
                     int lo=from, hi=from;
                     if (marker)
                     {
-                        if (!shaper.Shape("…", style.LetterSpacing, script, false, out float markerWidth, out _)) return -1;
+                        if (!ShapeLine("…", false, out float markerWidth, out _)) return -1;
                         if (markerWidth>width) return -2;
                     }
                     // Contextual ligatures can be narrower than a prefix (e.g. lam–alef).
@@ -296,7 +373,7 @@ public sealed partial class SkiaRenderer
                     var trial=p[At(from)..At(to)];
                     Span<char> tmp=marker && trial.Length<256 ? stackalloc char[trial.Length+1] : default;
                     scoped ReadOnlySpan<char> display=marker ? AppendMarker(trial,tmp) : trial;
-                    return !shaper.Shape(display,style.LetterSpacing,script,false,out float w,out _) ? -1 : w<=width ? 1 : 0;
+                    return !ShapeLine(display,false,out float w,out _) ? -1 : w<=width ? 1 : 0;
                 }
             }
             result = RentLines(lines.Count); lines.CopyTo(result); lines.Clear();

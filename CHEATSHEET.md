@@ -148,7 +148,7 @@ Ejecuta `pwsh -NoProfile -File tests/Check-FluentApi.ps1` desde la raíz para co
 
 ## 6. Girar una tarjeta y repartir sus capas
 
-`Rotate(45)` gira el dibujo local en 2D. `Rotate(x: 20)`, `Rotate(y: 30)` y `Rotate(12, -18)` giran el panel y sus hijos en grados. Un eje omitido conserva su valor. `Pivot(0, .5)` sitúa una bisagra a la izquierda. La distancia automática de la cámara es tres veces el lado mayor, con un mínimo de 1 DIP. Puedes fijarla con `Perspective(600)`.
+`Rotate(45)` gira el dibujo local en 2D (solo pintura; no modifica el área interactiva). `Rotate(x: 20)`, `Rotate(y: 30)` y `Rotate(12, -18)` giran el panel y sus hijos en grados, con proyección que también sigue el puntero. Un eje omitido conserva su valor. `Pivot(0, .5)` sitúa una bisagra a la izquierda. La distancia automática de la cámara es tres veces el lado mayor, con un mínimo de 1 DIP. Puedes fijarla con `Perspective(600)`.
 
 ```csharp
 sealed class Capas
@@ -181,6 +181,33 @@ sealed class Caras
 ```
 
 Usa `FlipOnHover()` para mostrar la otra cara al entrar y volver al salir. `Flipped(true)` selecciona el reverso al componer. El cubo acepta seis vistas opcionales en orden frontal, derecha, trasera, izquierda, superior e inferior. Los ciclos de `Motion` se expresan en segundos.
+
+**Secuencias de varios keyframes (tiempos en milisegundos):**
+```csharp
+sealed class Secuencias
+{
+    public FluentElement Build() => VStack(
+        Card("entrada").Scale(Motion.Keyframes(
+            (0, .85), (180, 1.08, AnimationCurve.EaseOut), (320, 1, AnimationCurve.EaseInOut)))
+            .Opacity(Motion.Keyframes((0, 0), (200, 1))),
+        Panel("pulso").Scale(Motion.Keyframes(MotionPlayback.PingPong,
+            (0, 1), (160, 1.04), (260, 1.12))));
+}
+```
+
+Cada punto define tiempo, valor y, opcionalmente, la curva del tramo que llega a él.
+Empieza en 0 y ordena los tiempos. Sin indicar reproducción, una secuencia termina
+en el último valor y libera la demanda de cuadros; `Loop` o `PingPong` repiten.
+`Motion.Delay(.2, motion)` añade segundos de espera. Todas las pistas de un
+elemento usan el mismo reloj; las que terminan antes conservan su último valor.
+En movimiento reducido las secuencias finitas muestran el último estado, no
+desaparecen si comienzan con opacidad cero; las repetidas muestran el primero.
+Las pistas de pintura normales empiezan cuando el nodo es visible y se
+reinician al desmontarlo u ocultarlo. En un nodo proyectado con keyframes
+la pintura comparte el reloj de montaje de la proyección, incluso si su
+primer dibujo llega más tarde. Las transformaciones 2D siguen
+siendo de pintura; las 2.5D conservan su proyección y área interactiva.
+
 
 ## 8. Ilustrar en el espacio local
 

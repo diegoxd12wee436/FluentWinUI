@@ -36,6 +36,7 @@ public readonly record struct LayoutBox(RenderNode Node, UiRect Bounds, float Co
         !Node.IsScrollContainer;
     internal RenderNode? PopupRoot { get; init; }
     internal bool IsPassiveTopLayer { get; init; }
+    internal GroupScope? GroupScope { get; init; }
 }
 
 public sealed partial class RenderScene
@@ -72,7 +73,37 @@ public sealed partial class RenderScene
     public void ArrangeBackground(float width, float height, ITextMeasurer? textMeasurer) =>
         Arrange(width, height, textMeasurer, fillBackground: true);
 
+    // Keep the deferred closure off the normal, allocation-free Arrange path.
+    private void DeferArrange(float width, float height, ITextMeasurer? textMeasurer, bool fillBackground) =>
+        (_pendingCompositionChanges ??= []).Enqueue(() => Arrange(width, height, textMeasurer, fillBackground));
+
     private void Arrange(float width, float height, ITextMeasurer? textMeasurer, bool fillBackground)
+    {
+        if (SceneChangeInProgress)
+        {
+            DeferArrange(width, height, textMeasurer, fillBackground);
+            return;
+        }
+
+        _arrangingLayout = true;
+        try
+        {
+            ArrangeCore(width, height, textMeasurer, fillBackground);
+        }
+        catch
+        {
+            _pendingCompositionChanges?.Clear();
+            _pendingScrollProgress?.Clear();
+            throw;
+        }
+        finally
+        {
+            _arrangingLayout = false;
+        }
+        DrainSceneChanges();
+    }
+
+    private void ArrangeCore(float width, float height, ITextMeasurer? textMeasurer, bool fillBackground)
     {
         width = float.IsFinite(width) ? Math.Max(0, width) : 0;
         height = float.IsFinite(height) ? Math.Max(0, height) : 0;
@@ -105,7 +136,7 @@ public sealed partial class RenderScene
         if (UpdateEnabledStates())
             ApplyEnabledChanges(refreshPointer: false);
         ApplyDropdownFocus();
-        if (_pointerInScene || _customCapture is not null)
+        if (_pointerInScene || _customCapture is not null || _pressed is not null)
             RefreshPointerAfterLayout();
         if (Focused is { } focused && !FocusNodeCore(focused))
             ClearFocus();
@@ -114,15 +145,44 @@ public sealed partial class RenderScene
         ArrangeTooltip(textMeasurer);
         OrderLayers();
         EndBindings();
+        PublishScrollRangeChanges();
     }
 
     private static bool FillsClient(RenderNode node) =>
         node.Layout.Width is null && node.Layout.Height is null &&
         !node.IsButton && node.TextBox is null && node.Control is null && !node.IsSemanticText &&
         node.Text.Length == 0;
+    // Plane membership alone does not change a scroll's coordinate space:
+    // a static Rotate(0) still uses the ordinary visible viewport. Keep local
+    // scroll coordinates through any ancestor that can actually transform.
+    private bool _localScrollCoordinates;
+
+    private static bool NeedsLocalScrollCoordinates(RenderNode node) =>
+        node.SharesChildDepth || node.Plane is { } plane &&
+        (plane.X != 0 || plane.Y != 0 || plane.Depth != 0 || plane.FaceDistance != 0 ||
+         plane.Cube || plane.HasBack || plane.Hover || plane.MotionX is not null ||
+         plane.MotionY is not null || plane.Float is not null);
+
     private UiRect ArrangeNode(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,
         UiRect? clip, bool fillWidth, float? rowHeight = null, float? alignmentHeight = null, float? containerWidth = null,
         Align? defaultVerticalAlignment = null, bool overlayChild = false)
+    {
+        if (_localScrollCoordinates || !NeedsLocalScrollCoordinates(node))
+            return ArrangeNodeCore(node, slot, textMeasurer, clip, fillWidth, rowHeight, alignmentHeight,
+                containerWidth, defaultVerticalAlignment, overlayChild);
+
+        _localScrollCoordinates = true;
+        try
+        {
+            return ArrangeNodeCore(node, slot, textMeasurer, clip, fillWidth, rowHeight, alignmentHeight,
+                containerWidth, defaultVerticalAlignment, overlayChild);
+        }
+        finally { _localScrollCoordinates = false; }
+    }
+
+    private UiRect ArrangeNodeCore(RenderNode node, UiRect slot, ITextMeasurer? textMeasurer,
+        UiRect? clip, bool fillWidth, float? rowHeight, float? alignmentHeight, float? containerWidth,
+        Align? defaultVerticalAlignment, bool overlayChild)
     {
         if (!_measuring && (node.InPlaneGroup || node.Plane != null || node.SharesChildDepth))
         {
@@ -280,29 +340,42 @@ public sealed partial class RenderScene
             float? childHeightLimit = fixedHeight is { } fixedLimit
                 ? Coordinate((double)fixedLimit - padding.Top - padding.Bottom - labelHeight) : null;
             var childClip = clip;
+            UiRect? localChildClip = null;
             if (layout.Width is not null || width < slot.Width || heightLimit is not null || layout.Mode == LayoutMode.CenteredStrip)
             {
                 float contentBottom = heightLimit is float maxHeight
                     ? Position((double)slot.Y + maxHeight - padding.Bottom)
                     : _viewport.Bottom;
-                childClip = (clip ?? _viewport).Intersect(childArea with { Height = Math.Max(0, contentBottom - childY) });
+                localChildClip = childArea with { Height = Math.Max(0, contentBottom - childY) };
+                childClip = (clip ?? _viewport).Intersect(localChildClip.Value);
             }
 
             var children = layout.Mode == LayoutMode.Flow ? node.Front : UncollapsedChildren(node.Front, innerWidth);
             if (node.InPlaneGroup && !_measuring)
             {
+                // A plane clips descendants in its own coordinates. Reuse the
+                // same content limit as flat layout, including an auto MaxHeight.
+                // The ancestor clips are applied separately in their own planes.
                 var state = node.Geometry ??= new(node);
-                state.ChildClip = childClip != clip || layout.Width != null || heightLimit != null
-                    ? childArea with { Height = childHeightLimit ?? Math.Max(0, _viewport.Bottom - childY) } : null;
+                state.ChildClip = localChildClip;
             }
+            bool alignAgainstBack = !_measuring && fixedHeight is null && node.Plane is { HasBack: true } &&
+                (layout.Mode == LayoutMode.Horizontal && NeedsVerticalAlignment(children) ||
+                 layout.Mode == LayoutMode.Overlay && NeedsOverlayCellHeight(children));
             if (children.Length != 0 && (layout.Mode is LayoutMode.Horizontal or LayoutMode.Overlay) &&
-                fixedHeight is null && (layout.MinimumHeight > 0 || layout.MaximumHeight is not null))
+                fixedHeight is null && (layout.MinimumHeight > 0 || layout.MaximumHeight is not null || alignAgainstBack))
             {
                 // Auto height can be clamped after measuring its children. Align
                 // against that final content extent, not the provisional natural height.
                 double reserved = (double)padding.Top + labelHeight + padding.Bottom;
                 float minimum = Coordinate(layout.MinimumHeight - reserved);
                 float? maximum = layout.MaximumHeight is { } max ? Coordinate(max - reserved) : null;
+                // A card has one stable intrinsic height across both faces. Measure
+                // the back before placing height-dependent front content; ordinary
+                // stacks and explicit-height cards keep their existing path.
+                if (alignAgainstBack)
+                    minimum = Math.Clamp(MeasureSlotHeight(node.Children[^1], childArea, textMeasurer,
+                        childClip, fillWidth: true), minimum, maximum ?? float.MaxValue);
                 childHeight = layout.Mode == LayoutMode.Overlay
                     ? ArrangeOverlay(children, childArea, textMeasurer, childClip, null, minimum, maximum)
                     : ArrangeHorizontal(children, childArea, layout.Gap, textMeasurer, childClip, null, layout.Distribution, minimum, maximum);
@@ -883,11 +956,14 @@ public sealed partial class RenderScene
         return (double)layout.Margin.Left + layout.Margin.Right;
     }
 
+    private bool NeedsOverlayCellHeight(RenderNode[] nodes) => NeedsVerticalAlignment(nodes) ||
+        Array.Exists(nodes, static n => n.Layout.Placement is { Vertical: true } || n.Layout.CircleDiameter.HasValue);
+
     private float ArrangeOverlay(RenderNode[] nodes, UiRect area, ITextMeasurer? textMeasurer, UiRect? clip,
         float? availableHeight, float minimumHeight = 0, float? maximumHeight = null)
     {
         float? cellHeight = null;
-        if (NeedsVerticalAlignment(nodes) || Array.Exists(nodes, static n => n.Layout.Placement is { Vertical: true } || n.Layout.CircleDiameter.HasValue))
+        if (NeedsOverlayCellHeight(nodes))
         {
             if (availableHeight is { } limit)
                 cellHeight = limit;

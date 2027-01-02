@@ -14,7 +14,7 @@ public sealed partial class SkiaRenderer
     private readonly SKRoundRect _roundedClip = new();
 
     private void DrawEffects(SKCanvas canvas, SKRect rect, ElementStyle style, ElementVisualState state,
-        SKRect imageDeviceBounds, TimeSpan elapsed)
+        SKRect imageDeviceBounds, TimeSpan elapsed, bool reducedMotion)
     {
         var corners = style.Corners;
         DrawOuterShadows(canvas, rect, style, state);
@@ -23,7 +23,7 @@ public sealed partial class SkiaRenderer
         if (style.HasGradient)
         {
             if (style.GradientFill is { } fill)
-                DrawGradientFill(canvas, rect, corners, fill, elapsed);
+                DrawGradientFill(canvas, rect, corners, fill, elapsed, reducedMotion);
             else if (style.Gradient is { } gradient)
                 DrawGradient(canvas, rect, corners, gradient);
             if (style.HoverBackground is { } hover)
@@ -43,13 +43,13 @@ public sealed partial class SkiaRenderer
         DrawInsetShadows(canvas, rect, style);
         if (!style.Border.IsVisible) return;
         if (style.Border.Gradient is { Kind: GradientKind.Conic } fillBorder)
-            DrawConicBorder(canvas, rect, corners, style.Border.Width, fillBorder, elapsed);
+            DrawConicBorder(canvas, rect, corners, style.Border.Width, fillBorder, elapsed, reducedMotion);
         else
             DrawBorder(canvas, rect, corners, style.Border);
     }
 
     private void DrawConicBorder(SKCanvas canvas, SKRect rect, ElementCornerRadii corners,
-        float width, ElementGradient gradient, TimeSpan elapsed)
+        float width, ElementGradient gradient, TimeSpan elapsed, bool reducedMotion)
     {
         int saved = canvas.Save();
         try
@@ -62,7 +62,7 @@ public sealed partial class SkiaRenderer
                 canvas.ClipRoundRect(SetRoundRect(inner, radii), SKClipOperation.Difference, antialias: true);
             }
             // Reuse the fill shader and rotate the canvas, never the cache key.
-            DrawGradientFill(canvas, rect, corners, gradient, elapsed);
+            DrawGradientFill(canvas, rect, corners, gradient, elapsed, reducedMotion);
         }
         finally
         {

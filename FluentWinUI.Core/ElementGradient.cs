@@ -115,9 +115,12 @@ public sealed class ElementGradient
     public float CenterY { get; }
     public float Radius { get; }
     public GradientStops Stops { get; }
+    internal bool HasKeyframes => _angleMotion?.HasKeyframes == true;
     internal bool HasMotion => _angleMotion is { IsAnimated: true };
+    internal bool NeedsFrames(TimeSpan elapsed) => _angleMotion?.NeedsFrames(elapsed) == true;
 
-    public float AngleAt(TimeSpan elapsed) => _angleMotion is { } motion
-        ? (float)(motion.Sample(elapsed) % 360)
+    public float AngleAt(TimeSpan elapsed) => AngleAt(elapsed, false);
+    public float AngleAt(TimeSpan elapsed, bool reducedMotion) => _angleMotion is { } motion
+        ? (float)(motion.Sample(elapsed, reducedMotion) % 360)
         : _angle;
 }

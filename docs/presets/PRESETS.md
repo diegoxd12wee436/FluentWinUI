@@ -36,6 +36,7 @@ Puedes definir las páginas en cualquier clase. Si la ventana tiene XAML, pasa e
 - `vista.Stage.Transition(Mapa, PageMotion.LabelCurtain, durationMs: 600, label: "MAPA");`
 - `categorias.OnSelect(Seleccionar);` recibe `void Seleccionar(int indice, string etiqueta)`.
 - `vista.AttachContextMenu(miControlWinUI, acciones)`: petición de contexto real (ratón/teclado). `vista.AttachCommandPalette(miControlWinUI, comandos)`: Ctrl+K. `vista.ShowBottomSheet(hoja)`: hoja junto al borde inferior con cierre nativo.
+- `vista.Stage.Remove(acciones)` también suelta el atajo, el menú contextual o el scroll asociado. Si al cerrar A tu código abre C, la nueva petición gana: el cierre de A no manda el foco a C ni oculta ese menú.
 - `vista.AttachScrollBar(scrollViewer, barra)`: seguimiento del scroll de WinUI. Con scroll propio, pasa el offset real en DIPs con `barra.ScrollTo(offset)`. El constructor no adivina qué scroll quieres vigilar.
 - `MenuItems("explorar", MenuMotion.DrillDownMenu, new PresetItem("Diseño", new PresetItem("Color"), new PresetItem("Tipografía")))`. Las ramas abren un nivel; solo las hojas lanzan OnSelect. Hasta 128 entradas / 12 niveles; radial hasta ocho.
 - Si la app ya tiene reloj: `new PresetStage(montar, invalidar, obtenerViewport)`. Avanza con `Advance(delta)` solo mientras FrameDemand sea true. Todos los menús del mismo Stage y los flyouts comparten ese reloj.

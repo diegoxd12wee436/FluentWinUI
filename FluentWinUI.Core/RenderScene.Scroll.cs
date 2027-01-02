@@ -4,6 +4,7 @@ namespace FluentWinUI.Core;
 
 public readonly record struct VirtualScrollViewport(RenderNode Node, UiRect Bounds, double Offset, double MaximumOffset)
 {
+    public ScrollAxis Axis => Node?.ScrollAxis ?? ScrollAxis.Vertical;
     public int OwnerBoxIndex { get; init; }
     public int PaintAfterBoxIndex { get; init; }
     internal long GeometryGeneration { get; init; }
@@ -11,6 +12,11 @@ public readonly record struct VirtualScrollViewport(RenderNode Node, UiRect Boun
     {
         get
         {
+            if (Axis == ScrollAxis.Horizontal)
+            {
+                float height = Math.Min(12, Bounds.Height);
+                return new(Bounds.X + 2, Bounds.Bottom - height, Math.Max(0, Bounds.Width - 4), height);
+            }
             float width = Math.Min(12, Bounds.Width);
             return new(Bounds.Right - width, Bounds.Y + 2, width, Math.Max(0, Bounds.Height - 4));
         }
@@ -21,13 +27,14 @@ public readonly record struct VirtualScrollViewport(RenderNode Node, UiRect Boun
         get
         {
             var track = TrackBounds;
-            if (MaximumOffset <= 0 || track.Height <= 0)
-                return track;
-
-            double fraction = Bounds.Height / (Bounds.Height + MaximumOffset);
-            float height = Math.Clamp((float)(track.Height * fraction), Math.Min(20, track.Height), track.Height);
-            float y = track.Y + (float)(Math.Clamp(Offset / MaximumOffset, 0, 1) * (track.Height - height));
-            return track with { Y = y, Height = height };
+            bool horizontal = Axis == ScrollAxis.Horizontal;
+            float length = horizontal ? track.Width : track.Height;
+            if (MaximumOffset <= 0 || length <= 0) return track;
+            float view = horizontal ? Bounds.Width : Bounds.Height;
+            float size = Math.Clamp((float)(length * (view / (view + MaximumOffset))), Math.Min(20, length), length);
+            float travel = (float)(Math.Clamp(Offset / MaximumOffset, 0, 1) * (length - size));
+            return horizontal ? track with { X = track.X + travel, Width = size }
+                : track with { Y = track.Y + travel, Height = size };
         }
     }
 }
@@ -44,7 +51,10 @@ public sealed partial class RenderScene
     public ReadOnlySpan<VirtualScrollViewport> ScrollbarPaintOrder => CollectionsMarshal.AsSpan(_scrollbarPaintOrder);
 
     /// <summary>Scrolls the topmost viewport under the pointer, or an ancestor at its limit.</summary>
-    public bool ScrollBy(float x, float y, double delta)
+    public bool ScrollBy(float x, float y, double delta) => ScrollBy(x, y, delta, ScrollAxis.Vertical);
+
+    /// <summary>Routes an axis-specific wheel delta to the innermost eligible ancestor.</summary>
+    public bool ScrollBy(float x, float y, double delta, ScrollAxis axis)
     {
         if (_changingComposition || !double.IsFinite(delta))
             return false;
@@ -58,7 +68,7 @@ public sealed partial class RenderScene
             if (!CanScrollAt(viewport, x, y))
                 continue;
 
-            if (TryScrollChain(i, delta, byPage: false, out _))
+            if (TryScrollChain(i, delta, byPage: false, out _, axis))
             {
                 // ScrollTo can cancel capture and invoke synchronous handlers.
                 // A newer pointer dispatch must keep its own coordinates.
@@ -78,18 +88,18 @@ public sealed partial class RenderScene
         ArgumentNullException.ThrowIfNull(node);
         int index = FindScrollViewport(node);
         if (index >= 0 && double.IsFinite(delta) && IsEnabled(node) && IsInPopupScope(_boxes[_scrollViewports[index].OwnerBoxIndex]))
-            return TryScrollChain(index, delta, byPage: false, out scrolled);
+            return TryScrollChain(index, delta, byPage: false, out scrolled, node.ScrollAxis);
         scrolled = null;
         return false;
     }
 
     // Touch deltas are different for each plane in a nested scroll chain.
-    internal bool ScrollDragFrom(RenderNode node, float fromX, float fromY, float x, float y, out RenderNode? scrolled)
+    internal bool ScrollDragFrom(RenderNode node, float fromX, float fromY, float x, float y, out RenderNode? scrolled, ScrollAxis? lockedAxis = null)
     {
         int index = FindScrollViewport(node);
         if (index >= 0 && IsEnabled(node) && IsAvailable(node) &&
             IsInPopupScope(_boxes[_scrollViewports[index].OwnerBoxIndex]))
-            return TryScrollChain(index, 0, false, out scrolled, (fromX, fromY, x, y));
+            return TryScrollChain(index, 0, false, out scrolled, lockedAxis, (fromX, fromY, x, y));
         scrolled = null;
         return false;
     }
@@ -110,7 +120,7 @@ public sealed partial class RenderScene
                 var viewport = _scrollViewports[i];
                 if (boxIndex < viewport.OwnerBoxIndex || boxIndex > viewport.PaintAfterBoxIndex)
                     continue;
-                if (!TryScrollChain(i, forward ? 1 : -1, byPage: true, out var scrolled))
+                if (!TryScrollChain(i, forward ? 1 : -1, byPage: true, out var scrolled, viewport.Axis))
                     return false;
                 // A cancellation handler may have mounted another page or
                 // started a new interaction. Never focus its stale scroll owner.
@@ -144,7 +154,7 @@ public sealed partial class RenderScene
     }
 
     private bool TryScrollChain(int index, double delta, bool byPage, out RenderNode? scrolled,
-        (float FromX, float FromY, float X, float Y)? touch = null)
+        ScrollAxis? axis, (float FromX, float FromY, float X, float Y)? touch = null)
     {
         var start = _scrollViewports[index];
         for (int i = index; i >= 0; i--)
@@ -153,12 +163,16 @@ public sealed partial class RenderScene
             if (viewport.OwnerBoxIndex > start.OwnerBoxIndex || viewport.PaintAfterBoxIndex < start.PaintAfterBoxIndex)
                 continue;
 
-            double distance = byPage ? delta * viewport.Bounds.Height : delta;
+            bool horizontal = viewport.Axis == ScrollAxis.Horizontal;
+            if (axis.HasValue && viewport.Axis != axis.Value) continue;
+            double distance = byPage ? delta * (horizontal ? viewport.Bounds.Width : viewport.Bounds.Height) : delta;
             if (touch is { } drag)
             {
-                if (!viewport.Node.TryUnproject(drag.FromX, drag.FromY, out _, out float fromY) ||
-                    !viewport.Node.TryUnproject(drag.X, drag.Y, out _, out float toY)) continue;
-                distance = (double)fromY - toY;
+                if (!viewport.Node.TryUnproject(drag.FromX, drag.FromY, out float fromX, out float fromY) ||
+                    !viewport.Node.TryUnproject(drag.X, drag.Y, out float toX, out float toY)) continue;
+                double dx = (double)fromX - toX, dy = (double)fromY - toY;
+                if (!axis.HasValue && horizontal != (Math.Abs(dx) > Math.Abs(dy))) continue;
+                distance = horizontal ? dx : dy;
             }
             if (GetScrollPosition(viewport.Node) is { } position &&
                 ScrollTo(viewport.Node, position.Offset + distance))
@@ -179,9 +193,10 @@ public sealed partial class RenderScene
             (uint)viewport.PaintAfterBoxIndex >= (uint)_boxes.Count ||
             viewport.PaintAfterBoxIndex < viewport.OwnerBoxIndex ||
             _boxes[viewport.OwnerBoxIndex].Node != viewport.Node ||
+            (_boxes[viewport.OwnerBoxIndex].GroupScope is { } group && !group.Contains(x,y)) ||
             !viewport.Node.TryUnproject(x, y, out float planeX, out float planeY) ||
             !viewport.Bounds.Contains(planeX, planeY) ||
-            (viewport.Node.HasProjection && !viewport.Node.ContainsProjected(x, y)) ||
+            (viewport.Node.Geometry is not null && !viewport.Node.ContainsProjected(x, y)) ||
             !IsEnabled(viewport.Node) || !IsAvailable(viewport.Node) ||
             !IsInPopupScope(_boxes[viewport.OwnerBoxIndex]))
             return false;
@@ -238,6 +253,8 @@ public sealed partial class RenderScene
             _pointerDispatchVersion++;
             _pointerInteractionVersion++;
         }
+        // User bindings can reenter. Publish only after capture/version bookkeeping.
+        if (list.UsesSharedScrollPosition) position.PublishProgress();
         return true;
     }
 
@@ -254,7 +271,7 @@ public sealed partial class RenderScene
         }
 
         // Preserve the local slot until the owner and ancestor clips can be projected.
-        var visible = node.InPlaneGroup ? area : area.Intersect(ancestorClip ?? _viewport).Intersect(_viewport);
+        var visible = _localScrollCoordinates ? area : area.Intersect(ancestorClip ?? _viewport).Intersect(_viewport);
         bool shown = visible.Width > 0 && visible.Height > 0;
         double viewportEnd = shown ? (double)visible.Bottom - area.Y : area.Height;
         var position = state.Position;

@@ -361,11 +361,322 @@ foreach (bool cap in new[] { false, true })
     Check(clicked == 1, "Auto-height HStack End target should activate");
 }
 
+// Auto MaxHeight constrains both flat and projected descendants. A child
+// deliberately taller than its container must never paint or activate below
+// the content clip, whether the parent uses HStack or Overlay.
+foreach (bool overlay in new[] { false, true })
+foreach (bool projected in new[] { false, true })
+foreach (bool fixedHeight in new[] { false, true })
+{
+    int clicks = 0;
+    var scene = new RenderScene();
+    var parent = FluentElement.Panel("clip-parent").Width(140).Padding(8);
+    if (overlay) parent.Overlay(); else parent.HStack(0);
+    if (fixedHeight) parent.Height(70); else parent.MaxHeight(70);
+    if (projected) parent.Rotate(x: 12, y: 18).Perspective(500);
+    parent.Child(FluentElement.Design("tall-action").Size(60, 180)
+        .Bg("#EF2244").OnClick(() => clicks++));
+    scene.Mount(FluentElement.Panel("clip-root").VStack(0).Padding(30).Child(parent));
+    using var renderer = new SkiaRenderer();
+    scene.Arrange(340, 260, renderer);
+    var owner = Box(scene, "clip-parent");
+    var child = Box(scene, "tall-action");
+    float localX = child.Bounds.X + child.Bounds.Width / 2;
+    float inside = owner.Bounds.Y + 26;
+    float outside = owner.Bounds.Bottom - 8 + 20;
+    string mode = $"{(overlay ? "Overlay" : "HStack")}/{(fixedHeight ? "fixed" : "max")}/{(projected ? "projected" : "flat")}";
+    Check(Near(owner.Bounds.Height, 70) && child.Bounds.Contains(localX, inside) && child.Bounds.Contains(localX, outside),
+        $"{mode}: fixture must extend past the owner's bottom content edge");
+    bool pi = child.Node.TryProject(localX, inside, out float ix, out float iy);
+    bool po = child.Node.TryProject(localX, outside, out float ox, out float oy);
+    Check(pi && po, $"{mode}: test points project");
+    if (!pi || !po) continue;
+    foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+    {
+        using var bitmap = new SKBitmap((int)(340 * scale), (int)(260 * scale));
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear();
+        canvas.Scale(scale);
+        renderer.Draw(canvas, scene);
+        var visible = bitmap.GetPixel((int)(ix * scale), (int)(iy * scale));
+        var clipped = bitmap.GetPixel((int)(ox * scale), (int)(oy * scale));
+        Check(visible.Red > 210 && visible.Green < 80 && visible.Alpha == 255,
+            $"{mode}/{scale}: visible child not painted {visible}");
+        Check(clipped.Alpha == 0, $"{mode}/{scale}: overflow painted {clipped}");
+    }
+    bool hitInside = scene.PressPointer(ix, iy);
+    scene.ReleasePointer(ix, iy)?.Invoke();
+    Check(hitInside && clicks == 1, $"{mode}: inside target not activated");
+    bool hitOutside = scene.PressPointer(ox, oy);
+    scene.ReleasePointer(ox, oy)?.Invoke();
+    Check(!hitOutside && clicks == 1, $"{mode}: overflow target activated (press={hitOutside}, clicks={clicks})");
+    // Compare local points one DIP either side of the exact content edge.
+    // Flat half-open rectangles also reject the boundary itself.
+    float edge = owner.Bounds.Bottom - 8;
+    foreach (float offset in projected ? new[] { -1f, 1f } : new[] { -1f, 0f, 1f })
+    {
+        bool ok = child.Node.TryProject(localX, edge + offset, out float x, out float y);
+        int beforeClick = clicks;
+        bool hit = ok && scene.PressPointer(x, y);
+        if (ok) scene.ReleasePointer(x, y)?.Invoke();
+        Check(ok && hit == (offset < 0) && clicks == beforeClick + (offset < 0 ? 1 : 0),
+            $"{mode}: boundary {offset}: hit={hit}, clicks={clicks-beforeClick}");
+    }
+}
+
+// The audit's original 240×320 scene: an aligned button beside a taller
+// action must not activate at (50,120) below the 80-DIP owner, even tilted.
+foreach (bool overlay in new[] { false, true })
+foreach (bool tilted in new[] { false, true })
+{
+    int clicks = 0;
+    var scene = new RenderScene();
+    var parent = FluentElement.Panel("audit-owner").Width(160).MaxHeight(80);
+    if (overlay) parent.Overlay(); else parent.HStack(0);
+    if (tilted) parent.Rotate(y: 10);
+    parent.Child(FluentElement.Design("audit-end").Size(40,20).VAlign(Align.End),
+        FluentElement.Design("audit-tall").Size(60,180).OnClick(() => clicks++));
+    scene.Mount(FluentElement.Panel("audit-root").VStack(0).Child(parent));
+    scene.Arrange(240,320);
+    bool hit = scene.PressPointer(50,120);
+    scene.ReleasePointer(50,120)?.Invoke();
+    Check(!hit && clicks == 0, $"Audit below clip: overlay={overlay}, tilted={tilted}, pressed={hit}, clicks={clicks}");
+}
+
+// Both card faces contribute to intrinsic height. The front's End/Center
+// alignment must use the final common content height before a face is placed.
+foreach (bool overlay in new[] { false, true })
+foreach (bool tilted in new[] { false, true })
+foreach (bool capped in new[] { false, true })
+foreach (int rearHeight in new[] { 10, 30, 180 })
+{
+    var scene = new RenderScene();
+    var card = FluentElement.Panel("two-face").Width(160).Padding(8);
+    if (overlay) card.Overlay(); else card.HStack(0);
+    if (capped) card.MaxHeight(80);
+    if (tilted) card.Rotate(y: 10).Perspective(500);
+    card.Child(
+        FluentElement.Design("front-end").Size(40, 20).VAlign(Align.End).Bg("#EF2244"),
+        FluentElement.Design("front-center").Size(40, 30).VAlign(Align.Center).Bg("#AA2244"))
+        .Back(FluentElement.Panel("rear-height").Height(rearHeight)).FlipOnClick();
+    scene.Mount(FluentElement.Panel("face-root").VStack(0).Child(card));
+    scene.Arrange(300, 280);
+    float expected = Math.Min(capped ? 80 : float.MaxValue, 16 + Math.Max(30, rearHeight));
+    string mode = $"{(overlay ? "Overlay" : "HStack")}/{tilted}/{capped}/back-{rearHeight}";
+    void CheckFaces()
+    {
+        var owner = Box(scene, "two-face").Bounds;
+        var end = Box(scene, "front-end").Bounds;
+        var center = Box(scene, "front-center").Bounds;
+        Check(Near(owner.Height, expected), $"{mode}: common height {owner.Height} != {expected}");
+        Check(Near(end.Bottom, owner.Bottom - 8), $"{mode}: End {end.Bottom}, expected {owner.Bottom - 8}");
+        Check(Near(center.Y + center.Height / 2, owner.Y + owner.Height / 2),
+            $"{mode}: Center {center.Y + center.Height / 2}, expected {owner.Y + owner.Height / 2}");
+    }
+    CheckFaces();
+    scene.PaintMotionEnabled = false; // complete a flip without wall-clock timing
+    Check(scene.Activate(Box(scene, "two-face").Node), $"{mode}: flip can activate");
+    scene.Arrange(300, 280);
+    Check(!Box(scene, "front-end").Node.IsPlaneVisible && Box(scene, "rear-height").Node.IsPlaneVisible,
+        $"{mode}: actual rear face visible after flip");
+    CheckFaces();
+}
+
+// An auto two-faced aligned card may measure its reverse; this needs no
+// managed heap allocation after the layout and plane caches are warm.
+{
+    var scene = new RenderScene();
+    scene.Mount(FluentElement.Panel("warm-faces").Width(160).MaxHeight(80).Overlay()
+        .Child(FluentElement.Panel("warm-face-end").Size(40,20).VAlign(Align.End))
+        .Back(FluentElement.Panel("warm-rear").Height(180)));
+    for (int i = 0; i < 64; i++) scene.Arrange(300, 280);
+    long start = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 1024; i++) scene.Arrange(300, 280);
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+    Check(bytes == 0, $"Warm common face height allocated {bytes} B/1024");
+    Console.WriteLine($"Common face height warm layout: {bytes} B / 1024 arrangements.");
+}
+
+// Structural requests made by a user callback during layout are deferred
+// together, including the intended Arrange. Drain in FIFO order, not inside
+// the live layout/virtual row enumeration, and keep ordinary layout semantics.
+{
+    var scene = new RenderScene();
+    var trace = new List<string>();
+    bool requested = false;
+    scene.Mount(FluentElement.Panel("first").Visibility(() =>
+    {
+        if (!requested)
+        {
+            requested = true;
+            scene.Mount(FluentElement.Panel("intermediate").Visibility(() =>
+            {
+                trace.Add("intermediate");
+                return ElementVisibility.Visible;
+            }).Height(20));
+            FluentElement.Panel("append").Height(10).Apply(scene);
+            scene.Arrange(160, 100);
+            scene.Mount(FluentElement.Panel("destination").Visibility(() =>
+            {
+                trace.Add("destination");
+                return ElementVisibility.Visible;
+            }).Height(20));
+            scene.ArrangeBackground(220, 180, null);
+            Check(trace.Count == 0, "Deferred requests must not sample a new tree inside the old layout");
+        }
+        return ElementVisibility.Visible;
+    }));
+    scene.Arrange(300, 240);
+    Check(trace.SequenceEqual(new[] { "intermediate", "destination" }),
+        $"Deferred requests must arrange in FIFO order: [{string.Join(',', trace)}]");
+    Check(scene.Boxes.Length == 1 && scene.Boxes[0].Node.Id == "destination" &&
+        Near(scene.Boxes[0].Bounds.Width, 220) && Near(scene.Boxes[0].Bounds.Height, 180),
+        "Last nested ArrangeBackground must retain its exact parameters and final composition");
+}
+
+// Recomposition can also emit FocusChanged. A nested Mount and Arrange
+// must execute after the current composition transaction, not before it.
+{
+    var scene = new RenderScene();
+    scene.Mount(FluentElement.Button("focused").Size(80, 40).OnClick(() => { }));
+    scene.Arrange(250, 180);
+    Check(scene.FocusNode(Box(scene, "focused").Node), "Reentry fixture has focus");
+    int lost = 0;
+    scene.FocusChanged += () =>
+    {
+        if (scene.Focused is not null || ++lost != 1) return;
+        scene.Mount(FluentElement.Panel("final").Height(60));
+        scene.Arrange(240, 160);
+    };
+    scene.Mount(FluentElement.Panel("superseded").Height(50));
+    Check(lost == 1 && scene.Boxes.Length == 1 && scene.Boxes[0].Node.Id == "final" &&
+        Near(scene.Boxes[0].Bounds.Width, 240), "Mount+Arrange from focus loss during recomposition survives FIFO");
+}
+
+// If a callback throws, do not execute its deferred structural requests
+// later. Reset the transaction guard so the caller can recover.
+{
+    var scene = new RenderScene();
+    bool fail = true;
+    scene.Mount(FluentElement.Panel("recoverable").Visibility(() =>
+    {
+        if (fail)
+        {
+            scene.Mount(FluentElement.Panel("discarded"));
+            scene.Arrange(180, 120);
+            throw new InvalidOperationException("fixture layout failure");
+        }
+        return ElementVisibility.Visible;
+    }));
+    bool threw = false;
+    try { scene.Arrange(200, 140); }
+    catch (InvalidOperationException error) when (error.Message == "fixture layout failure") { threw = true; }
+    fail = false;
+    scene.Arrange(200, 140);
+    Check(threw && scene.Boxes.Length == 1 && scene.Boxes[0].Node.Id == "recoverable",
+        "A failed layout discards queued mutations and releases the guard");
+    scene.Mount(FluentElement.Panel("after-failure"));
+    scene.Arrange(180, 140);
+    Check(scene.Boxes.Length == 1 && scene.Boxes[0].Node.Id == "after-failure",
+        "A successful independent layout follows an earlier failure");
+}
+
+// An exception from a deferred operation is also a transaction failure.
+// Operations behind it must not leak into the next external Arrange.
+{
+    var scene = new RenderScene();
+    bool requested = false, fail = true;
+    scene.Mount(FluentElement.Panel("starter").Visibility(() =>
+    {
+        if (!requested)
+        {
+            requested = true;
+            scene.Mount(FluentElement.Panel("deferred-failure").Visibility(() =>
+            {
+                if (fail) throw new InvalidOperationException("deferred layout failure");
+                return ElementVisibility.Visible;
+            }));
+            scene.Arrange(200, 140);
+            scene.Mount(FluentElement.Panel("stale-tail"));
+            scene.Arrange(220, 160);
+        }
+        return ElementVisibility.Visible;
+    }));
+    bool threw = false;
+    try { scene.Arrange(240, 180); }
+    catch (InvalidOperationException error) when (error.Message == "deferred layout failure") { threw = true; }
+    fail = false;
+    scene.Arrange(200, 140);
+    Check(threw && scene.Boxes.Length == 1 && scene.Boxes[0].Node.Id == "deferred-failure" &&
+        Near(scene.Boxes[0].Bounds.Width, 200),
+        "An exception inside deferred Arrange must discard its queued tail and allow recovery");
+}
+
+// The guard counts successive waves of reentrant requests, not a large
+// finite batch. Add remains additive and preserves insertion order.
+{
+    var scene = new RenderScene();
+    bool requested = false;
+    scene.Mount(FluentElement.Panel("batch-root").Height(1).Visibility(() =>
+    {
+        if (!requested)
+        {
+            requested = true;
+            for (int i = 0; i < 300; i++)
+                FluentElement.Panel($"batch-{i}").Height(1).Apply(scene);
+            scene.Arrange(200, 400);
+        }
+        return ElementVisibility.Visible;
+    }));
+    scene.Arrange(200, 400);
+    Check(scene.Boxes.Length == 301 && scene.Boxes[0].Node.Id == "batch-root" &&
+        scene.Boxes[^1].Node.Id == "batch-299",
+        "More than 256 finite additions are valid and drain in FIFO order");
+}
+
+// A self-requeuing callback is a programming error. It must terminate
+// rather than overflow the stack or leave a forever-draining UI queue.
+{
+    var scene = new RenderScene();
+    int visits = 0;
+    scene.Mount(FluentElement.Panel("loop").Visibility(() =>
+    {
+        visits++;
+        scene.Arrange(160, 120);
+        return ElementVisibility.Visible;
+    }));
+    bool rejected = false;
+    try { scene.Arrange(160, 120); }
+    catch (InvalidOperationException error) when (error.Message.Contains("without settling", StringComparison.Ordinal))
+    { rejected = true; }
+    Check(rejected && visits > 1 && visits < 300,
+        $"Self-requeuing layout must fail fast rather than recurse forever; visits {visits}");
+    scene.Mount(FluentElement.Panel("after-loop"));
+    scene.Arrange(200, 150);
+    Check(scene.Boxes.Length == 1 && scene.Boxes[0].Node.Id == "after-loop",
+        "Cycle rejection clears queue and releases all guards");
+}
+
+// Busy flags and closure creation are cold paths. Ordinary virtualization
+// and layout should still allocate zero bytes after the renderer-free
+// fixed-height template cache is warm.
+{
+    var scene = new RenderScene();
+    scene.Mount(FluentElement.VirtualList("warm-list", 100_000, 32,
+        i => FluentElement.Panel($"warm-row-{i}").Height(32)).Height(128));
+    for (int i = 0; i < 64; i++) scene.Arrange(220, 160);
+    long start = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 1024; i++) scene.Arrange(220, 160);
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+    Check(bytes == 0, $"Layout transaction guard allocated {bytes} B/1024");
+    Console.WriteLine($"Virtual layout transaction warm: {bytes} B / 1024 arrangements.");
+}
+
 if (failures != 0)
 {
     Console.WriteLine(string.Join(Environment.NewLine, examples));
     Console.WriteLine($"FAIL {failures}/{checks} layout assertions");
     return 1;
 }
-Console.WriteLine($"PASS {checks} layout assertions; 192 seeds, 768 viewport states; nested top/bottom clipping; 128 Grid/Flow/responsive seeds; 4 raster scales and final-row activation; 128 auto-height Overlay seeds, 1024 constrained viewport states, and anchored raster/activation (flat and projected); auto min/max HStack Center/End, raster and activation.");
+Console.WriteLine($"PASS {checks} layout assertions; 192 seeds, 768 viewport states; nested top/bottom clipping; 128 Grid/Flow/responsive seeds; 4 raster scales and final-row activation; 128 auto-height Overlay seeds, 1024 constrained viewport states, and anchored raster/activation (flat and projected); auto min/max HStack Center/End, raster and activation; virtual layout transaction FIFO, failure/cycle recovery, and warm allocation.");
 return 0;

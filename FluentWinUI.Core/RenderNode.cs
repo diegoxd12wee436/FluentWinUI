@@ -15,6 +15,7 @@ public sealed partial class RenderNode
         _hasMountedState = click?.Target is FluentAction || bindings?.Text is not null;
         foreach (var child in children)
         {
+            _childMayHaveGroups |= child.MayHaveGroups;
             _hasMountedState |= child._hasMountedState;
             SharesChildDepth |= child.Plane is { Depth: not 0 };
         }
@@ -146,6 +147,7 @@ public sealed partial class RenderNode
     internal (AnimationCurve Curve, TimeSpan Duration) Transition { get; init; }
     internal ElementLayout Layout { get => _design.Layout; init => _design.Layout = value; }
     internal VirtualListDefinition? VirtualList { get; init; }
+    internal ScrollAxis ScrollAxis { get; init; }
     internal ScrollPosition? ScrollPosition { get; set; }
     internal bool UsesSharedScrollPosition { get; init; }
     internal Delegate? Drawing { get; init; }

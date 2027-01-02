@@ -104,6 +104,7 @@ public sealed partial class RenderScene
     // next popup (which may itself anchor to a projected popup child).
     private void RegisterPlanesFrom(int start)
     {
+        PrepareGroupsFrom(start);
         if (!_hasPlanes) return;
         // Only opt-in plane scenes need to certify static opaque covers.
         for (int i = start; i < _boxes.Count; i++)
@@ -149,6 +150,18 @@ public sealed partial class RenderScene
         }
         if (p?.Cube == true) g.ChildClip = null;
         g.Flat = flat;
+        // The native-editor fallback is chosen after arrangement. Its flat
+        // raster, native editors, hit tests and focus use LayoutBox.ClipBounds
+        // rather than projected ancestor clips. Restore the ordinary
+        // rectangular clip chain, including a realized row's slot.
+        if (flat && parent is not null)
+        {
+            var clip = (box.ClipBounds ?? _viewport).Intersect(_boxes[parent.Index].ClipBounds ?? _viewport);
+            if (parent.ChildClip is { } parentClip) clip = clip.Intersect(parentClip);
+            if (g.SlotClip is { } slot) clip = clip.Intersect(slot);
+            box = box with { ClipBounds = clip };
+            _boxes[index] = box;
+        }
         g.Hidden = box.IsHidden || box.EffectiveOpacity <= 0;
         g.Parent = parent;
         g.Bounds = box.Bounds;
@@ -198,7 +211,7 @@ public sealed partial class RenderScene
                 var box = _boxes[source];
                 if (box.IsHidden || box.EffectiveOpacity <= 0 || box.IsPassiveTopLayer || !IsInPopupScope(box)) continue;
                 var hit = box.Node.Geometry;
-                if (!(ContainsPoint(box,x,y) || hit is { Hover: true } && hit.Bounds.Contains(x,y))) continue;
+                if (!(ContainsPoint(box,x,y) || hit is { Hover: true } && hit.Bounds.Contains(x,y) && (box.GroupScope?.Contains(x,y) ?? true))) continue;
                 if (hit?.Trigger == null && !box.Node.IsActionable && !IsOpaquePlaneOccluder(box,source,x,y)) continue;
                 top = box.IsEnabled ? hit : null;
                 break;
@@ -313,8 +326,8 @@ public sealed partial class RenderScene
             var elapsed = play ? TimeSpan.FromMilliseconds(Math.Max(0,
                 _clock.GetElapsedTime(g.Start,now).TotalMilliseconds - g.Delay)) : default;
 
-            double x = p?.MotionX?.Sample(elapsed) ?? p?.X ?? 0;
-            double y = p?.MotionY?.Sample(elapsed) ?? p?.Y ?? 0;
+            double x = p?.MotionX?.Sample(elapsed, !play) ?? p?.X ?? 0;
+            double y = p?.MotionY?.Sample(elapsed, !play) ?? p?.Y ?? 0;
             if (p is { DragRotate: true })
             {
                 x += g.TurnX;
@@ -336,7 +349,7 @@ public sealed partial class RenderScene
             // A flip changes the face, not the layer's depth. Only tilt/hover
             // recipes animate their layer elevation from rest to the target.
             g.Depth = (p?.Depth ?? 0) * (g.Trigger?.Node.Plane is { Hover: true } ? g.Amount : 1);
-            var local = g.Flat ? PlaneSpace.Identity : PlaneSpace.Pose(x,y,camera.X,camera.Y,g.Depth,p?.Float?.Sample(elapsed) ?? 0);
+            var local = g.Flat ? PlaneSpace.Identity : PlaneSpace.Pose(x,y,camera.X,camera.Y,g.Depth,p?.Float?.Sample(elapsed, !play) ?? 0);
             if (p is { FaceDistance: > 0 } && !g.Flat)
                 local = local.Compose(PlaneSpace.Pose(0,0,0,0,p.FaceDistance));
             g.World = parent is null ? local : parent.World.Compose(local);
@@ -373,8 +386,8 @@ public sealed partial class RenderScene
                 parent.Clipped = r.Width <= 0 ? face : new(left, top,
                     Math.Max(r.Right, face.Right) - left, Math.Max(r.Bottom, face.Bottom) - top);
             }
-            if (play && !g.Hidden && (parent == null || parent.Visible && parent.Rear == g.BackChild) && (p?.MotionX is { IsAnimated: true } || p?.MotionY is { IsAnimated: true } ||
-                p?.Float is { IsAnimated: true }) && (g.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||
+            if (play && !g.Hidden && (parent == null || parent.Visible && parent.Rear == g.BackChild) && (p?.MotionX?.NeedsFrames(elapsed) == true || p?.MotionY?.NeedsFrames(elapsed) == true ||
+                p?.Float?.NeedsFrames(elapsed) == true) && (g.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||
                     b.Intersect(_viewport) is { Width: > 0, Height: > 0 } ||
                     parent?.Clipped.Intersect(_viewport) is { Width: > 0, Height: > 0 }))
                 _planesAnimating = true;

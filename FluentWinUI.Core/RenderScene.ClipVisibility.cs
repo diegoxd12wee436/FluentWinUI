@@ -8,6 +8,7 @@ public sealed partial class RenderScene
     // uncertain, partially visible or paint-transformed geometry stays exposed.
     private static bool IsClippedByPlaneAncestor(in LayoutBox box, UiRect visible)
     {
+        if (OutsideGroup(box,visible)) return true;
         var node = box.Node;
         if (node.Geometry is not { Flat: false } g || g.Parent == null || node.Paint is { ChangesGeometry: true } ||
             !node.Transform.IsIdentity || node.Style.HoverScale != 1 || node.Style.PressedScale != 1)

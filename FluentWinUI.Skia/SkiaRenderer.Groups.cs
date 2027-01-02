@@ -1,0 +1,94 @@
+using FluentWinUI.Core;
+using SkiaSharp;
+namespace FluentWinUI.Skia;
+
+public sealed partial class SkiaRenderer
+{
+    private LruCache<GroupMask,SKPath>? _groupPaths;
+    private LruCache<float,SKImageFilter>? _groupFilters;
+    private SKPaint? _groupPaint;
+    // Count cumulative visible pixels, not scene dimensions or the number of nodes.
+    // Charge filtered layers triple for filter scratch. No readback or bitmap snapshots.
+    private const long GroupPixelBudget=4L*1024*1024;
+    private long _liveGroupPixels;
+    /// <summary>Blend/filter fallbacks in the most recent complete draw when the visible layer budget was exceeded.
+    /// Geometric masks still apply; native editor fallback is reported by the scene.</summary>
+    public int GroupEffectFallbacks { get; private set; }
+
+    private void BeginGroup(SKCanvas canvas, in LayoutBox box, GroupPaint group, float opacity, out long charge)
+    {
+        var original=canvas.TotalMatrix;
+        try
+        {
+            if (box.Node.Geometry is { Flat:false } plane) ApplyPlane(canvas,plane);
+            else if (box.ClipBounds is { } clip) canvas.ClipRect(RectOf(clip));
+            var rect=RectOf(box.Bounds);
+            var outline=group.Outline;
+            if (outline==GroupMask.Rectangle||rect.IsEmpty) canvas.ClipRect(rect);
+            else if (outline==GroupMask.Ellipse)
+            {
+                _roundedClip.SetOval(rect);
+                canvas.ClipRoundRect(_roundedClip,SKClipOperation.Intersect,true);
+            }
+            else
+            {
+                canvas.Translate(rect.Left,rect.Top);
+                canvas.Scale(rect.Width,rect.Height);
+                canvas.ClipPath(GroupPath(outline),SKClipOperation.Intersect,true);
+            }
+        }
+        finally { canvas.SetMatrix(original); }
+        charge=0;
+        bool composite=group.Blend!=GroupBlend.Normal || group.Blur>0;
+        if (composite)
+        {
+            var b=canvas.DeviceClipBounds;
+            long pixels=(long)b.Width*b.Height;
+            int factor=group.Blur>0 ? 3:1;
+            if (pixels>0 && pixels <= (GroupPixelBudget-_liveGroupPixels)/factor)
+            {
+                var p=_groupPaint??=new SKPaint();
+                p.BlendMode=group.Blend switch
+                {
+                    GroupBlend.Multiply=>SKBlendMode.Multiply, GroupBlend.Screen=>SKBlendMode.Screen,
+                    GroupBlend.Overlay=>SKBlendMode.Overlay, GroupBlend.Darken=>SKBlendMode.Darken,
+                    GroupBlend.Lighten=>SKBlendMode.Lighten, GroupBlend.Difference=>SKBlendMode.Difference,
+                    _=>SKBlendMode.SrcOver
+                };
+                p.Color=SKColors.White.WithAlpha((byte)Math.Round(opacity*255));
+                p.ImageFilter=group.Blur<=0 ? null : GroupFilter(group.Blur);
+                // Canvas is already clipped to the projected owner and all active parents.
+                canvas.SaveLayer(p);
+                charge=pixels*factor;
+                _liveGroupPixels+=charge;
+                return;
+            }
+            if (pixels>0) GroupEffectFallbacks++;
+        }
+        if (opacity is >0 and <1)
+        {
+            _opacityPaint.Color=SKColors.White.WithAlpha((byte)Math.Round(opacity*255));
+            canvas.SaveLayer(_opacityPaint);
+        }
+    }
+
+    private SKPath GroupPath(GroupMask mask)
+    {
+        var cache=_groupPaths??=new(32,static path=>path.Dispose());
+        if (cache.TryGetValue(mask,out var path)) return path;
+        using var builder=new SKPathBuilder{ FillType=SKPathFillType.EvenOdd };
+        var points=mask.Points;
+        builder.MoveTo(points[0].X,points[0].Y);
+        foreach (var (x,y) in points[1..]) builder.LineTo(x,y);
+        builder.Close(); path=builder.Detach(); cache.Add(mask,path);
+        return path;
+    }
+
+    private SKImageFilter GroupFilter(float sigma)
+    {
+        var cache=_groupFilters??=new(8,static f=>f.Dispose());
+        if (cache.TryGetValue(sigma,out var filter)) return filter;
+        filter=SKImageFilter.CreateBlur(sigma,sigma,SKShaderTileMode.Decal);
+        cache.Add(sigma,filter); return filter;
+    }
+}

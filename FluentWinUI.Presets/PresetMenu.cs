@@ -23,6 +23,19 @@ public sealed partial class PresetMenu
     readonly Action<int,string>?[] placeholder=[]; // no menu callbacks are subscribed to static events
     int parent=-1,selected=-1,hover=-1,previous=-1,windowStart,focusAfterLanding=-1;
     bool detached,open,closing;
+    long focusRevision;
+    internal long OpenRevision {get;private set;}
+    internal event Action? Detached;
+    internal bool IsCurrent(long revision)=>!detached && revision==OpenRevision;
+    void RequestFocus(string id)
+    {
+        var state=OpenRevision;var ticket=++focusRevision;
+        foreach(var notify in Delegate.EnumerateInvocationList(FocusRequested))
+        {
+            if(!IsCurrent(state)||ticket!=focusRevision)return;
+            notify(id);
+        }
+    }
     float progress=1,openingFrom,openingTo,opening=1;
     string filter="";
     double scroll;
@@ -52,7 +65,7 @@ public sealed partial class PresetMenu
     {
         if(!open || detached)return;
         if(MovesDuringOpening && opening<.999f)focusAfterLanding=i;
-        else FocusRequested?.Invoke(Key(i));
+        else RequestFocus(Key(i));
     }
     internal PresetMenu(string id,MenuMotion pattern,PresetItem[] items,Action wake,Func<bool> reduced)
     {
@@ -83,12 +96,37 @@ public sealed partial class PresetMenu
     }
     public PresetMenu OnSelect(Action<int,string> handler){ ArgumentNullException.ThrowIfNull(handler);onSelect=handler;return this; }
     public void Toggle(){if(open)Close();else Open();}
-    public void Open(){if(detached||open)return;open=true;closing=false;Start(1); if(Pattern==MenuMotion.CommandPalette)FocusRequested?.Invoke(Id+"-query");}
-    public void Close(){if(detached||!open || (!Toggleable&&Pattern!=MenuMotion.HideOnScrollBar))return;open=false; closing=true;hover=-1;focusAfterLanding=-1;Start(0);CloseRequested?.Invoke();FocusRequested?.Invoke(Id+"-toggle");}
-    public void Back(){if(detached)return;if(Pattern==MenuMotion.DrillDownMenu && parent>=0){int old=parent;parent=entries[parent].Parent;Start(1);FocusRequested?.Invoke(Key(old));}else Close();}
+    public void Open()
+    {
+        if(detached||open)return;
+        long ticket=++OpenRevision;
+        open=true;closing=false;Start(1);
+        if(IsCurrent(ticket) && Pattern==MenuMotion.CommandPalette)RequestFocus(Id+"-query");
+    }
+    public void Close()
+    {
+        if(detached||!open || (!Toggleable&&Pattern!=MenuMotion.HideOnScrollBar))return;
+        long ticket=++OpenRevision;
+        open=false;closing=true;hover=-1;focusAfterLanding=-1;Start(0);
+        // Listeners may reopen, remove, or replace this menu synchronously.
+        foreach(var notify in Delegate.EnumerateInvocationList(CloseRequested))
+        {
+            if(!IsCurrent(ticket))return;
+            notify();
+        }
+        if(IsCurrent(ticket))RequestFocus(Id+"-toggle");
+    }
+    public void Back(){if(detached)return;if(Pattern==MenuMotion.DrillDownMenu && parent>=0){int old=parent;parent=entries[parent].Parent;Start(1);RequestFocus(Key(old));}else Close();}
     public void Filter(string text){ArgumentNullException.ThrowIfNull(text);if(detached || Pattern!=MenuMotion.CommandPalette || filter==text)return;filter=text;version.Value++;wake();}
     /// <summary>Pass the scroll offset in DIPs from the owner; the retained handle also allows a keyboard user to reopen.</summary>
-    public void ScrollTo(double offset){if(!double.IsFinite(offset))throw new ArgumentOutOfRangeException(nameof(offset)); if(detached||Pattern!=MenuMotion.HideOnScrollBar)return;offset=Math.Max(offset,0);if(offset==0||offset<=scroll-8){Open();scroll=offset;}else if(offset>=scroll+8){Close();scroll=offset;}}
+    public void ScrollTo(double offset)
+    {
+        if(!double.IsFinite(offset))throw new ArgumentOutOfRangeException(nameof(offset));
+        if(detached||Pattern!=MenuMotion.HideOnScrollBar)return;
+        offset=Math.Max(0,offset);
+        if(offset==0||offset<=scroll-8){scroll=offset;Open();}
+        else if(offset>=scroll+8){scroll=offset;Close();}
+    }
     public void Next()=>Move(1);
     public void Previous()=>Move(-1);
     void Move(int delta)
@@ -146,9 +184,14 @@ public sealed partial class PresetMenu
         if(detached)return;
         progress=1; opening=openingTo;closing=false;version.Value++;
         int focus=focusAfterLanding;focusAfterLanding=-1;
-        if(focus>=0 && Interactive(focus))FocusRequested?.Invoke(Key(focus));
+        if(focus>=0 && Interactive(focus))RequestFocus(Key(focus));
     }
-    internal void Detach(){detached=true;focusAfterLanding=-1;ink?.Dispose();ink=null;onSelect=null;FocusRequested=null;CloseRequested=null;closing=false;progress=1;}
+    internal void Detach()
+    {
+        detached=true;focusAfterLanding=-1;ink?.Dispose();ink=null;onSelect=null;
+        FocusRequested=null;CloseRequested=null;closing=false;progress=1;
+        var detach=Detached;Detached=null;detach?.Invoke();
+    }
     bool HasTransientControls=>Toggleable || Pattern==MenuMotion.HideOnScrollBar;
     string ToggleLabel()=>Pattern switch{
         MenuMotion.HamburgerToX=>open?"Cerrar menú":"Menú", MenuMotion.KebabPop=>"Opciones",MenuMotion.ContextMenu=>"Acciones",

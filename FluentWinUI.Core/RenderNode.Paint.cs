@@ -11,6 +11,14 @@ internal sealed record PaintBindings(Func<double>? Rotation, Func<(double X, dou
 
     internal bool HasMotion { get; } = RotationMotion is { IsAnimated: true } || ScaleMotion is { IsAnimated: true } ||
         OpacityMotion is { IsAnimated: true } || TranslateX is { IsAnimated: true } || TranslateY is { IsAnimated: true };
+
+    internal bool HasKeyframes { get; } = RotationMotion?.HasKeyframes == true || ScaleMotion?.HasKeyframes == true ||
+        OpacityMotion?.HasKeyframes == true || TranslateX?.HasKeyframes == true || TranslateY?.HasKeyframes == true;
+
+    internal bool NeedsFrames(TimeSpan elapsed) =>
+        RotationMotion?.NeedsFrames(elapsed) == true || ScaleMotion?.NeedsFrames(elapsed) == true ||
+        OpacityMotion?.NeedsFrames(elapsed) == true || TranslateX?.NeedsFrames(elapsed) == true ||
+        TranslateY?.NeedsFrames(elapsed) == true;
 }
 
 public sealed partial class RenderNode
@@ -22,9 +30,11 @@ public sealed partial class RenderNode
 
     public float ResolvePaintOpacity() => ResolvePaintOpacity(default);
 
-    public float ResolvePaintOpacity(TimeSpan elapsed)
+    public float ResolvePaintOpacity(TimeSpan elapsed) => ResolvePaintOpacity(elapsed, false);
+
+    public float ResolvePaintOpacity(TimeSpan elapsed, bool reducedMotion)
     {
-        double value = Paint?.OpacityMotion?.Sample(elapsed) ?? Paint?.Opacity?.Invoke() ?? 1;
+        double value = Paint?.OpacityMotion?.Sample(elapsed, reducedMotion) ?? Paint?.Opacity?.Invoke() ?? 1;
         return double.IsNaN(value) ? 1 : (float)Math.Clamp(value, 0, 1);
     }
 
@@ -42,19 +52,21 @@ public sealed partial class RenderNode
 
     public ElementTransform ResolvePaintTransform() => ResolvePaintTransform(default);
 
-    public ElementTransform ResolvePaintTransform(TimeSpan elapsed)
+    public ElementTransform ResolvePaintTransform(TimeSpan elapsed) => ResolvePaintTransform(elapsed, false);
+
+    public ElementTransform ResolvePaintTransform(TimeSpan elapsed, bool reducedMotion)
     {
         var transform = Transform;
         if (Paint is not { } paint)
             return transform;
 
-        if ((paint.RotationMotion?.Sample(elapsed) ?? paint.Rotation?.Invoke()) is double degrees && double.IsFinite(degrees))
+        if ((paint.RotationMotion?.Sample(elapsed, reducedMotion) ?? paint.Rotation?.Invoke()) is double degrees && double.IsFinite(degrees))
             transform = transform with { Rotation = (float)(degrees % 360) };
         if (paint.Translation?.Invoke() is { } offset && IsCoordinate(offset.X) && IsCoordinate(offset.Y))
             transform = transform with { TranslationX = (float)offset.X, TranslationY = (float)offset.Y };
-        if (paint.TranslateX is { } mx) transform = transform with { TranslationX = (float)mx.Sample(elapsed) };
-        if (paint.TranslateY is { } my) transform = transform with { TranslationY = (float)my.Sample(elapsed) };
-        if ((paint.ScaleMotion?.Sample(elapsed) ?? paint.Scale?.Invoke()) is double factor && factor <= float.MaxValue && (float)factor > 0)
+        if (paint.TranslateX is { } mx) transform = transform with { TranslationX = (float)mx.Sample(elapsed, reducedMotion) };
+        if (paint.TranslateY is { } my) transform = transform with { TranslationY = (float)my.Sample(elapsed, reducedMotion) };
+        if ((paint.ScaleMotion?.Sample(elapsed, reducedMotion) ?? paint.Scale?.Invoke()) is double factor && factor <= float.MaxValue && (float)factor > 0)
             transform = transform with { ScaleX = (float)factor, ScaleY = (float)factor };
         return transform;
 

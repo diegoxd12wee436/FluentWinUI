@@ -18,15 +18,22 @@ public sealed partial class PresetWindowView : IDisposable
         this.window=window??throw new ArgumentNullException(nameof(window));
         if(installed==null && window.Content!=null)throw new InvalidOperationException("Pass the FluentHost from your existing view; no existing content is replaced implicitly.");
         host=installed??new FluentHost();if(installed==null)window.Content=host;
-        Stage=new(host.Mount,Redraw,Viewport,()=>host.Palette);
+        Stage=new(host.Mount,Redraw,Viewport,()=>host.Palette) { SharedSourceScene=()=>host.SharedSourceScene };
         tick=host.CreateAnimationTick(Stage.Advance);
-        Stage.FrameDemand+=Demand;Stage.FocusRequested+=Focus;window.Closed+=Closed;
+        Stage.FrameDemand+=Demand;Stage.MenuFocusRequested+=Focus;window.Closed+=Closed;
         host.SizeChanged+=Resized;host.PaletteChanged+=PaletteChanged;host.Loaded+=Loaded;host.Unloaded+=Unloaded;
         ApplyPreferences();if(host.IsLoaded)StartObserving();
     }
     PresetViewport Viewport()=>new((float)host.ActualWidth,(float)host.ActualHeight,(float)(host.XamlRoot?.RasterizationScale??1));
     void Demand(bool running){if(!disposed)tick.SetActive(running && loaded);}
-    void Focus(string id)=>host.DispatcherQueue.TryEnqueue(()=>{if(!disposed)(popupHost??host).FocusElement(id);});
+    void Focus(PresetMenu menu,string id)
+    {
+        if(popupMenu!=null&&!ReferenceEquals(menu,popupMenu))return;
+        var target=popupHost??host;var ticket=popupRevision;var state=menu.OpenRevision;
+        host.DispatcherQueue.TryEnqueue(()=>{
+            if(!disposed && menu.IsCurrent(state) && ticket==popupRevision && ReferenceEquals(target,popupHost??host))target.FocusElement(id);
+        });
+    }
     void Resized(object sender,SizeChangedEventArgs e){if(!disposed)Stage.ViewChanged();}
     void PaletteChanged(object? sender,EventArgs e){if(!disposed){ApplyPreferences();Stage.ViewChanged();}}
     void MotionChanged(UISettings sender,UISettingsAnimationsEnabledChangedEventArgs args)=>host.DispatcherQueue.TryEnqueue(()=>{if(loaded)ApplyPreferences();});
@@ -44,8 +51,12 @@ public sealed partial class PresetWindowView : IDisposable
     public void Dispose()
     {
         if(disposed)return;disposed=true;
-        Stage.FrameDemand-=Demand;Stage.FocusRequested-=Focus;tick.Dispose();
-        ReleaseBindings();host.SizeChanged-=Resized;host.PaletteChanged-=PaletteChanged;window.Closed-=Closed;
-        host.Loaded-=Loaded;host.Unloaded-=Unloaded;StopObserving();Stage.Dispose();
+        Stage.FrameDemand-=Demand;Stage.MenuFocusRequested-=Focus;tick.Dispose();
+        try { ReleaseBindings(); }
+        finally
+        {
+            host.SizeChanged-=Resized;host.PaletteChanged-=PaletteChanged;window.Closed-=Closed;
+            host.Loaded-=Loaded;host.Unloaded-=Unloaded;StopObserving();Stage.Dispose();
+        }
     }
 }

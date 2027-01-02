@@ -27,7 +27,7 @@ public sealed partial class RenderScene
     }
     private bool? _regionSafe;
 
-    /// <summary>Changes on each full layout, including scroll and resize.</summary>
+    /// <summary>Changes when arranged geometry is rebuilt or cleared, including scroll, resize and replacement.</summary>
     public long LayoutVersion { get; private set; }
 
     /// <summary>True when the renderer can replay a clip including moving leaves.</summary>
@@ -52,7 +52,7 @@ public sealed partial class RenderScene
 
     private bool CheckRegionSafety()
     {
-        if (_orderLayers) return false;
+        if (_orderLayers || HasCompositingGroups) return false;
         _hasPaintSources = false;
         _hasShadows = _hasLayers = false;
         var boxes = Boxes;
@@ -119,7 +119,7 @@ public sealed partial class RenderScene
         SetNodeText(target, text);
         // A fixed panel isolates intrinsic size changes from its ancestors. Its
         // children are clipped by ArrangeNode even when their content overflows.
-        if (!_hasPlanes && !IsPopupOpen && _tooltipContent is null && !_hasEnabledRules)
+        if (!HasCompositingGroups && !_hasPlanes && !IsPopupOpen && _tooltipContent is null && !_hasEnabledRules)
         {
             for (int first = index; first >= 0; first--)
             {
@@ -143,7 +143,7 @@ public sealed partial class RenderScene
     {
         damage = _boxes[target].Bounds;
         if (panel.IsHidden || panel.GpuCard is not null || panel.EffectiveOpacity != 1 ||
-            (count > 1 && (_pointerInScene || _customCapture is not null)) ||
+            (count > 1 && (_pointerInScene || _customCapture is not null || _pressed is not null)) ||
             !IsLocalTree(panel.Node))
             return false;
 
@@ -159,10 +159,10 @@ public sealed partial class RenderScene
             {
                 var old = _boxes[first + i];
                 var next = _boxes[start + i];
-                // A moving shadow can reach outside the layout damage. Rebuild
-                // the frame when text reflow moves it or changes its clip.
+                // A moving shadow can reach outside the layout damage. A changed
+                // focused slot also needs full layout to revalidate its exposure.
                 if (old.Node != next.Node || ((old.Bounds != next.Bounds || old.ClipBounds != next.ClipBounds) &&
-                    HasShadows(old.Node.Style)))
+                    (old.Node == Focused || HasShadows(old.Node.Style))))
                     return false;
             }
             for (int i = 0; i < count; i++)

@@ -46,8 +46,20 @@ public sealed partial class RenderScene
         _roots.AddRange(roots);
         SetActionsAttachedCore(wasAttached);
         InvalidateInputGeometry();
+        // Mounted composition changes invalidate the old arranged/retained frame
+        // even if the caller has not arranged the new roots yet.
+        LayoutVersion++;
+        _regionSafe = null;
         _boxes.Clear();
+        // Arrange-time caches own their node keys. Release the old composition
+        // now, even when an unmounted scene is never arranged again.
+        _visibility.Clear();
+        _widthVisibility.Clear();
+        _responsiveLayouts.Clear();
         _planes.Clear();
+        _groupScopes = null;
+        HasCompositingGroups = false;
+        FlattenedEditorCompositions = 0;
         _focusAfterFlip = null;
         _orderLayers = false;
         _planesAnimating = _hasPlanes = false;
@@ -94,7 +106,7 @@ public sealed partial class RenderScene
 
             if (old == focus)
                 nextFocus = node;
-            if (old.ScrollPosition is { } oldScroll && node.ScrollPosition is { } scroll)
+            if (old.ScrollAxis == node.ScrollAxis && old.ScrollPosition is { } oldScroll && node.ScrollPosition is { } scroll)
                 scroll.Offset = oldScroll.Offset;
             if (old.TextBox is { } oldText && node.TextBox is { } text)
                 text.RestoreText(oldText.Text);
@@ -134,7 +146,9 @@ public sealed partial class RenderScene
                     state.AddRow(index, row, list.ValidateRowIds);
                     if (old.VirtualList?.ItemHeight == list.ItemHeight &&
                         oldState.Measures?.TryGetValue(oldIndex, out var m) == true &&
-                        row.IsVirtualTextRow && row.Plane is null && oldRow.Text == row.Text &&
+                        row.IsVirtualTextRow && row.Plane is null &&
+                        // The fast row layout skips cursor/tooltip registration.
+                        row.Cursor is null && row.TooltipText is null && oldRow.Text == row.Text &&
                         oldRow.IntrinsicText == row.IntrinsicText &&
                         oldRow.Layout == row.Layout && oldRow.Style == row.Style && oldRow.IsButton == row.IsButton)
                         (state.Measures ??= [])[index] = m;

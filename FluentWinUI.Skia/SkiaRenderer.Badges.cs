@@ -11,7 +11,7 @@ public sealed partial class SkiaRenderer
     private PendingFocus? _pendingFocus;
 
     private void DrawTrailingDecorations(SKCanvas canvas, RenderScene scene, int index, ref int nextScrollbar,
-        ref float inheritedOpacity)
+        ref float inheritedOpacity, PaintSection section = default)
     {
         var scrollbars = scene.PaintedScrollbars;
         while (true)
@@ -39,6 +39,7 @@ public sealed partial class SkiaRenderer
 
             var viewport = scrollbars[nextScrollbar++];
             RestoreOpacityLayers(canvas, index, viewport.OwnerBoxIndex, ref inheritedOpacity);
+            if (!section.Includes(viewport.OwnerBoxIndex)) continue;
             var owner = scene.PaintedBox(viewport.OwnerBoxIndex);
             if (!owner.IsHidden && owner.EffectiveOpacity > 0 && inheritedOpacity > 0 && scene.IsAvailable(viewport.Node))
             {

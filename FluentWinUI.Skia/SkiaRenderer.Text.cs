@@ -7,7 +7,7 @@ namespace FluentWinUI.Skia;
 
 public sealed partial class SkiaRenderer
 {
-    private readonly LruCache<FontKey, FontData> _fonts = new(64, static data => data.Font.Dispose());
+    private readonly LruCache<FontKey, FontData> _fonts;
     private readonly LruCache<(string Label, TextStyle Style, float Width, float Height), TextRun> _labels;
     // Keep only the lookup key, never a second reference to an evictable native blob.
     private readonly LruCache<(string, TextStyle, float), FitRange> _fits;
@@ -19,6 +19,7 @@ public sealed partial class SkiaRenderer
 
     public SkiaRenderer()
     {
+        _fonts = new(64, DisposeFont);
         _labels = new(512, DisposeTextRun);
         _fits = new(128, fit => _spareFit = fit);
     }
@@ -128,6 +129,7 @@ public sealed partial class SkiaRenderer
             cached.Measurement.Height <= maxHeight)
             return cached;
 
+        AgeShaper();
         var font = GetFont(style);
         float inkHeight = font.Metrics.Descent - font.Metrics.Ascent;
         float lineHeight = style.LineHeight ?? font.Spacing;
@@ -222,8 +224,10 @@ public sealed partial class SkiaRenderer
         }
         // A fallback run (e.g. a font without a truncation marker) can become
         // shapeable at a different width. Its unshaped fit interval is not transferable.
-        range.ExactWidthOnly = !System.Text.Ascii.IsValid(text) &&
-            GetInternationalScript(text) is not (InternationalScript.None or InternationalScript.EastAsian);
+        var script = System.Text.Ascii.IsValid(text) ? InternationalScript.None : GetInternationalScript(text);
+        range.ExactWidthOnly = script != InternationalScript.None &&
+            (script != InternationalScript.EastAsian ||
+                style.LetterSpacing == 0 && !HasGlyphCoverage(font.Font, text, out _));
         range.Width = width;
         range.Min = range.PrefixMin = double.NegativeInfinity;
         range.Max = range.PrefixMax = double.PositiveInfinity;
@@ -238,20 +242,18 @@ public sealed partial class SkiaRenderer
             more = paragraphs.MoveNext();
             do
             {
-                int fit = FittingPrefix(remaining, font, style.LetterSpacing, width, ref range.Min, ref range.Max);
+                int fit = FittingPrefix(remaining, font, style.LetterSpacing, width, ref range.Min, ref range.Max,
+                    out int wordBreak, style.Wrap);
                 int consumed = remaining.Length;
                 if (style.Wrap && fit < remaining.Length)
                 {
-                    int wordBreak = fit;
-                    while (wordBreak > 0 && !IsBreakSpace(remaining[wordBreak]))
-                        wordBreak--;
                     consumed = wordBreak > 0 ? wordBreak : fit;
                     if (consumed == 0) consumed = GraphemeLength(remaining);
                 }
 
-                var line = consumed < remaining.Length ? remaining[..consumed].TrimEnd() : remaining;
+                var line = consumed < remaining.Length ? TrimEndElements(remaining[..consumed]) : remaining;
                 remaining = remaining[consumed..];
-                while (!remaining.IsEmpty && IsBreakSpace(remaining[0]))
+                while (IsBreakSpaceElement(remaining))
                     remaining = remaining[1..];
 
                 bool last = lines.Count + 1 == limit;
@@ -277,6 +279,23 @@ public sealed partial class SkiaRenderer
     private static bool IsBreakSpace(char value) =>
         char.IsWhiteSpace(value) && value is not ('\u00A0' or '\u2007' or '\u202F');
 
+    // A space carrying an accent (or any extending character) is not a
+    // disposable word separator. Only a whole singleton break space may be
+    // consumed after a line break.
+    private static bool IsBreakSpaceElement(ReadOnlySpan<char> text) =>
+        !text.IsEmpty && IsBreakSpace(text[0]) && GraphemeLength(text) == 1;
+
+    private static ReadOnlySpan<char> TrimEndElements(ReadOnlySpan<char> text)
+    {
+        var trimmed = text.TrimEnd();
+        if (trimmed.Length == text.Length || System.Text.Ascii.IsValid(text)) return trimmed;
+        // TrimEnd may remove the trailing whitespace inside a grapheme
+        // (e.g. a Prepend character plus a space). Round to its full end.
+        int end = 0;
+        while (end < trimmed.Length) end += GraphemeLength(text[end..]);
+        return text[..end];
+    }
+
     private static TextLine CreateEllipsisLine(string source, ReadOnlySpan<char> text, FontData font,
         float spacing, float width, FitRange range)
     {
@@ -290,18 +309,23 @@ public sealed partial class SkiaRenderer
 
         range.Min = Math.Max(range.Min, markerWidth);
         int prefix = FittingPrefix(text, font, spacing, width - markerWidth - spacing,
-            ref range.PrefixMin, ref range.PrefixMax);
-        return MeasureLine(source, text[..prefix].TrimEnd(), font.Font, spacing, ellipsis: true);
+            ref range.PrefixMin, ref range.PrefixMax, out _);
+        return MeasureLine(source, TrimEndElements(text[..prefix]), font.Font, spacing, ellipsis: true);
     }
 
     private static int FittingPrefix(ReadOnlySpan<char> text, FontData font, float spacing, float width,
-        ref double min, ref double max)
+        ref double min, ref double max, out int wordBreak, bool findWordBreak = false)
     {
         double advance = 0;
         int fit = 0;
+        wordBreak = 0;
         while (fit < text.Length)
         {
             int length = GraphemeLength(text[fit..]);
+            // Record at the actual grapheme boundary, including a separator
+            // immediately after the last fitting element.
+            if (findWordBreak && length == 1 && IsBreakSpace(text[fit]))
+                wordBreak = fit;
             advance += font.Advance(text.Slice(fit, length)) + (fit == 0 ? 0 : spacing);
             if (advance > width)
             {
@@ -513,6 +537,7 @@ public sealed partial class SkiaRenderer
     {
         _labels.Clear();
         _fits.Clear();
+        ReleaseShaper();
         _fonts.Clear();
         Array.Clear(_spares);
         _spareFit = null;

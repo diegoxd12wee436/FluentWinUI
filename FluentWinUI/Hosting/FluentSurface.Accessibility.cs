@@ -168,6 +168,19 @@ internal sealed partial class FluentSurface
                 _scene.SetControlValue(node, value);
                 args.Handled = true;
             }
+            else if ((args.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Home or VirtualKey.End) &&
+                _scene.TryGetScrollViewport(node, out var viewport) && viewport.Axis == ScrollAxis.Horizontal &&
+                _scene.ScrollTo(node, args.Key switch
+                {
+                    VirtualKey.Home => 0,
+                    VirtualKey.End => viewport.MaximumOffset,
+                    VirtualKey.Left => viewport.Offset - 32,
+                    _ => viewport.Offset + 32
+                }))
+            {
+                _layoutDirty = true;
+                args.Handled = true;
+            }
             else if (key is { } direction && _scene.MoveFocus(direction))
             {
                 FocusSceneTarget();

@@ -15,28 +15,46 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     {
         IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round
     };
-    private readonly Stack<(int Start, int End, float InheritedOpacity, bool Saved)> _opacityLayers = new();
+    private readonly Stack<(int Start, int End, float InheritedOpacity, int RestoreCount, long GroupCharge)> _opacityLayers = new();
 
     public void Draw(SKCanvas canvas, RenderScene scene) => Draw(canvas, scene, null);
 
     /// <summary>Draws the scene and optionally reports opacity and dynamic foregrounds to native editors.</summary>
     public void Draw(SKCanvas canvas, RenderScene scene, Action<RenderNode, float, UiColor?>? paintTextBox)
+        => DrawCore(canvas, scene, paintTextBox, default);
+
+    // A section is only used by bounded shared-element captures; normal painting selects all boxes.
+    private readonly record struct PaintSection(int First, int End, bool Outside, bool Active)
+    {
+        public bool Includes(int index) => !Active || ((index >= First && index <= End) != Outside);
+    }
+
+    private void DrawCore(SKCanvas canvas, RenderScene scene, Action<RenderNode, float, UiColor?>? paintTextBox,
+        PaintSection section)
     {
         _retainedScene = null;
         ReusedRows = 0;
-        var boxes = scene.Boxes;
+        GroupEffectFallbacks = 0;
+        long initialVersion = scene.LayoutVersion;
+        // Sampling can synchronously lose focus and replace the composition.
+        // Take spans only after that phase, and never use one after a callback
+        // rebuilds the arrangement.
+        // Shared captures sample the current frame; only the host owns frame demand and sibling clocks.
+        if (!section.Active) scene.BeginPaintMotionFrame();
+        long version = scene.LayoutVersion;
         _backdropSlot = 0;
         _rootCanvas = canvas.SaveCount == 1;
+        var boxes = scene.Boxes;
         var scrollbars = scene.PaintedScrollbars;
         int nextScrollbar = 0;
         float inheritedOpacity = 1;
-        scene.BeginPaintMotionFrame();
         try
         {
             for (int i = 0; i < boxes.Length; i++)
             {
-                var sorted = scene.ProjectedOrder.IsEmpty ? default : scene.PaintedBox(i);
-                ref readonly var box = ref (scene.ProjectedOrder.IsEmpty ? ref boxes[i] : ref sorted);
+                if (scene.LayoutVersion != version) break;
+                // A value copy is safe even if a paint callback clears the list.
+                var box = scene.ProjectedOrder.IsEmpty ? boxes[i] : scene.PaintedBox(i);
                 // Hidden branches cannot paint. Still finish any ancestor layers
                 // and decorations due at the end of the skipped range.
                 if (box.IsHidden && paintTextBox is null && box.LastDescendantIndex > i &&
@@ -44,46 +62,58 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
                      scrollbars[nextScrollbar].PaintAfterBoxIndex >= box.LastDescendantIndex))
                 {
                     i = box.LastDescendantIndex;
-                    DrawTrailingDecorations(canvas, scene, i, ref nextScrollbar, ref inheritedOpacity);
+                    DrawTrailingDecorations(canvas, scene, i, ref nextScrollbar, ref inheritedOpacity, section);
                     RestoreOpacityLayers(canvas, i, -1, ref inheritedOpacity);
                     continue;
                 }
                 UiColor? foreground = null;
-                bool visible = box.Node.IsPlaneVisible && !box.IsHidden && box.EffectiveOpacity > 0 && inheritedOpacity > 0;
+                bool visible = section.Includes(i) && box.Node.IsPlaneVisible && !box.IsHidden && box.EffectiveOpacity > 0 && inheritedOpacity > 0;
                 if (visible)
                 {
                     var elapsed = scene.GetPaintMotionElapsed(box);
-                    float dynamicOpacity = box.Node.ResolvePaintOpacity(elapsed);
+                    if (scene.LayoutVersion != version) break;
+                    float dynamicOpacity = box.Node.ResolvePaintOpacity(elapsed, !scene.PaintMotionEnabled);
+                    if (scene.LayoutVersion != version) break;
                     float opacity = box.LayerOpacity * dynamicOpacity;
-                    bool saved = opacity is > 0 and < 1;
-                    if (saved)
+                    int restoreCount = 0;
+                    long charge = 0;
+                    if (box.GroupScope?.Owner == box.Node)
+                    {
+                        restoreCount = canvas.Save();
+                        try { BeginGroup(canvas, box, box.Node.GroupPaint!, opacity, out charge); }
+                        catch { canvas.RestoreToCount(restoreCount); throw; }
+                    }
+                    else if (opacity is > 0 and < 1)
                     {
                         _opacityPaint.Color = SKColors.White.WithAlpha((byte)Math.Round(opacity * 255));
-                        canvas.SaveLayer(_opacityPaint);
+                        restoreCount = canvas.SaveLayer(_opacityPaint);
                     }
-                    if (saved || dynamicOpacity != 1)
-                        _opacityLayers.Push((i, box.LastDescendantIndex, inheritedOpacity, saved));
+                    if (restoreCount != 0 || dynamicOpacity != 1)
+                        _opacityLayers.Push((i, box.LastDescendantIndex, inheritedOpacity, restoreCount, charge));
                     inheritedOpacity *= dynamicOpacity;
                     visible = inheritedOpacity > 0;
                     if (visible && (box.Node.HasProjection || !box.Node.CanCacheRowPixels ||
                         !TryDrawRetainedRow(canvas, scene, box, elapsed)))
                         foreground = DrawClippedBox(canvas, scene, box, elapsed, i);
                 }
+                if (scene.LayoutVersion != version) break;
                 if (box.Node.TextBox is not null)
                     paintTextBox?.Invoke(box.Node, visible ? box.EffectiveOpacity * inheritedOpacity : 0, foreground);
+                if (scene.LayoutVersion != version) break;
 
-                DrawTrailingDecorations(canvas, scene, i, ref nextScrollbar, ref inheritedOpacity);
+                DrawTrailingDecorations(canvas, scene, i, ref nextScrollbar, ref inheritedOpacity, section);
                 RestoreOpacityLayers(canvas, i, -1, ref inheritedOpacity);
             }
         }
         finally
         {
-            scene.EndPaintMotionFrame();
+            if (!section.Active) scene.EndPaintMotionFrame();
             _badges.Clear();
             _pendingFocus = null;
             while (_opacityLayers.TryPop(out var layer))
-                if (layer.Saved)
-                    canvas.Restore();
+                if (layer.RestoreCount != 0) canvas.RestoreToCount(layer.RestoreCount);
+            _liveGroupPixels = 0;
+            if (scene.LayoutVersion != initialVersion) scene.RequestPaintRestart();
         }
     }
 
@@ -93,8 +123,8 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         {
             _opacityLayers.Pop();
             inheritedOpacity = layer.InheritedOpacity;
-            if (layer.Saved)
-                canvas.Restore();
+            if (layer.RestoreCount != 0) canvas.RestoreToCount(layer.RestoreCount);
+            _liveGroupPixels -= layer.GroupCharge;
         }
     }
 
@@ -106,7 +136,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         if (bounds.Width <= 0 || bounds.Height <= 0 || clip is { Width: <= 0 } or { Height: <= 0 })
             return null;
 
-        var transform = sampledTransform ?? box.Node.ResolvePaintTransform(elapsed);
+        var transform = sampledTransform ?? box.Node.ResolvePaintTransform(elapsed, !scene.PaintMotionEnabled);
         bool transformed = !transform.IsIdentity;
         bool restore = clip is not null || transformed || box.Node.HasProjection;
         int saved = restore ? canvas.Save() : 0;
@@ -183,10 +213,12 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
     private void DrawScrollbar(SKCanvas canvas, VirtualScrollViewport viewport)
     {
         var thumb = viewport.ThumbBounds;
-        if (viewport.MaximumOffset <= 0 || thumb.Width < 6 || thumb.Height <= 0)
+        bool horizontal = viewport.Axis == ScrollAxis.Horizontal;
+        if (viewport.MaximumOffset <= 0 || (horizontal ? thumb.Height < 6 || thumb.Width <= 0 : thumb.Width < 6 || thumb.Height <= 0))
             return;
 
-        var indicator = SKRect.Create(thumb.X + (thumb.Width - 5) / 2, thumb.Y, 5, thumb.Height);
+        var indicator = horizontal ? SKRect.Create(thumb.X, thumb.Y + (thumb.Height - 5) / 2, thumb.Width, 5)
+            : SKRect.Create(thumb.X + (thumb.Width - 5) / 2, thumb.Y, 5, thumb.Height);
         DrawFill(canvas, indicator, 2.5f, new SKColor(140, 164, 184, 200));
     }
 
@@ -203,7 +235,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         {
             if (scaled) canvas.Scale(scale, scale, rect.MidX, rect.MidY);
 
-            DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed);
+            DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed, !scene.PaintMotionEnabled);
             if (box.Node.Drawing is Action<SkiaDrawingContext> or Func<ChartDrawing>)
                 DrawCustom(canvas, rect, box.Node, scene, style, box.Node.Drawing);
             var content = box.ContentBounds;
@@ -281,6 +313,9 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DisposeEffects();
         _paint.Dispose();
         _opacityPaint.Dispose();
+        _groupPaint?.Dispose();
+        _groupPaths?.Clear();
+        _groupFilters?.Clear();
         _nearClip?.Dispose();
         _shapePaths.Clear();
         _curves.Clear();

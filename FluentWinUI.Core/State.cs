@@ -84,7 +84,10 @@ public partial class FluentElement
     }
 
     /// <summary>Requests layout and painting when this state changes. Chain for multiple dependencies.</summary>
-    public FluentElement Bind<T>(State<T> state)
+    public FluentElement Bind<T>(State<T> state) => Bind((StateSource)state);
+
+    /// <summary>Explicitly track any state source, including scroll progress in paint-only effects.</summary>
+    public FluentElement Bind(StateSource state)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (_sources is null || !Array.Exists(_sources, s => ReferenceEquals(s, state)))

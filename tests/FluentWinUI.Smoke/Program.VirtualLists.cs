@@ -15,6 +15,10 @@ internal static partial class Program
         CheckVirtualListSubtreeAboveViewport();
         CheckVirtualListEdges();
         CheckVirtualRowMargins();
+        CheckVirtualRowRecompositionMetadata(tooltip: true, cursor: false);
+        CheckVirtualRowRecompositionMetadata(tooltip: false, cursor: true);
+        CheckVirtualRowRecompositionMetadata(tooltip: true, cursor: true);
+        CheckVirtualRowMeasureReuse();
         Console.WriteLine("Virtual lists retain only a viewport window; hit, raster clipping, and scroll limits passed.");
     }
 
@@ -385,4 +389,78 @@ internal static partial class Program
     }
 
     private static string VirtualRowId(int index) => $"virtual-row-{index}";
+
+    private static void CheckVirtualRowRecompositionMetadata(bool tooltip, bool cursor)
+    {
+        static void Build(RenderScene scene, bool tooltip, bool cursor)
+        {
+            var row = UI.Text("", "row");
+            if (tooltip) row.Tooltip("Contextual help");
+            if (cursor) row.Cursor(CursorKind.Crosshair);
+            scene.Mount(FluentElement.VirtualTextList("list", 1, 40, static _ => "same label", row));
+        }
+
+        var clock = new TestClock();
+        var warmed = new RenderScene(clock);
+        Build(warmed, false, false);
+        warmed.Arrange(200, 60);
+        warmed.Arrange(200, 60); // exercise the retained, plain row layout
+        var replacement = new RenderScene();
+        Build(replacement, tooltip, cursor);
+        warmed.ReplaceComposition(replacement);
+
+        var coldClock = new TestClock();
+        var cold = new RenderScene(coldClock);
+        Build(cold, tooltip, cursor);
+        var mismatches = new List<int>();
+        foreach (int width in new[] { 200, 201, 200 })
+        {
+            cold.Arrange(width, 60);
+            warmed.Arrange(width, 60);
+            Require(FindBox(warmed, "row-0").Bounds == FindBox(cold, "row-0").Bounds,
+                "Metadata-only recomposition must preserve row geometry.");
+            cold.MovePointer(20, 20);
+            warmed.MovePointer(20, 20);
+            Require(cold.PointerCursor == (cursor ? CursorKind.Crosshair : null) &&
+                cold.TooltipDelayRemaining.HasValue == tooltip, "Cold row pointer metadata fixture.");
+            bool matches = warmed.PointerCursor == cold.PointerCursor &&
+                warmed.TooltipDelayRemaining.HasValue == cold.TooltipDelayRemaining.HasValue;
+            clock.Advance(500); coldClock.Advance(500);
+            Require(cold.AdvanceTooltip() == tooltip, "Cold virtual-row tooltip opens at its deadline.");
+            if (warmed.AdvanceTooltip() != tooltip || !matches) mismatches.Add(width);
+            cold.LeavePointer(); warmed.LeavePointer();
+        }
+        Require(mismatches.Count == 0,
+            $"Warm recomposition pointer metadata differs from cold at [{string.Join(", ", mismatches)}] DIP (tooltip={tooltip}, cursor={cursor}).");
+    }
+
+    private static void CheckVirtualRowMeasureReuse()
+    {
+        var scene = new RenderScene();
+        var measurer = new StableRowMeasurer();
+        static FluentElement Build() => FluentElement.VirtualTextList("list", 1, 40,
+            static _ => "same label", UI.Text("", "row"));
+        scene.Mount(Build());
+        scene.Arrange(200, 60, measurer);
+        Require(measurer.Calls > 0, "Plain row is initially measured.");
+        var replacement = new RenderScene(); replacement.Mount(Build());
+        scene.ReplaceComposition(replacement);
+        measurer.Calls = 0;
+        scene.Arrange(200, 60, measurer);
+        Require(measurer.Calls == 0, "Compatible plain-row recomposition retains its measurement.");
+        scene.Arrange(201, 60, measurer);
+        Require(measurer.Calls > 0, "A width change still remeasures a retained plain row.");
+        Console.WriteLine("Virtual-row recomposition: cold/warm pointer metadata and valid measurement reuse passed.");
+    }
+
+    private sealed class StableRowMeasurer : ITextMeasurer
+    {
+        public int Calls;
+        public long? MeasurementVersion => 0;
+        public TextMeasurement MeasureText(string text, TextStyle style)
+        {
+            Calls++;
+            return new(60, 16);
+        }
+    }
 }

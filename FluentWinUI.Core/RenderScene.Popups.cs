@@ -24,7 +24,7 @@ public sealed partial class RenderScene
     internal void ShowPopupSnapshot(RenderNode content, RenderNode? anchor)
     {
         ValidateRoot(content);
-        PushPopup(new(content, anchor, Focused));
+        ChangeComposition(() => PushPopup(new(content, anchor, Focused)));
     }
 
     private void PushPopup(PopupEntry entry)
@@ -37,11 +37,19 @@ public sealed partial class RenderScene
     }
 
     /// <summary>Closes the topmost popup and restores the previous focus when it is still available.</summary>
+    /// <remarks>Requests made inside an active scene transaction are queued in order.</remarks>
     public bool DismissPopup()
     {
         if (_popups.Count == 0)
             return false;
+        ChangeComposition(DismissPopupCore);
+        return true;
+    }
 
+    private void DismissPopupCore()
+    {
+        if (_popups.Count == 0)
+            return;
         var dismissed = _popups[^1];
         _popups.RemoveAt(_popups.Count - 1);
         TrimDismissedPopupGeometry(dismissed.Content);
@@ -51,7 +59,6 @@ public sealed partial class RenderScene
             FocusNodeCore(previous);
         CancelPointer();
         PopupChanged?.Invoke(this, EventArgs.Empty);
-        return true;
     }
 
     private void TrimDismissedPopupGeometry(RenderNode content)

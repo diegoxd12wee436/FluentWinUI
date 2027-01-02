@@ -11,6 +11,7 @@ internal static partial class Program
     // left its children unprojected, and suppressed hover while modal.
     private static void CheckReviewProjectedPopups()
     {
+        CheckR11PopupReentry();
         var clock = new TestClock();
         using var renderer = new SkiaRenderer();
         int comparisons = 0;

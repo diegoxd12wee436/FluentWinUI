@@ -68,7 +68,7 @@ public sealed partial class RenderScene
             int coverIndex = order.IsEmpty ? i : order[i];
             var cover = _boxes[coverIndex];
             if ((!target.Node.HasProjection && !cover.Node.HasProjection) ||
-                cover.PopupRoot != target.PopupRoot || cover.Node == target.Node || cover.Node.Drawing is not null ||
+                cover.GroupScope is not null || cover.PopupRoot != target.PopupRoot || cover.Node == target.Node || cover.Node.Drawing is not null ||
                 cover.ProjectedBounds.X > left || cover.ProjectedBounds.Y > top ||
                 cover.ProjectedBounds.Right <= right || cover.ProjectedBounds.Bottom <= bottom ||
                 !CertifiesOpaquePlaneCover(cover, coverIndex))

@@ -92,6 +92,25 @@ internal static partial class Program
                 .Apply(result);
             return result;
         }
-        Console.WriteLine("Ordinary scroll, nested virtualization, keyboard paging and retained position passed.");
+        // The actual touch route receives screen coordinates, not wheel deltas.
+        var rail = new ScrollPosition();
+        var page = new ScrollPosition();
+        var crossed = new RenderScene();
+        FluentElement.Panel("page").VStack(0).Size(200,200).Scroll(page).Child(
+            FluentElement.Panel("rail").HStack(0).Size(150,70).Scroll(ScrollAxis.Horizontal,rail)
+                .Child(FluentElement.Panel("cover").Size(450,60)),
+            FluentElement.Panel("below").Height(450)).Apply(crossed);
+        crossed.Arrange(200,200,renderer);
+        var railOwner = crossed.ScrollViewports[1].Node;
+        Require(crossed.ScrollDragFrom(railOwner,95,45,50,44,out var dragged) && dragged == railOwner &&
+            rail.Offset == 45 && page.Offset == 0,"Horizontal touch uses X, even inside a vertical page.");
+        crossed.Arrange(200,200,renderer);
+        Require(crossed.ScrollDragFrom(railOwner,50,44,49,18,out dragged) && dragged == crossed.ScrollViewports[0].Node &&
+            rail.Offset == 45 && page.Offset == 26,"A mostly vertical drag routes to the outer page.");
+        crossed.Arrange(200,200,renderer);
+        Require(crossed.ScrollDragFrom(railOwner,74,34,70,10,out dragged,ScrollAxis.Horizontal) &&
+            dragged == railOwner && rail.Offset == 49 && page.Offset == 26,
+            "A gesture already locked to X ignores perpendicular jitter.");
+        Console.WriteLine("Ordinary scroll, nested virtualization, keyboard paging, crossed-axis touch and retained position passed.");
     }
 }

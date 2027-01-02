@@ -8,6 +8,8 @@ internal static partial class Program
     private static void CheckRecomposition()
     {
         CheckUpdates();
+        CheckRecompositionCacheLifetime(unmount: false);
+        CheckRecompositionCacheLifetime(unmount: true);
         using var renderer = new SkiaRenderer();
         int oldClicks = 0;
         int newClicks = 0;
@@ -70,5 +72,53 @@ internal static partial class Program
                     FluentElement.Button($"item-{index}").Text($"{label} {index}")).Height(140))
                 .Apply(target);
         }
+    }
+
+    private static void CheckRecompositionCacheLifetime(bool unmount)
+    {
+        var scene = new RenderScene();
+        // Each fixture has its own old node; an ordinary node is the GC control.
+        var old = CacheLifetimeFixture(scene, unmount);
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        Require(!old[0].IsAlive, "An ordinary removed node must be collectible (GC control).");
+        string retained = string.Join(", ", new[] { "plain", "visibility", "width visibility", "responsive" }
+            .Where((_, i) => old[i].IsAlive));
+        Require(retained.Length == 0, $"{(unmount ? "Unmount" : "Replacement")} retained old layout-cache nodes without another Arrange: {retained}.");
+        if (!unmount)
+        {
+            scene.Arrange(200, 60);
+            Require(FindBox(scene, "replacement").Bounds.Height == 25,
+                "The next composition still evaluates its own visible/responsive layout.");
+        }
+        GC.KeepAlive(scene);
+        Console.WriteLine($"{(unmount ? "Unmount" : "Replacement")} releases old visibility and responsive cache owners before another Arrange.");
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference[] CacheLifetimeFixture(RenderScene scene, bool unmount)
+    {
+        int vis = 0, width = 0, responsive = 0;
+        scene.Mount(FluentElement.Panel("root").VStack(0).Child(
+            FluentElement.Panel("plain").Height(10),
+            FluentElement.Panel("visibility").Height(10).Visibility(() => { vis++; return ElementVisibility.Visible; }),
+            FluentElement.Panel("width").Height(10).VisibleWhen(_ => { width++; return true; }),
+            FluentElement.Panel("responsive").Height(10).When(_ => { responsive++; return true; }, static layout => layout.VStack(1))));
+        scene.Arrange(200, 60);
+        Require(vis > 0 && width > 0 && responsive > 0, "Each old layout-cache predicate was evaluated.");
+        var references = new[] { "plain", "visibility", "width", "responsive" }
+            .Select(id => new WeakReference(FindBox(scene, id).Node)).ToArray();
+        if (unmount) scene.Unmount();
+        else
+        {
+            var next = new RenderScene();
+            next.Mount(FluentElement.Panel("replacement").Height(25)
+                .Visibility(static () => ElementVisibility.Visible).VisibleWhen(static x => x >= 200)
+                .When(static x => x >= 200, static layout => layout.VStack(1)));
+            scene.ReplaceComposition(next);
+        }
+        // No Arrange here, and no strong node references escape this call frame.
+        return references;
     }
 }
