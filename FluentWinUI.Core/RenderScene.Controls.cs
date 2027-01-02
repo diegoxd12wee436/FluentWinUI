@@ -131,20 +131,20 @@ public sealed partial class RenderScene
         return false;
     }
 
-    public bool FocusNode(RenderNode node)
-    {
-        if (!FocusNodeCore(node)) return false;
-        SetFocusIndicatorVisible(true);
-        return true;
-    }
+    public bool FocusNode(RenderNode node) => FocusNodeCore(node, showIndicator: true);
 
     // Internal revalidation/pointer paths preserve modality.
-    internal bool FocusNodeCore(RenderNode node)
+    internal bool FocusNodeCore(RenderNode node) => FocusNodeCore(node, showIndicator: false);
+
+    private bool FocusNodeCore(RenderNode node, bool showIndicator)
     {
         foreach (var box in _boxes)
         {
             if (box.Node != node || !IsFocusable(box))
                 continue;
+            // FocusChanged observers must see the correct modality. A nested
+            // pointer action may change it again; do not override that on return.
+            if (showIndicator) SetFocusIndicatorVisible(true);
             Focused = node;
             return true;
         }

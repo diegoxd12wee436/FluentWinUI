@@ -200,5 +200,174 @@ void LogHover(List<string> trace,string id,ElementPointerEvent e)
         "hidden target cancels raw/drag once during re-layout");
     Check(s.ReleasePointer(p.X+30,p.Y) is null&&ends==0,"canceled gesture cannot end or click later");
 }
+// A successful wheel or direct scroll used to drop the pressed bit only. A
+// captured drag on a still-visible row could then continue and end/swipe.
+// Both scroll kinds must terminate that same interaction; no-op scrolls do not.
+foreach(bool virtualRows in new[]{false,true})
+foreach(bool wheel in new[]{false,true})
+{
+    var s=new RenderScene();int motion=0,ends=0,cancels=0,rawCancels=0,rawReleases=0,swipes=0,clicks=0,nextClicks=0;
+    FluentElement Drag()=>Button("drag").Size(160,60).OnClick(()=>clicks++)
+        .OnPointer(e=>
+        {
+            if(e.Kind==ElementPointerEventKind.Canceled)rawCancels++;
+            if(e.Kind==ElementPointerEventKind.Released)rawReleases++;
+        }).OnDrag(_=>motion++,_=>ends++,()=>cancels++).OnSwipe(SwipeDirection.Right,()=>swipes++,minimumDistance:24);
+    FluentElement Next()=>Button("next").Size(160,60).OnClick(()=>nextClicks++);
+    var root=virtualRows
+        ?VirtualList("list",6,60,i=>i==0?Drag():i==1?Next():Panel($"tail-{i}").Height(60)).Size(220,100)
+        :Panel("list").Size(220,100).VStack(0).Scroll().Child(Drag(),Next(),Panel("tail").Height(240));
+    s.Mount(root);Arrange(s);
+    var owner=s.ScrollViewports[0].Node;var p=Centre(s,"drag");string tag=$"{(virtualRows?"virtual":"ordinary")}/{(wheel?"wheel":"direct")}";
+    var q=(X:p.X+30,Y:p.Y);
+    Check(s.PressPointer(p.X,p.Y)&&s.MovePointer(q.X,q.Y)&&motion==1,"recognized scroll test drag "+tag);
+    Check(!s.ScrollTo(owner,0)&&!s.ScrollBy(q.X,q.Y,-15)&&s.Pressed?.Id=="drag"&&cancels==0&&rawCancels==0,
+        "no-op/clamped scroll preserves capture "+tag);
+    bool changed=wheel?s.ScrollBy(q.X,q.Y,15):s.ScrollTo(owner,15);
+    Check(changed&&s.Pressed is null&&cancels==1&&rawCancels==1,
+        $"scroll failed to terminate immediately {tag}: drag cancel={cancels}, raw cancel={rawCancels}");
+    Arrange(s);
+    Check(s.Hovered?.Id=="drag","scroll refresh retains actual pointer position "+tag);
+    s.MovePointer(q.X+5,q.Y);
+    var activation=s.ReleasePointer(q.X+5,q.Y);activation?.Invoke();
+    Check(activation==null&&motion==1&&ends==0&&cancels==1&&rawCancels==1&&rawReleases==0&&clicks==0&&swipes==0,
+        $"stale gesture after scroll {tag}: moves={motion}, ends={ends}, swipe={swipes}, releases={rawReleases}");
+    Check(Click(s,Centre(s,"next"))&&nextClicks==1,"fresh visible row activates after scroll "+tag);
+}
+// A canceled callback can place the pointer elsewhere synchronously. The old
+// wheel event must not replace those newer coordinates at the end of ScrollBy.
+{
+    var s=new RenderScene();int cancel=0;
+    var list=Panel("list").Size(140,100).VStack(0).Scroll().Child(
+        Button("drag").Size(120,60).OnPointer(e=>
+        {
+            if(e.Kind==ElementPointerEventKind.Canceled)
+            {cancel++;var outside=Centre(s,"outside");s.MovePointer(outside.X,outside.Y);}
+        }).OnDrag(_=>{}),
+        Panel("tail").Height(240));
+    s.Mount(Panel("row").Size(290,110).HStack(10).Child(list,Button("outside").Size(120,60)));
+    Arrange(s);var p=Centre(s,"drag");
+    s.PressPointer(p.X,p.Y);s.MovePointer(p.X+20,p.Y);
+    Check(s.ScrollBy(p.X+20,p.Y,18)&&cancel==1,"wheel must cancel captured handler");
+    Arrange(s);
+    Check(s.Hovered?.Id=="outside"&&s.Pressed is null,"reentrant wheel cancellation must preserve newest pointer");
+    Check(s.ReleasePointer(p.X+20,p.Y) is null,"old release after redirected wheel is harmless");
+}
+// Page scroll transfers focus to a real viewport, but if cancel callback
+// replaces the tree it must never assign logical focus to that removed owner.
+{
+    var s=new RenderScene();int cancel=0;
+    s.Mount(Panel("list").Size(220,100).VStack(0).Scroll().Child(
+        Button("drag").Size(160,60).OnPointer(e=>
+        {
+            if(e.Kind!=ElementPointerEventKind.Canceled)return;
+            cancel++;
+            s.Mount(Button("replacement").Size(170,55));
+            Arrange(s);s.FocusNode(Find(s,"replacement"));
+        }).OnDrag(_=>{}),
+        Panel("tail").Height(350)));
+    Arrange(s);var p=Centre(s,"drag");
+    s.PressPointer(p.X,p.Y);s.MovePointer(p.X+25,p.Y);
+    Check(s.ScrollFocusedPage(true)&&cancel==1&&s.Focused?.Id=="replacement"&&s.VisibleFocus?.Id=="replacement",
+        "page scroll cannot refocus owner removed by cancellation callback");
+}
+
+// FocusChanged is the same public event consumed by host automation. When a
+// programmatic request follows pointer focus, observers must see the logical
+// target with correct modality; a nested mouse press must not inherit its ring.
+{
+    var s=new RenderScene();
+    s.Mount(Panel("row").Size(280,70).HStack(5).Child(
+        Button("mouse").Size(80,40).OnClick(()=>{}),
+        Button("requested").Size(80,40).OnClick(()=>{}),
+        Button("disabled").Size(80,40).Enabled(false)));
+    Arrange(s);var p=Centre(s,"mouse");Check(Click(s,p),"setup pointer focus");
+    Check(s.Focused?.Id=="mouse"&&s.VisibleFocus is null,"mouse focus starts logical but not keyboard visible");
+    Check(!s.FocusNode(Find(s,"disabled"))&&s.VisibleFocus is null,"rejected programmatic focus cannot change modality");
+    bool redirect=true,observedProgrammatic=false,observedMouse=false;
+    s.FocusChanged+=()=>
+    {
+        if(redirect&&s.Focused?.Id=="requested")
+        {
+            redirect=false;observedProgrammatic=s.VisibleFocus?.Id=="requested";
+            Click(s,p);
+        }
+        else if(s.Focused?.Id=="mouse")observedMouse=s.VisibleFocus is null;
+    };
+    Check(s.FocusNode(Find(s,"requested"))&&observedProgrammatic&&observedMouse,
+        "focus observer should see correct modality before each notification");
+    Check(s.Focused?.Id=="mouse"&&s.VisibleFocus is null,"programmatic focus return overwrote newer mouse modality");
+    Check(s.MoveFocus(false)&&s.Focused?.Id=="requested"&&s.VisibleFocus?.Id=="requested",
+        "real keyboard navigation restores visible focus afterward");
+}
+
+// Release has already taken its local snapshot of capture when the raw
+// callback runs. A scroll initiated at this boundary still invalidates that
+// interaction, although the scene no longer has an active capture field.
+{
+    var s=new RenderScene();int clicks=0,scrolls=0;bool first=true;
+    s.Mount(Panel("list").Size(220,100).VStack(0).Scroll().Child(
+        Button("row").Size(160,60).OnClick(()=>clicks++).OnPointer(e=>
+        {
+            if(e.Kind!=ElementPointerEventKind.Released)return;
+            var v=s.ScrollViewports[0];
+            if(first){first=false;if(s.ScrollTo(v.Node,15))scrolls++;}
+            else Check(!s.ScrollTo(v.Node,v.Offset),"no-op scroll from Released preserves pending click");
+        }),
+        Panel("tail").Height(300)));
+    Arrange(s);var p=Centre(s,"row");s.PressPointer(p.X,p.Y);var action=s.ReleasePointer(p.X,p.Y);action?.Invoke();
+    Check(scrolls==1&&action is null&&clicks==0,"scroll from raw Released must invalidate already-snapshotted click");
+    Arrange(s);Check(Click(s,Centre(s,"row"))&&clicks==1,"next press after scroll from Released works");
+}
+// End may initiate programmatic viewport movement. This is a newer effective
+// scroll transaction, so a swipe from the already-ended gesture must not escape.
+{
+    var s=new RenderScene();int ends=0,swipes=0,cancels=0;
+    s.Mount(Panel("list").Size(220,100).VStack(0).Scroll().Child(
+        Button("drag").Size(160,60).OnDrag(_=>{},_=>{ends++;s.ScrollTo(s.ScrollViewports[0].Node,15);},()=>cancels++)
+            .OnSwipe(SwipeDirection.Right,()=>swipes++,minimumDistance:24),
+        Panel("tail").Height(300)));
+    Arrange(s);var p=Centre(s,"drag");s.PressPointer(p.X,p.Y);s.MovePointer(p.X+35,p.Y);
+    Check(s.ReleasePointer(p.X+35,p.Y) is null&&ends==1&&swipes==0&&cancels==0,
+        "scroll from drag End must not dispatch stale swipe after completed end");
+}
+
+// Another wheel step from a canceled callback is a newer scroll. Offsets
+// accumulate, cancellation is delivered once, and the newest coords win.
+{
+    var s=new RenderScene();int rawCancels=0,dragCancels=0;bool nested=false;
+    s.Mount(Panel("list").Size(220,100).VStack(0).Scroll().Child(
+        Button("drag").Size(160,60).OnPointer(e=>
+        {
+            if(e.Kind!=ElementPointerEventKind.Canceled)return;
+            rawCancels++;nested=s.ScrollBy(30,5,20);
+        }).OnDrag(_=>{},onCancel:()=>dragCancels++),
+        Button("next").Size(160,60),Panel("tail").Height(240)));
+    Arrange(s);var p=Centre(s,"drag");
+    s.PressPointer(p.X,p.Y);s.MovePointer(p.X+30,p.Y);
+    Check(s.ScrollBy(p.X+30,p.Y,15)&&nested&&rawCancels==1&&dragCancels==1,
+        "nested wheel scroll terminates old capture once");
+    Arrange(s);
+    Check(s.ScrollViewports[0].Offset==35&&s.Hovered?.Id=="drag"&&s.Pressed is null,
+        "nested wheel composes offset while preserving its newest pointer coordinates");
+}
+// Nested PageDown from cancel similarly composes the scroll operation rather
+// than re-terminating capture. Focus ends on the live scroll owner.
+{
+    var s=new RenderScene();int cancels=0;bool nested=false;
+    s.Mount(Panel("list").Size(220,100).VStack(0).Scroll().Child(
+        Button("drag").Size(160,60).OnPointer(e=>
+        {
+            if(e.Kind!=ElementPointerEventKind.Canceled)return;
+            cancels++;nested=s.ScrollFocusedPage(true);
+        }),
+        Panel("tail").Height(420)));
+    Arrange(s);var p=Centre(s,"drag");s.PressPointer(p.X,p.Y);
+    Check(s.ScrollFocusedPage(true)&&nested&&cancels==1,"nested PageDown from raw cancel");
+    Arrange(s);
+    Check(s.ScrollViewports[0].Offset==200&&s.Focused?.Id=="list"&&s.VisibleFocus?.Id=="list"&&s.Pressed is null,
+        "nested PageDown composes offsets and retains only live viewport focus");
+}
+
 Console.WriteLine($"pointer-reentry checks={checks}; failures={failures.Count}");
 return failures.Count==0?0:1;
