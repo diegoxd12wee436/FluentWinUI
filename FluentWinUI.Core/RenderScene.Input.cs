@@ -476,7 +476,8 @@ public sealed partial class RenderScene
     private bool IsOpaquePlaneOccluder(in LayoutBox box, int sourceIndex, float x, float y)
     {
         return CertifiesOpaquePlaneCover(box, sourceIndex) &&
-            (box.Node.HasProjection || RenderNode.Inside(box.Bounds,box.Node.Style.Corners,x,y));
+            (box.Node.UsesCubePicking ? box.Node.ContainsProjected(x,y) :
+                box.Node.HasProjection || RenderNode.Inside(box.Bounds,box.Node.Style.Corners,x,y));
     }
 
     private bool CertifiesOpaquePlaneCover(in LayoutBox box, int sourceIndex)
@@ -513,7 +514,9 @@ public sealed partial class RenderScene
     }
 
     private static bool ContainsPoint(in LayoutBox box, float x, float y) =>
-        !box.Node.IsPlaneVisible ? false : box.Node.CanDragRotate ? HitsCube(box.Node.Geometry!, x, y) :
+        !box.Node.IsPlaneVisible ? false : box.Node.UsesCubePicking
+            ? HitsCube(box.Node.Geometry!, x, y) ||
+                box.Node.KeepsCubePlatePicking && box.Node.ContainsProjected(x,y) :
         box.Node.HasProjection ? box.Node.ContainsProjected(x, y) :
         box.Bounds.Contains(x, y) && (box.ClipBounds is not { } clip || clip.Contains(x, y)) &&
         (box.Node.Layout.CircleDiameter is null || RenderNode.Inside(box.Bounds, box.Node.Style.Corners, x, y));

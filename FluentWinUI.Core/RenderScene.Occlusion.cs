@@ -91,11 +91,10 @@ public sealed partial class RenderScene
 
     private static bool SurfaceContains(in LayoutBox cover, float x, float y)
     {
-        // DragRotate intentionally picks the union of the projected cube faces,
-        // even transparent ones. Its opaque root background still paints only
-        // the root's rectangular surface. Never certify that the union is an
-        // opaque cover merely because the root background is opaque.
-        if (cover.Node.CanDragRotate)
+        // Cube input intentionally includes the union of projected faces, even
+        // transparent ones. The opaque base still paints only its own surface.
+        // Never certify the face union from the root's background.
+        if (cover.Node.UsesCubePicking)
             return cover.Node.ContainsProjected(x,y);
         return ContainsPoint(cover,x,y) &&
             (cover.Node.HasProjection || RenderNode.Inside(cover.Bounds,cover.Node.Style.Corners,x,y));

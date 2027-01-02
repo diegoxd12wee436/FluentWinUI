@@ -218,5 +218,146 @@ foreach (bool rounded in new[] { false,true })
     }
 }
 Console.WriteLine($"Near plane: {nearSamples} samples; {nearMisses} missed, {nearFalse} false.");
-return nearSamples > 0 && nearMisses == 0 && nearFalse == 0 && cubeVisible > 0 && cubeHidden == 0 && cubeOpaque > 0 && cubeWrongOpaque == 0 && cubePointer == 32 && cubePartial == 32 && seenAcrossHorizon > 0 && misses == 0 && falseHits == 0 && wrongExposure == 0 &&
+
+// A plain cube with an action must use the same 3D silhouette as DragRotate.
+// The raster oracle deliberately excludes edge antialiasing.
+int actionPaint = 0, actionEmpty = 0, actionMiss = 0, actionFalse = 0;
+foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 2f })
+foreach (int angle in new[] { -37,37,-64,64 })
+{
+    int clicks=0;
+    var scene=new RenderScene();
+    scene.Mount(FluentWinUI.Core.Fluent.Cube(100).Rotate(x:23,y:angle).Margin(70).OnClick(()=>clicks++));
+    scene.Arrange(350,300,renderer);
+    using var im = new SKBitmap((int)(350*dpi),(int)(300*dpi));
+    using var cc = new SKCanvas(im);cc.Clear(SKColors.Transparent);cc.Scale(dpi);renderer.Draw(cc,scene);
+    var b=scene.Boxes[0].Bounds;
+    for(int py=5;py<im.Height-3;py+=9)
+    for(int px=5;px<im.Width-3;px+=9)
+    {
+        float x=(px+.5f)/dpi,y=(py+.5f)/dpi;
+        var c=im.GetPixel(px,py);
+        if(c.Alpha!=255 && c.Alpha!=0) continue;
+        if(c!=im.GetPixel(px-2,py)||c!=im.GetPixel(px+2,py)||
+            c!=im.GetPixel(px,py-2)||c!=im.GetPixel(px,py+2)) continue;
+        if(c.Alpha==255 && !b.Contains(x,y))
+        {
+            actionPaint++;int before=clicks;
+            scene.PressPointer(x,y);scene.ReleasePointer(x,y)?.Invoke();
+            if(clicks==before) actionMiss++;
+        }
+        if(c.Alpha==0 && b.Contains(x,y))
+        {
+            actionEmpty++;int before=clicks;
+            scene.PressPointer(x,y);scene.ReleasePointer(x,y)?.Invoke();
+            if(clicks!=before) actionFalse++;
+        }
+    }
+}
+Console.WriteLine($"Plain cube action: {actionPaint} painted protrusions, {actionMiss} missed; {actionEmpty} empty corners, {actionFalse} triggered.");
+
+// Positive controls: ordinary clickable cube with an explicit painted plate,
+// face actions, decorative cube, and a camera inside the volume.
+int plateClicks=0, faceClicks=0, ownerClicks=0, transparentClicks=0, rawPresses=0, rawReleases=0;
+var edgeScene=new RenderScene();
+edgeScene.Mount(FluentWinUI.Core.Fluent.Cube(100).Rotate(23,37).Margin(70)
+    .Background("#FF0000").OnClick(()=>plateClicks++));
+edgeScene.Arrange(350,300,renderer);
+using(var im=new SKBitmap(350,300))
+using(var cc=new SKCanvas(im))
+{
+    cc.Clear(SKColors.Transparent);renderer.Draw(cc,edgeScene);
+    var b=edgeScene.Boxes[0].Bounds;bool plate=false,face=false;
+    for(int y=5;y<im.Height-3;y+=2)
+    for(int x=5;x<im.Width-3;x+=2)
+    {
+        var c=im.GetPixel(x,y);
+        bool inside=b.Contains(x+.5f,y+.5f);
+        if(!plate && inside && c==SKColors.Red && im.GetPixel(x+1,y+1)==c)
+        {
+            edgeScene.PressPointer(x+.5f,y+.5f);edgeScene.ReleasePointer(x+.5f,y+.5f)?.Invoke();
+            plate=plateClicks==1;
+        }
+        if(plate && !face && !inside && c.Alpha==255 && im.GetPixel(x+1,y+1)==c)
+        {
+            edgeScene.PressPointer(x+.5f,y+.5f);edgeScene.ReleasePointer(x+.5f,y+.5f)?.Invoke();
+            face=plateClicks==2;
+        }
+        if(plate && face)break;
+    }
+    if(!plate || !face) throw new Exception("Painted cube base and protruding face must both activate.");
+}
+edgeScene.Mount(FluentWinUI.Core.Fluent.Cube(100,
+    FluentWinUI.Core.Fluent.Button("Front",()=>faceClicks++).Size(100),
+    Panel(),Panel(),Panel(),Panel(),Panel()).Margin(70).OnClick(()=>ownerClicks++));
+edgeScene.Arrange(350,300,renderer);
+edgeScene.PressPointer(120,120);edgeScene.ReleasePointer(120,120)?.Invoke();
+if(faceClicks!=1 || ownerClicks!=0) throw new Exception("Face action must take precedence over cube root.");
+edgeScene.Mount(FluentWinUI.Core.Fluent.Cube(100,Panel(),Panel(),Panel(),Panel(),Panel(),Panel())
+    .Margin(70).OnClick(()=>transparentClicks++));
+edgeScene.Arrange(350,300,renderer);
+edgeScene.PressPointer(120,120);edgeScene.ReleasePointer(120,120)?.Invoke();
+if(transparentClicks!=1) throw new Exception("An explicitly interactive transparent face still receives input.");
+edgeScene.Mount(FluentWinUI.Core.Fluent.Cube(100).Rotate(23,37).Margin(70)
+    .OnPointer(e=>{if(e.Kind==ElementPointerEventKind.Pressed) rawPresses++;
+        if(e.Kind==ElementPointerEventKind.Released) rawReleases++;}));
+edgeScene.Arrange(350,300,renderer);
+using(var im=new SKBitmap(350,300))
+using(var cc=new SKCanvas(im))
+{
+    cc.Clear(SKColors.Transparent);renderer.Draw(cc,edgeScene);
+    var b=edgeScene.Boxes[0].Bounds;bool found=false;
+    for(int y=5;y<im.Height-3 && !found;y+=2)
+    for(int x=5;x<im.Width-3;x+=2)
+    {
+        if(!b.Contains(x+.5f,y+.5f) && im.GetPixel(x,y).Alpha==255 && im.GetPixel(x+1,y+1).Alpha==255)
+        {
+            edgeScene.PressPointer(x+.5f,y+.5f);edgeScene.ReleasePointer(x+.5f,y+.5f)?.Invoke();
+            found=true;break;
+        }
+    }
+    if(!found || rawPresses!=1 || rawReleases!=1)throw new Exception("Pointer-only cube uses projected silhouette.");
+}
+edgeScene.Mount(FluentWinUI.Core.Fluent.Cube(100).Rotate(23,37).Margin(70));
+edgeScene.Arrange(350,300,renderer);
+if(edgeScene.PressPointer(120,120) || edgeScene.MoveFocus(false))throw new Exception("Decorative cube must not acquire input.");
+edgeScene.Mount(FluentWinUI.Core.Fluent.Cube(100).Perspective(1).OnClick(()=>ownerClicks++));
+edgeScene.Arrange(350,300,renderer);
+if(edgeScene.PressPointer(50,50) || edgeScene.MoveFocus(false) ||
+    edgeScene.Activate(edgeScene.Boxes[0].Node))throw new Exception("Fully culled cube must not activate.");
+Console.WriteLine("Cube action controls: painted plate, transparent face, face child, pointer-only, decorative, culled PASS.");
+
+// A root with an opaque plate which intentionally declines a hit must
+// not turn its transparent face silhouettes into opaque pointer covers.
+// The opaque plate itself continues to block clicks on a button behind it.
+int declinedTransparent=0,declinedOpaque=0;
+foreach(int angle in new[]{-45,45})
+foreach(int x in new[]{82,88,94,110,146,190,204,210,216})
+{
+    int backgroundClicks=0,foregroundClicks=0;
+    var under=Panel("under").Size(6).Place(left:x,top:147).Background("#FF0000").OnClick(()=>backgroundClicks++);
+    var over=FluentWinUI.Core.Fluent.Cube(100,Panel(),Panel(),Panel(),Panel(),Panel(),Panel())
+        .Rotate(y:angle).Perspective(300).Place(left:100,top:100)
+        .Background("#00FF00").OnClick(()=>foregroundClicks++).HitTest(static _=>false);
+    edgeScene.Mount(Panel("root").Size(320,300).Overlay().Child(under,over));
+    edgeScene.Arrange(320,300,renderer);
+    using var im=new SKBitmap(320,300);
+    using var cc=new SKCanvas(im);cc.Clear(SKColors.Transparent);renderer.Draw(cc,edgeScene);
+    var color=im.GetPixel(x+3,150);
+    edgeScene.PressPointer(x+3.5f,150.5f);edgeScene.ReleasePointer(x+3.5f,150.5f)?.Invoke();
+    if(foregroundClicks!=0)throw new Exception("Declined cube hit invoked owner.");
+    if(color.Red>=240 && color.Green<=10)
+    {
+        if(backgroundClicks!=1)throw new Exception("Transparent cube face became an opaque input cover.");
+        declinedTransparent++;
+    }
+    else if(color.Green>=240 && color.Red<=10)
+    {
+        if(backgroundClicks!=0)throw new Exception("Opaque cube base let pointer through.");
+        declinedOpaque++;
+    }
+}
+if(declinedTransparent==0 || declinedOpaque==0)throw new Exception("Declined hit fixture incomplete.");
+Console.WriteLine($"Cube custom hit decline: {declinedTransparent} transparent points passed, {declinedOpaque} opaque points blocked.");
+return actionPaint>0 && actionEmpty>0 && actionMiss==0 && actionFalse==0 && nearSamples > 0 && nearMisses == 0 && nearFalse == 0 && cubeVisible > 0 && cubeHidden == 0 && cubeOpaque > 0 && cubeWrongOpaque == 0 && cubePointer == 32 && cubePartial == 32 && seenAcrossHorizon > 0 && misses == 0 && falseHits == 0 && wrongExposure == 0 &&
     wrongRaster == 0 && hidden > 0 && partial > 0 && falseHidden == 0 ? 0 : 1;
