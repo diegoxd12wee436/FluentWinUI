@@ -99,6 +99,11 @@ public sealed partial class SkiaRenderer
 
     private void DrawProgress(SKCanvas canvas, SKRect rect, ElementControl progress, FluentPalette palette, TimeSpan elapsed)
     {
+        if (progress.ProgressVisual is { } visual)
+        {
+            DrawAdvancedProgress(canvas, rect, progress, palette, elapsed, visual);
+            return;
+        }
         var track = ToSkia(palette[ThemeColor.Border]);
         var accent = ToSkia(palette[ThemeColor.AccentButton]);
         double? fraction = progress.ProgressValue;

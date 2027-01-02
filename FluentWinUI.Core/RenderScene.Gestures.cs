@@ -11,6 +11,7 @@ public sealed partial class RenderScene
         private static readonly TimeSpan VelocityWindow = TimeSpan.FromMilliseconds(100);
         private readonly RenderNode _node;
         private readonly TimeProvider _clock;
+        private readonly ulong _token;
         private readonly float _startX;
         private readonly float _startY;
         private float _sampleX;
@@ -23,10 +24,11 @@ public sealed partial class RenderScene
         private bool _dragging;
         private bool _swiping;
 
-        public PointerGesture(RenderNode node, float x, float y, TimeProvider clock)
+        public PointerGesture(RenderNode node, float x, float y, TimeProvider clock, ulong token)
         {
             _node = node;
             _clock = clock;
+            _token = token;
             _startX = _sampleX = x;
             _startY = _sampleY = y;
             _sampleTime = clock.GetTimestamp();
@@ -43,7 +45,8 @@ public sealed partial class RenderScene
         public bool AcceptsMotion(float x, float y)
         {
             if (!TryDelta(_startX, _startY, x, y, out float dx, out float dy)) return false;
-            return _cube is not null || _dragging || _swiping || MatchesDragAxis(dx, dy) || FindSwipe(dx, dy) is not null;
+            return _cube is not null || _dragging ||
+                _node.DragSource is not null || _swiping || MatchesDragAxis(dx, dy) || FindSwipe(dx, dy) is not null;
         }
 
         public bool Move(RenderScene scene, float x, float y, ElementPointerPosition position)
@@ -51,6 +54,7 @@ public sealed partial class RenderScene
             if (!Track(x, y, position, out var motion) || !_dragging)
                 return false;
 
+            if (_node.DragSource is not null) return scene.MoveDrop(_node, _token, x, y);
             if (_cube is not null) Rotate(scene, motion);
             else _node.Drag!.Move(motion);
             return true;
@@ -61,6 +65,11 @@ public sealed partial class RenderScene
             if (!Track(x, y, position, out var motion))
             {
                 Cancel(scene);
+                return true;
+            }
+            if (_dragging && _node.DragSource is not null)
+            {
+                scene.FinishPointerDrop(_node, _token, x, y, interaction);
                 return true;
             }
             if (_dragging && _cube is not null)
@@ -88,6 +97,7 @@ public sealed partial class RenderScene
         public readonly void Cancel(RenderScene scene)
         {
             if (!_dragging) return;
+            if (_node.DragSource is not null) { scene.CancelDropSession(_node, _token); return; }
             if (_cube is not null) scene.SetCubeRotation(_cube, _turnX, _turnY);
             else _node.Drag!.Cancel?.Invoke();
         }
@@ -109,7 +119,8 @@ public sealed partial class RenderScene
             motion = default;
             if (!TryDelta(_startX, _startY, x, y, out float dx, out float dy)) return false;
             float distance = Distance(dx, dy);
-            _dragging |= _cube is not null ? distance >= 8 :
+            _dragging |= _node.DragSource is { } source ? distance >= source.Threshold :
+                _cube is not null ? distance >= 8 :
                 _node.Drag is { } drag && distance >= drag.Threshold && MatchesDragAxis(dx, dy);
             _swiping |= FindSwipe(dx, dy) is { } swipe && distance >= Math.Min(8, swipe.MinimumDistance);
 

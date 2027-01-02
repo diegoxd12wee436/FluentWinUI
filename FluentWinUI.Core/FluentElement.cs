@@ -173,6 +173,7 @@ public partial class FluentElement : IFluentParent
     internal RenderNode CreateNode(bool asTemplate = false)
     {
         ValidateCompactLayout();
+        ValidateDragDrop();
         ValidateBack();
         if (this is FluentTextBox && (_isButton || _click != null || _clickAsync != null || _children?.Count > 0))
             throw new InvalidOperationException("A native text field cannot be a button or a container.");
@@ -221,10 +222,13 @@ public partial class FluentElement : IFluentParent
             RippleColor = _rippleColor,
             RippleToken = _rippleToken,
             Drawing = Drawing,
+            Particles = _particleField,
             ContainsPoint = _containsPoint,
             PointerHandler = _pointerHandler,
             Cursor = _cursor,
             Drag = _drag,
+            DragSource = _dragSource,
+            DropTarget = _dropTarget,
             Swipes = _swipes
         };
 

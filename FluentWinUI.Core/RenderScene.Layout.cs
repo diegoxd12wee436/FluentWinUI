@@ -136,7 +136,7 @@ public sealed partial class RenderScene
         if (UpdateEnabledStates())
             ApplyEnabledChanges(refreshPointer: false);
         ApplyDropdownFocus();
-        if (_pointerInScene || _customCapture is not null || _pressed is not null)
+        if (_pointerInScene || _customCapture is not null || _pressed is not null || _drop is not null)
             RefreshPointerAfterLayout();
         if (Focused is { } focused && !FocusNodeCore(focused))
             ClearFocus();

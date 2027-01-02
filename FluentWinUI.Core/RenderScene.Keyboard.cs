@@ -5,6 +5,7 @@ public sealed partial class RenderScene
     /// <summary>Handles Enter and Space after custom key handlers, suppressing automatic repeats.</summary>
     public bool ActivateFocused(FluentKey key, bool repeat = false)
     {
+        if (HandleDragDropKey(key, repeat)) return true;
         if (key is not (FluentKey.Enter or FluentKey.Space) || Focused is not { } node) return false;
         SetFocusIndicatorVisible(true);
         return repeat || Activate(node);
@@ -13,6 +14,7 @@ public sealed partial class RenderScene
     /// <summary>Runs the focused element's handler, if it registered the key.</summary>
     public bool HandleKey(FluentKey key, bool repeat = false)
     {
+        if (HandleDragDropKey(key, repeat)) return true;
         if (Focused is { CanDragRotate: true } cube &&
             key is FluentKey.Left or FluentKey.Right or FluentKey.Up or FluentKey.Down or FluentKey.Home &&
             cube.KeyHandlers?.ContainsKey(key) != true)

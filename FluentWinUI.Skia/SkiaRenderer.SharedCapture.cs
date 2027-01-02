@@ -24,6 +24,7 @@ public sealed partial class SkiaRenderer
         for (int i = 0; i < boxes.Length; i++)
         {
             ref readonly var box = ref boxes[i];
+            if (!box.IsHidden && box.Node.Particles != null) return "shared-procedural";
             if (!box.IsHidden && box.Node.TextBox != null) return "native-editor-or-surface";
             // A recorded background has no readable surface; backdrop sampling elsewhere on
             // the page would silently degrade to a different appearance during the flight.

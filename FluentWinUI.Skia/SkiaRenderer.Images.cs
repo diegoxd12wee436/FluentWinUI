@@ -29,6 +29,8 @@ public sealed partial class SkiaRenderer
     private sealed record SvgSource(SKSvg Owner, SKPicture Picture, long Weight);
     private readonly LruCache<string, bool> _unavailableImages = new(256, comparer: ImagePathComparer);
 
+    private LruCache<string, bool>? _unavailableExactImages;
+
     public long RasterImageCacheBytes { get; private set; }
     public long EstimatedSvgCacheBytes => _vectors.Weight;
 
@@ -67,6 +69,7 @@ public sealed partial class SkiaRenderer
                 if (ImagePathComparer.Equals(request.Path, path)) _imageRequests.Remove(request);
             _vectors.RemoveWhere(key => ImagePathComparer.Equals(key.Path, path));
             _unavailableImages.RemoveWhere(key => ImagePathComparer.Equals(key, path));
+            _unavailableExactImages?.RemoveWhere(key => ImagePathComparer.Equals(key, path));
             // Force the next retained frame to repaint without disposing a
             // GPU surface outside its current graphics context.
             _retainedScene = null;
@@ -124,13 +127,19 @@ public sealed partial class SkiaRenderer
             return false;
         }
 
-        var request = new ImageRequest(source.Path, source.Fit, ResolutionBucket(deviceRect.Width),
-            ResolutionBucket(deviceRect.Height));
+        // Source-coordinate images must never go through the ordinary resizing/bucketing path:
+        // all sprites and frames share the same full-resolution raster entry regardless of destination.
+        var request = style.ImageSections is not null
+            ? new ImageRequest(source.Path, ImageFit.Stretch, 0, 0)
+            : new ImageRequest(source.Path, source.Fit, ResolutionBucket(deviceRect.Width),
+                ResolutionBucket(deviceRect.Height));
         // A completed preload can publish from a worker. Keep the native image
         // alive through submission, including while the LRU is under pressure.
         lock (_imageCache)
         {
             if (GetImage(request) is not { } entry) return false;
+            if (style.ImageSections is { } sections)
+                return DrawImageSections(canvas, rect, style, press, source.Fit, sections, entry.Image);
             DrawCachedImage(canvas, rect, style, press, source, entry);
             return true;
         }
@@ -208,11 +217,16 @@ public sealed partial class SkiaRenderer
     {
         if (_imageRequests.TryGetValue(request, out var key) && FindCachedImage(key) is { } cached)
             return cached;
-        if (_unavailableImages.TryGetValue(request.Path, out _)) return null;
+        // Exact atlas decoding has stricter limits than the ordinary thumbnail path.
+        // Do not blacklist a usable normal image merely because it cannot be an atlas.
+        var failures = request.ExactPixels
+            ? (_unavailableExactImages ??= new(64, comparer: ImagePathComparer))
+            : _unavailableImages;
+        if (failures.TryGetValue(request.Path, out _)) return null;
 
         if (TryDecode(request, this) is not { } entry)
         {
-            _unavailableImages.Add(request.Path, true);
+            failures.Add(request.Path, true);
             Trace.TraceWarning("FluentWinUI could not decode image '{0}' within the image resource limits.", request.Path);
             return null;
         }
@@ -265,7 +279,7 @@ public sealed partial class SkiaRenderer
         if (!file.Exists || file.Length > MaximumImageFileBytes)
             return null;
         if (Path.GetExtension(request.Path).Equals(".svg", StringComparison.OrdinalIgnoreCase))
-            return DecodeSvg(request, file, owner);
+            return request.ExactPixels ? null : DecodeSvg(request, file, owner);
 
         using var codec = SKCodec.Create(request.Path);
         if (codec is null)
@@ -276,7 +290,12 @@ public sealed partial class SkiaRenderer
             return null;
 
         var origin = codec.EncodedOrigin;
-        var (decode, retain) = GetImageDimensions(codec, source, request, origin);
+        if (request.ExactPixels && (origin != SKEncodedOrigin.TopLeft ||
+            source.Width > MaximumTargetPixels || source.Height > MaximumTargetPixels ||
+            (long)source.Width * source.Height * 4 > ImageCacheBudget))
+            return null;
+        var sourceSize = new SKSizeI(source.Width, source.Height);
+        var (decode, retain) = request.ExactPixels ? (sourceSize, sourceSize) : GetImageDimensions(codec, source, request, origin);
         if (decode.Width <= 0 || decode.Height <= 0 || ImageBytes(decode) > ImageCacheBudget)
             return null;
 
@@ -499,11 +518,15 @@ public sealed partial class SkiaRenderer
             _imageCache.Clear();
             _imageRequests.Clear();
             _unavailableImages.Clear();
+            _unavailableExactImages?.Clear();
             RasterImageCacheBytes = 0;
         }
     }
 
-    private readonly record struct ImageRequest(string Path, ImageFit Fit, int Width, int Height);
+    private readonly record struct ImageRequest(string Path, ImageFit Fit, int Width, int Height)
+    {
+        internal bool ExactPixels => Width == 0 && Height == 0;
+    }
     private readonly record struct ImageKey(string Path, int Width, int Height);
     private readonly record struct CachedImage(ImageKey Key, SKImage Image, SKEncodedOrigin Origin,
         float FitWidth, float FitHeight, long Bytes, long LastUse = 0);

@@ -20,10 +20,16 @@ try {
 
     # Portable regression suites for the optional geometry and motion modules.
     $additionalSuites = @(
+        'FluentWinUI.DragDrop.Tests/FluentWinUI.DragDrop.Tests.csproj',
+        'FluentWinUI.Particles.Tests/FluentWinUI.Particles.Tests.csproj',
+        'FluentWinUI.Gamepad.Tests/FluentWinUI.Gamepad.Tests.csproj',
+        'FluentWinUI.Gamepad.OptOut/FluentWinUI.Gamepad.OptOut.csproj',
+        'FluentWinUI.GamepadVisualCross.Tests/FluentWinUI.GamepadVisualCross.Tests.csproj',
         'FluentWinUI.Projection25D.Tests/FluentWinUI.Projection25D.Tests.csproj',
         'FluentWinUI.LayoutAdversarial.Tests/FluentWinUI.LayoutAdversarial.Tests.csproj',
         'FluentWinUI.PointerReentry.Tests/FluentWinUI.PointerReentry.Tests.csproj',
         'FluentWinUI.ImageRender.Tests/FluentWinUI.ImageRender.Tests.csproj',
+        'FluentWinUI.AtlasSlice.Tests/FluentWinUI.AtlasSlice.Tests.csproj',
         'FluentWinUI.ChartRender.Tests/FluentWinUI.ChartRender.Tests.csproj',
         'FluentWinUI.RenderReentry.Tests/FluentWinUI.RenderReentry.Tests.csproj',
         'FluentWinUI.Presets.Tests/FluentWinUI.Presets.Tests.csproj',
@@ -34,6 +40,7 @@ try {
         'FluentWinUI.Presets.Tests/CrossStage/CrossStage.csproj',
         'FluentWinUI.AnimationTicks.Tests/FluentWinUI.AnimationTicks.Tests.csproj',
         'FluentWinUI.Keyframes.Tests/FluentWinUI.Keyframes.Tests.csproj',
+        'FluentWinUI.ProgressHUD.Tests/FluentWinUI.ProgressHUD.Tests.csproj',
         'FluentWinUI.SharedNavigation.Tests/FluentWinUI.SharedNavigation.Tests.csproj',
         'FluentWinUI.HorizontalScroll.Tests/FluentWinUI.HorizontalScroll.Tests.csproj',
         'FluentWinUI.GroupPaint.Tests/FluentWinUI.GroupPaint.Tests.csproj',
@@ -49,6 +56,8 @@ try {
     if ($BuildWinUI) {
         if (-not $IsWindows) { throw 'The WinUI host build gate requires Windows.' }
         & (Join-Path $PSScriptRoot 'Check-HostPackage.ps1')
+        dotnet build (Join-Path $root 'FluentWinUI.Gamepad.WinUI/FluentWinUI.Gamepad.WinUI.csproj') -c Release
+        if ($LASTEXITCODE -ne 0) { throw 'Optional gamepad WinUI adapter failed.' }
         # The Release host enables trimming. A RID alone does not imply a self-contained build.
         dotnet build (Join-Path $root 'FluentWinUI/FluentWinUI.csproj') -c Release -p:Platform=x64 -p:RuntimeIdentifier=win-x64 -p:SelfContained=true
         if ($LASTEXITCODE -ne 0) { throw 'WinUI x64 build failed.' }

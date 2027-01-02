@@ -26,6 +26,7 @@ public sealed partial class RenderNode
     {
         internal readonly ElementStyle Style = style;
         internal ElementLayout Layout;
+        internal ParticleField? Particles;
     }
     private readonly Design _design;
     private string? _id;
@@ -157,7 +158,7 @@ public sealed partial class RenderNode
     internal DragBinding? Drag { get; init; }
     internal SwipeBinding[] Swipes { get; init; } = [];
     internal bool CanDragRotate => Plane is { DragRotate: true } && Geometry is { Flat: false };
-    internal bool HasGestures => Drag is not null || Swipes.Length > 0 || CanDragRotate;
+    internal bool HasGestures => DragSource is not null || Drag is not null || Swipes.Length > 0 || CanDragRotate;
 
     internal bool IsVirtualTextRow { get; private set; }
 
@@ -168,7 +169,7 @@ public sealed partial class RenderNode
         // Never rebind a live identity held by focus, input or automation.
         var row = (RenderNode)MemberwiseClone();
         row.IsVirtualTextRow = true;
-        row.CanCacheRowPixels = cachePixels && Paint is null && Drawing is null &&
+        row.CanCacheRowPixels = cachePixels && Paint is null && Drawing is null && Particles is null &&
             Transform.IsIdentity && BadgeText is null && !Style.Backdrop.HasBlur && Style.Icon is null &&
             Style.Image is null && !Style.HasGradient && !Style.Border.IsVisible && Style.Shadow == default &&
             Style.AdditionalShadows.IsEmpty && Style.HoverElevation == 0 && Style.HoverScale == 1 && Style.PressedScale == 1;

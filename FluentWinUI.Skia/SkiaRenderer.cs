@@ -21,7 +21,10 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
 
     /// <summary>Draws the scene and optionally reports opacity and dynamic foregrounds to native editors.</summary>
     public void Draw(SKCanvas canvas, RenderScene scene, Action<RenderNode, float, UiColor?>? paintTextBox)
-        => DrawCore(canvas, scene, paintTextBox, default);
+    {
+        DrawCore(canvas, scene, paintTextBox, default);
+        DrawDragDropPreview(canvas, scene);
+    }
 
     // A section is only used by bounded shared-element captures; normal painting selects all boxes.
     private readonly record struct PaintSection(int First, int End, bool Outside, bool Active)
@@ -41,6 +44,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         // rebuilds the arrangement.
         // Shared captures sample the current frame; only the host owns frame demand and sibling clocks.
         if (!section.Active) scene.BeginPaintMotionFrame();
+        BeginParticles(scene, section.Active);
         long version = scene.LayoutVersion;
         _backdropSlot = 0;
         _rootCanvas = canvas.SaveCount == 1;
@@ -108,6 +112,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         finally
         {
             if (!section.Active) scene.EndPaintMotionFrame();
+            EndParticles();
             _badges.Clear();
             _pendingFocus = null;
             while (_opacityLayers.TryPop(out var layer))
@@ -236,6 +241,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
             if (scaled) canvas.Scale(scale, scale, rect.MidX, rect.MidY);
 
             DrawEffects(canvas, rect, style, state, imageDeviceBounds, elapsed, !scene.PaintMotionEnabled);
+            if (box.Node.Particles is not null) DrawParticles(canvas, box, scene, rect, style);
             if (box.Node.Drawing is Action<SkiaDrawingContext> or Func<ChartDrawing>)
                 DrawCustom(canvas, rect, box.Node, scene, style, box.Node.Drawing);
             var content = box.ContentBounds;
@@ -311,6 +317,7 @@ public sealed partial class SkiaRenderer : ITextMeasurer, IDisposable
         DisposeTextResources();
         DisposeImages();
         DisposeEffects();
+        ReleaseParticles();
         _paint.Dispose();
         _opacityPaint.Dispose();
         _groupPaint?.Dispose();

@@ -31,7 +31,7 @@ public sealed partial class RenderScene
     public long LayoutVersion { get; private set; }
 
     /// <summary>True when the renderer can replay a clip including moving leaves.</summary>
-    public bool CanRedrawRegion => _ripple is null && !IsPopupOpen && !IsTooltipOpen &&
+    public bool CanRedrawRegion => _drop is null && _ripple is null && !IsPopupOpen && !IsTooltipOpen &&
         (_regionSafe ??= CheckRegionSafety());
 
     private bool _hasPaintSources;
@@ -77,7 +77,7 @@ public sealed partial class RenderScene
             // Opacity on a group needs its complete SaveLayer and all descendants.
             if ((box.LastDescendantIndex != i && (box.LayerOpacity != 1 || sampled)) || (node.Drawing is not null && !versioned) ||
                 node.TextBox is not null || node.Control is not null || node.BadgeText is not null ||
-                node.IsScrollContainer || (node.IsCard && !node.HasProjection) || style.HoverElevation != 0 || style.Backdrop.HasBlur ||
+                node.Particles is not null || node.IsScrollContainer || (node.IsCard && !node.HasProjection) || style.HoverElevation != 0 || style.Backdrop.HasBlur ||
                 (box.LastDescendantIndex != i && shadows) ||
                 style.GradientFill is { HasMotion: true } || style.Border.Gradient is { HasMotion: true })
                 return false;

@@ -86,6 +86,7 @@ public sealed partial class RenderScene
             DismissTooltip();
         if (dispatch != _pointerDispatchVersion) return true;
         UpdatePointerTargets(null, _pressed);
+        if (dispatch == _pointerDispatchVersion && _drop is { Keyboard: false } drop) { _drop = drop with { Target = null }; changed = true; }
         return changed;
     }
 
@@ -105,6 +106,7 @@ public sealed partial class RenderScene
         SetFocusIndicatorVisible(false);
         RememberPointer(x, y);
         _pointerSupportsTooltips = supportsHover;
+        if (_drop is { Keyboard: true }) CancelDropSession();
         DismissTooltip();
         if (interaction != _pointerInteractionVersion) return false;
         if (IsPopupOpen && _viewport.Contains(x, y) && !ContainsActivePopup(x, y))
@@ -144,7 +146,7 @@ public sealed partial class RenderScene
                 _customCapture = current;
             }
             _pointerGesture = target.Node.HasGestures
-                ? new PointerGesture(target.Node, x, y, _clock) : default;
+                ? new PointerGesture(target.Node, x, y, _clock, interaction) : default;
             NotifyPointer(_customCapture, ElementPointerEventKind.Pressed, true, (x, y));
             if (interaction != _pointerInteractionVersion) return false;
         }
@@ -185,7 +187,8 @@ public sealed partial class RenderScene
         }
         if (capture is { } box && gesture.Active)
         {
-            if (!TryGetVisibleBox(box.Node, out _) || !IsEnabled(box.Node))
+            if (!(box.Node.DragSource is not null ? CanContinueDrop(box.Node)
+                : TryGetVisibleBox(box.Node, out _) && IsEnabled(box.Node)))
             {
                 gesture.Cancel(this);
                 return null;
@@ -213,12 +216,14 @@ public sealed partial class RenderScene
     {
         ulong dispatch = ++_pointerDispatchVersion;
         _pointerInteractionVersion++;
-        bool changed = _pressed is not null || _hovered is not null || _customCapture is not null;
+        bool changed = _drop is not null || _pressed is not null || _hovered is not null || _customCapture is not null;
         bool planeChanged = PlanePointer(0, 0, false);
         changed |= planeChanged;
         if (planeChanged) InvalidateInputGeometry();
         var capture = _customCapture;
         var gesture = _pointerGesture;
+        var endingDrop = _drop;
+        _drop = null;
         var position = _lastPointerPosition;
         _customCapture = null;
         _pointerGesture = default;
@@ -236,6 +241,7 @@ public sealed partial class RenderScene
         }
         NotifyPointer(capture, ElementPointerEventKind.Canceled, false, position);
         gesture.Cancel(this);
+        endingDrop?.Source.DragSource?.Cancel?.Invoke();
         if (planeChanged && dispatch == _pointerDispatchVersion) RevalidatePlaneFocus();
         return changed || dispatch != _pointerDispatchVersion;
     }
@@ -291,7 +297,7 @@ public sealed partial class RenderScene
     partial void RefreshPlaneInput()
     {
         InvalidateInputGeometry();
-        if (_pointerInScene || _customCapture is not null || _pressed is not null)
+        if (_pointerInScene || _customCapture is not null || _pressed is not null || _drop is not null)
             RefreshPointerAfterLayout();
         RevalidatePlaneFocus();
     }
@@ -332,7 +338,8 @@ public sealed partial class RenderScene
             {
                 if (box.Node != capture.Node)
                     continue;
-                if (box.IsEnabled && IsInPopupScope(box) && IsExposed(box, box.Bounds))
+                if (box.IsEnabled && IsInPopupScope(box) &&
+                    (IsExposed(box, box.Bounds) || _drop is { Keyboard: false } drop && drop.Source == box.Node && IsAvailable(box)))
                     _customCapture = box;
                 break;
             }
@@ -356,6 +363,7 @@ public sealed partial class RenderScene
             UpdatePointerTooltip(pointerMoved: false);
         NotifyPointer(canceled, ElementPointerEventKind.Canceled, false, (x, y));
         canceledGesture.Cancel(this);
+        RevalidateDropAfterLayout();
     }
 
     private void UpdatePointerCursor(RenderNode? pressed)
@@ -414,7 +422,7 @@ public sealed partial class RenderScene
         return index >= 0 ? _boxes[index] : null;
     }
 
-    private int HitIndex(float x, float y, bool forCursor = false, bool includeTooltips = false)
+    private int HitIndex(float x, float y, bool forCursor = false, bool includeTooltips = false, bool forDrop = false)
     {
         if (!_viewport.Contains(x, y)) return -1;
         var boxes = Boxes;
@@ -445,21 +453,26 @@ public sealed partial class RenderScene
                 continue;
             }
             bool cursorTarget = forCursor && (node.TextBox is not null || (box.IsEnabled && node.Cursor is not null));
-            if ((cursorTarget || node.PointerHandler is not null || node.HasGestures || node.Click is not null || node.CanFlip ||
+            bool candidate = cursorTarget || (forDrop && node.DropTarget is not null) || node.PointerHandler is not null || node.HasGestures || node.Click is not null || node.CanFlip ||
                  node.Style.HoverBackground is not null || node.Style.HoverToken is not null ||
                  (node.IsScrollContainer && IsFocusable(box)) || node.Style.HoverScale != 1 ||
-                 node.Style.HoverElevation > 0 || node.IsButton || (includeTooltips && node.TooltipText is not null)) &&
-                (node.ContainsPoint?.Invoke(LocalPoint(box, x, y)) ?? true))
+                 node.Style.HoverElevation > 0 || node.IsButton || (includeTooltips && node.TooltipText is not null);
+            if (candidate)
             {
-                // A parent's own painted descendants are not foreign covers
-                // (a flip card, for example, receives clicks through its face).
-                int last = i + box.LastDescendantIndex - index;
-                return box.IsEnabled && opaquePlaneAbove <= last &&
-                    (!node.HasProjection || opaqueFlatAbove <= last) ? index : -1;
+                long version = LayoutVersion; ulong dispatch = _pointerDispatchVersion;
+                bool customHit = node.ContainsPoint?.Invoke(LocalPoint(box,x,y)) ?? true;
+                if (version != LayoutVersion || dispatch != _pointerDispatchVersion) return -1;
+                if (customHit)
+                {
+                    // A parent's own painted descendants are not foreign covers.
+                    int last = i + box.LastDescendantIndex - index;
+                    return box.IsEnabled && opaquePlaneAbove <= last &&
+                        (!(node.HasProjection || forDrop) || opaqueFlatAbove <= last) ? index : -1;
+                }
             }
             // Preserve 2D's pass-through behavior between ordinary siblings,
             // but don't hit a projected target through a certified opaque surface.
-            if (_hasPlanes && (node.HasProjection ? opaquePlaneAbove < 0 : opaqueFlatAbove < 0) &&
+            if ((_hasPlanes || forDrop) && (node.HasProjection ? opaquePlaneAbove < 0 : opaqueFlatAbove < 0) &&
                 IsOpaquePlaneOccluder(box,index,x,y))
             {
                 if (node.HasProjection)

@@ -142,6 +142,7 @@ public sealed partial class RenderScene : IFluentParent
         _bindingsDetached = !attached;
         if (!attached)
         {
+            if (_drop is not null) CancelPointer();
             BeginBindings();
             EndBindings();
             // Cancellation runs user callbacks synchronously. Collect first so

@@ -39,6 +39,7 @@ public readonly record struct ElementStyle(UiColor Background, UiColor Foregroun
     public BackdropMaterial Backdrop { get; init; }
     public float HoverElevation { get; init; }
     public ElementImage? Image { get; init; }
+    internal ImageSections? ImageSections { get; init; }
     public UiColor? PressedBackground { get; init; }
     public UiColor? FocusColor { get; init; }
     internal ThemeColor? BackgroundToken { get; init; }

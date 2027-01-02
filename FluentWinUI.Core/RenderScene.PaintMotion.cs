@@ -46,10 +46,10 @@ public sealed partial class RenderScene
 
         if (progress)
         {
-            if (control!.ProgressSource is { } sample)
+            double? previous = control!.ProgressValue;
+            if (control.ProgressSource is { } sample)
             {
                 long version = LayoutVersion;
-                double? previous = control.ProgressValue;
                 double? current = ElementControl.NormalizeProgress(sample());
                 if (version != LayoutVersion) return default;
                 control.ProgressValue = current;
@@ -57,7 +57,19 @@ public sealed partial class RenderScene
                     ControlValueChanged?.Invoke(box.Node, from, to);
                 if (version != LayoutVersion) return default;
             }
-            hasMotion |= control!.ProgressValue is null;
+            if (control.ProgressVisual is { Appearance.TrailDuration: > 0 } visual)
+            {
+                if (_paintMotionEnabled && !_paintTimeSampled && visual.RequiresTimestamp(previous, control.ProgressValue))
+                {
+                    _paintMotionTime = _clock.GetTimestamp();
+                    _paintTimeSampled = true;
+                }
+                // No extra timer or per-node clock dictionary for the damage trail:
+                // it stores only its own retarget timestamp and shares the frame clock.
+                _hasPaintMotion |= visual.UpdateTrail(previous, control.ProgressValue, _clock,
+                    _paintMotionTime, _paintMotionFrame, _paintMotionEnabled);
+            }
+            hasMotion |= control.ProgressValue is null;
         }
 
         if (!_paintMotionEnabled || !hasMotion)

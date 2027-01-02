@@ -24,3 +24,10 @@ Consulta [el plan vigente](docs/plan/PLAN.md), [el estado](docs/plan/ESTADO.md) 
 ## Nuevas galerías y verificación
 
 Abre [Atlas / Motion Lab](samples/PresetGallery/Atlas.slnx) para probar las transiciones y menús, o continúa con la [guía de integración y pruebas](docs/plan/INTEGRACION-2027-01-01.md), que enlaza los ejemplos de geometría y animación.
+
+
+## UI avanzada y juegos (opt-in)
+
+El motor incluye transferencia de datos entre controles ([Drag & Drop](docs/DRAG-DROP.md)), recortes y marcos de textura ([Atlas y NineSlice](docs/api/image-atlas.md)), [indicadores avanzados](CHEATSHEET.md#hud-carga-y-cooldown) y efectos procedurales ([partículas GPU](docs/PARTICULAS-GPU.md)). Son capacidades de UI, no física o render 3D de videojuegos. El controlador de juegos se instala por separado ([Gamepad](docs/guides/GAMEPAD.md)); el host normal no lo referencia ni necesita inicializarlo. Los efectos GPU tienen límites explícitos y se omiten sin GPU compatible o con ahorro de batería. Los resultados de pruebas portables no sustituyen las mediciones físicas del hardware.
+
+Consulta [Lagrange](samples/LagrangeProof/README.md) para un HUD e inventario de juego funcional.

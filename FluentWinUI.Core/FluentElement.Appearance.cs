@@ -229,6 +229,7 @@ public partial class FluentElement
             ThemedGlass = _themedGlass,
             HoverElevation = _hoverElevation,
             Image = _image,
+            ImageSections = _imageSections,
             Icon = _icon
         };
     }

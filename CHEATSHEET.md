@@ -229,3 +229,38 @@ sealed class Insignia
 ```
 
 `Svg("arte.svg", 0, 0, 40, 40)` admite un archivo local dentro de Shapes y conserva su relación de aspecto. Si falta el archivo, no dibuja; llama a `renderer.InvalidateImage(ruta)` cuando lo reemplaces. Los trazados SVG constantes entregados a `Path(...)` se conservan en una caché acotada: usa el mismo texto para ilustraciones que se repiten. `Draw` permite usar el lienzo de Skia directamente. En ambos casos `ElapsedSeconds` da el tiempo de animación y `Progress` la fracción del ciclo actual.
+
+
+## HUD, carga y cooldown
+
+Las barras y anillos normales mantienen su estilo anterior. Aplica retoques sólo donde los necesites.
+Los valores de progreso van de 0 a 1; `null` indica actividad sin porcentaje.
+
+```csharp
+sealed class IndicadoresHud
+{
+    readonly State<double> vida = new(.85);
+    readonly State<double?> recarga = new(.4);
+
+    public FluentElement Build() => HStack(
+        ProgressBar("vida").Size(150, 12).Progress(vida)
+            .Direction(ProgressDirection.RightToLeft).Segments(10, gap: 3)
+            .ProgressColors("#76DAB4", "#263B42").Trail("#F1B66B"),
+        ProgressRing("recarga").Size(56).Progress(recarga)
+            .Arc(start: -130, sweep: 260, thickness: 6).Segments(8, gap: 2)
+            .ProgressColors(ThemeColor.AccentButton, ThemeColor.Border));
+
+    public void Damage() => vida.Value = Math.Max(0, vida.Value - .1);
+    public void Reload() => recarga.Value = null;
+}
+```
+
+`Direction` admite los cuatro sentidos; usa `BottomToTop` con una barra alta y estrecha.
+`Arc` mide grados: una vuelta completa es 360 y un giro antihorario usa un número negativo.
+El espesor y el espacio entre segmentos son DIPs también en el anillo. El motor
+limita gaps y espesor cuando el tamaño es muy pequeño, para no generar geometría inválida.
+`Trail(color, durationMs: 360, delayMs: 90)` muestra temporalmente el valor previo cuando baja el progreso;
+una subida, movimiento reducido o paso de indeterminado a determinado lo ajusta al valor real.
+`Progress(vida)` usa el State del motor para solicitar actualización sin polling; si actualizas
+un campo ordinario con `Progress(() => valor)`, invalida el dibujo por la vía existente del host.
+La geometría del HUD se compone con máscaras, temas, imágenes de fondo y demás elementos.

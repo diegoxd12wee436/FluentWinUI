@@ -189,6 +189,7 @@ public sealed class ElementControl
     public double? ProgressValue { get; internal set; }
     public string? GetDropdownLabel(int index) => DropdownItems?[index];
     internal Func<double?>? ProgressSource { get; init; }
+    internal ProgressVisual? ProgressVisual { get; set; }
     internal ToggleAppearance ToggleAppearance { get; init; }
     internal DayNightParts? DayNight { get; init; }
     internal (float Width, float Height, float Radius, float Inset, bool Outlined) ToggleMetrics => Variant switch
@@ -209,7 +210,12 @@ public sealed class ElementControl
     internal ChoiceSelection? ChoiceSelection { get; private set; }
     internal int ChoiceIndex { get; private set; }
 
-    internal ElementControl Copy() => (ElementControl)MemberwiseClone();
+    internal ElementControl Copy()
+    {
+        var copy = (ElementControl)MemberwiseClone();
+        if (ProgressVisual is { } visual) copy.ProgressVisual = new(visual.Appearance);
+        return copy;
+    }
 
     internal void JoinChoiceGroup(ChoiceSelection group, int index)
     {

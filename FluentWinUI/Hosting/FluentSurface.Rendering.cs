@@ -196,7 +196,10 @@ internal sealed partial class FluentSurface
         }
 
         bool useGpu = GpuInitializationError is null &&
-            RenderBackendPolicy.UseGpu(_renderBackend, _hasVisibleBlur, _hasVisibleCards);
+            RenderBackendPolicy.UseGpu(_renderBackend, _hasVisibleBlur, _hasVisibleCards ||
+                (_renderBackend == FluentRenderBackend.Auto && _renderProfile == FluentRenderProfile.Performance &&
+                 (_scene.HasVisibleParticles((float)(XamlRoot?.RasterizationScale ?? 1)) ||
+                 _pageBackground?.HasVisibleParticles((float)(XamlRoot?.RasterizationScale ?? 1)) == true)));
         if (useGpu)
         {
             if (_renderProfile == FluentRenderProfile.Performance && DrawSelectedGpuFrame())
@@ -403,6 +406,8 @@ internal sealed partial class FluentSurface
             return;
 
         ArrangeScene();
+        _renderer.AllowGpuParticles = backend == FluentRenderBackend.Gpu && _scene.HardwareCardsEnabled &&
+            !_gpuIsSoftware && _renderProfile == FluentRenderProfile.Performance;
         _lastHeavyFrame = Environment.TickCount64;
         _scene.AdvanceInteractions();
         _pageBackground?.AdvanceInteractions();
@@ -413,6 +418,8 @@ internal sealed partial class FluentSurface
         // can have different pixels from the surface returned by canvas.Surface.
         var originalMatrix = canvas.TotalMatrix;
         int saveCount = backend == FluentRenderBackend.Raster ? canvas.SaveCount : canvas.Save();
+        var particleOwner = _renderer;
+        particleOwner.BeginParticleHostFrame();
         try
         {
             canvas.Scale(scaleX, scaleY);
@@ -460,6 +467,7 @@ internal sealed partial class FluentSurface
         }
         finally
         {
+            particleOwner.EndParticleHostFrame();
             canvas.RestoreToCount(saveCount);
             if (backend == FluentRenderBackend.Raster)
                 canvas.SetMatrix(originalMatrix);

@@ -234,7 +234,13 @@ public sealed partial class RenderScene
         position.Offset = offset;
         // A successful scroll invalidates a press, as before, but must also
         // terminate its raw capture and gesture through the same cancel path.
-        if (_pressed is not null || _customCapture is not null || _pointerGesture.Active)
+        if (_drop is { Keyboard: false })
+        {
+            // An active data drag survives wheel scrolling while its source remains mounted.
+            // The next layout checks eviction and resolves the destination again.
+            _pointerDispatchVersion++;
+        }
+        else if (_pressed is not null || _customCapture is not null || _pointerGesture.Active)
         {
             bool wasInScene = _pointerInScene;
             var (x, y) = _lastPointerPosition;

@@ -66,6 +66,11 @@ internal sealed partial class FluentSurface
 
     private void OnFocusNavigationKeyDown(object sender, KeyRoutedEventArgs args)
     {
+        if (NavigationKeyFilter is { } filter && (filter(args.OriginalKey) || filter(args.Key)))
+        {
+            args.Handled = true;
+            return;
+        }
         if (args.Key == VirtualKey.Escape && _scene.IsPopupOpen)
         {
             if (_scene.SetFocusIndicatorVisible(true)) RequestPaintFrame();
@@ -115,84 +120,47 @@ internal sealed partial class FluentSurface
 
     private void OnFluentKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (IsEditorSource(args.OriginalSource))
-            return;
+        if (!IsEditorSource(args.OriginalSource) && ToFluentKey(args.Key) is { } key)
+            args.Handled = RouteNavigation(key, args.KeyStatus.WasKeyDown);
+    }
 
+    internal bool RouteNavigation(FluentKey key, bool repeat = false, bool selectInitial = false)
+    {
         ArrangeScene();
-        var key = ToFluentKey(args.Key);
-        if ((key.HasValue || args.Key is VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End) &&
-            _scene.SetFocusIndicatorVisible(true)) RequestPaintFrame();
-        if (key is { } custom && TryHandleCustomKey(args, custom))
-            return;
-        if ((args.Key is VirtualKey.PageUp or VirtualKey.PageDown) &&
-            _scene.ScrollFocusedPage(args.Key == VirtualKey.PageDown))
+        var previousVisual = _scene.VisibleFocus;
+        var result = _scene.Navigate(key, repeat, selectInitial);
+        if (result == NavigationResult.None)
         {
-            _layoutDirty = true;
-            FocusSceneTarget();
-            args.Handled = true;
-            RequestFrame();
-            return;
+            if (previousVisual != _scene.VisibleFocus) RequestPaintFrame();
+            return false;
         }
-        if (_scene.Focused is { } node)
+        switch (result)
         {
-            if (key is FluentKey.Space or FluentKey.Enter)
-                args.Handled = _scene.ActivateFocused(key.Value, args.KeyStatus.WasKeyDown);
-            else if ((args.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.Home or VirtualKey.End) &&
-                _scene.MoveDropdownFocus(args.Key is VirtualKey.Up or VirtualKey.Home, args.Key is VirtualKey.Home or VirtualKey.End))
-            {
-                _layoutDirty = true;
-                args.Handled = true;
-            }
-            else if ((args.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Home or VirtualKey.End) &&
-                _scene.MoveTabFocus(args.Key is VirtualKey.Left or VirtualKey.Home, args.Key is VirtualKey.Home or VirtualKey.End))
-            {
-                _scene.RequestFocusedTooltip();
-                args.Handled = true;
-            }
-            else if ((args.Key is VirtualKey.Left or VirtualKey.Up or VirtualKey.Right or VirtualKey.Down) &&
-                _scene.MoveRadioFocus(args.Key is VirtualKey.Left or VirtualKey.Up))
-            {
-                _scene.RequestFocusedTooltip();
-                args.Handled = true;
-            }
-            else if (node.Control is { Kind: ControlKind.Slider } slider &&
-                args.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down or VirtualKey.Home or VirtualKey.End)
-            {
-                double value = args.Key switch
-                {
-                    VirtualKey.Home => slider.Minimum,
-                    VirtualKey.End => slider.Maximum,
-                    VirtualKey.Right or VirtualKey.Up => slider.Value + slider.Step,
-                    _ => slider.Value - slider.Step
-                };
-                _scene.SetControlValue(node, value);
-                args.Handled = true;
-            }
-            else if ((args.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Home or VirtualKey.End) &&
-                _scene.TryGetScrollViewport(node, out var viewport) && viewport.Axis == ScrollAxis.Horizontal &&
-                _scene.ScrollTo(node, args.Key switch
-                {
-                    VirtualKey.Home => 0,
-                    VirtualKey.End => viewport.MaximumOffset,
-                    VirtualKey.Left => viewport.Offset - 32,
-                    _ => viewport.Offset + 32
-                }))
-            {
-                _layoutDirty = true;
-                args.Handled = true;
-            }
-            else if (key is { } direction && _scene.MoveFocus(direction))
-            {
+            case NavigationResult.Handled: break;
+            case NavigationResult.Popup: ArrangeScene(); break;
+            case NavigationResult.Focus:
                 FocusSceneTarget();
                 _scene.RequestFocusedTooltip();
-                args.Handled = true;
                 RequestPaintFrame();
-                return;
-            }
+                break;
+            case NavigationResult.Choice:
+                _scene.RequestFocusedTooltip();
+                RequestFrame();
+                break;
+            case NavigationResult.FocusLayout:
+                _layoutDirty = true;
+                FocusSceneTarget();
+                RequestFrame();
+                break;
+            case NavigationResult.Layout:
+                _layoutDirty = true;
+                RequestFrame();
+                break;
+            default:
+                RequestFrame();
+                break;
         }
-
-        if (args.Handled)
-            RequestFrame();
+        return true;
     }
 
     private bool TryHandleCustomKey(KeyRoutedEventArgs args, FluentKey key)

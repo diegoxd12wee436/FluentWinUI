@@ -61,7 +61,7 @@ public sealed partial class RenderScene
         if (!box.IsEnabled || box.IsHidden || !box.Node.IsPlaneVisible || !IsInPopupScope(box) ||
             (!HardwareCardsEnabled && box.GpuCard is not null)) return false;
         var node = box.Node;
-        if (node.TextBox is null && !node.IsActionable && !(node.IsScrollContainer &&
+        if (node.TextBox is null && !node.IsActionable && node.DragSource is null && node.DropTarget is null && !(node.IsScrollContainer &&
             TryGetScrollViewport(node, out var viewport) && viewport.MaximumOffset > 0)) return false;
         bounds = FocusBounds(box);
         return bounds.Width > 0 && bounds.Height > 0 && !IsClippedByPlaneAncestor(box, bounds) && !IsCompletelyCovered(box, bounds);

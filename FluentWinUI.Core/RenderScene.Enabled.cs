@@ -60,7 +60,7 @@ public sealed partial class RenderScene
             RevalidatePlaneFocus();
         if (_ripple is { } ripple && !IsEnabled(ripple.Node))
             _ripple = null;
-        if (refreshPointer && (_pointerInScene || _customCapture is not null || _pressed is not null))
+        if (refreshPointer && (_pointerInScene || _customCapture is not null || _pressed is not null || _drop is not null))
             RefreshPointerAfterLayout();
         foreach (var node in _disabledNodes)
             _transitions.Remove(node);

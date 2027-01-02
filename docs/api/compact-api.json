@@ -2025,6 +2025,34 @@
       ]
     },
     {
+      "name": "Arc",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "start",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "-90",
+          "params": false
+        },
+        {
+          "name": "sweep",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "360",
+          "params": false
+        },
+        {
+          "name": "thickness",
+          "type": "double?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
       "name": "AsButton",
       "returns": "FluentElement",
       "generic": [],
@@ -2045,6 +2073,41 @@
         {
           "name": "configure",
           "type": "Action\u003CResponsiveLayout\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Atlas",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "x",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "y",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "width",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "height",
+          "type": "int",
           "optional": false,
           "defaultValue": null,
           "params": false
@@ -2201,6 +2264,20 @@
     {
       "name": "Bind",
       "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "state",
+          "type": "StateSource",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Bind",
+      "returns": "FluentElement",
       "generic": [
         "T"
       ],
@@ -2208,6 +2285,20 @@
         {
           "name": "state",
           "type": "State\u003CT\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Blend",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "mode",
+          "type": "GroupBlend",
           "optional": false,
           "defaultValue": null,
           "params": false
@@ -2962,6 +3053,20 @@
       ]
     },
     {
+      "name": "Direction",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "direction",
+          "type": "ProgressDirection",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
       "name": "Distribute",
       "returns": "FluentElement",
       "generic": [],
@@ -2971,6 +3076,72 @@
           "type": "Justify",
           "optional": false,
           "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "DragRotate",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": []
+    },
+    {
+      "name": "DragSource",
+      "returns": "FluentElement",
+      "generic": [
+        "T"
+      ],
+      "parameters": [
+        {
+          "name": "data",
+          "type": "T",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "preview",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "onCancel",
+          "type": "Action",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "threshold",
+          "type": "float",
+          "optional": true,
+          "defaultValue": "8",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "DropTarget",
+      "returns": "FluentElement",
+      "generic": [
+        "T"
+      ],
+      "parameters": [
+        {
+          "name": "onDrop",
+          "type": "Action\u003CT\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "accepts",
+          "type": "Func\u003CT, bool\u003E",
+          "optional": true,
+          "defaultValue": "null",
           "params": false
         }
       ]
@@ -3589,6 +3760,20 @@
       ]
     },
     {
+      "name": "GroupBlur",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "sigma",
+          "type": "double",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
       "name": "Grow",
       "returns": "FluentElement",
       "generic": [],
@@ -3981,6 +4166,20 @@
       ]
     },
     {
+      "name": "Mask",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "shape",
+          "type": "GroupMask",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
       "name": "MaxHeight",
       "returns": "FluentElement",
       "generic": [],
@@ -4032,6 +4231,69 @@
           "type": "double",
           "optional": false,
           "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "NineSlice",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "border",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "pixelsPerDip",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "NineSlice",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "left",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "top",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "right",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "bottom",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "pixelsPerDip",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "1",
           "params": false
         }
       ]
@@ -4420,6 +4682,34 @@
       ]
     },
     {
+      "name": "Particles",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "#A0C7E8FF",
+          "params": false
+        },
+        {
+          "name": "spacing",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "32",
+          "params": false
+        },
+        {
+          "name": "speed",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "12",
+          "params": false
+        }
+      ]
+    },
+    {
       "name": "Perspective",
       "returns": "FluentElement",
       "generic": [],
@@ -4558,9 +4848,58 @@
       "parameters": [
         {
           "name": "source",
+          "type": "State\u003Cdouble\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Progress",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "source",
+          "type": "State\u003Cdouble?\u003E",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Progress",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "source",
           "type": "Func\u003Cdouble?\u003E",
           "optional": false,
           "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "ProgressColors",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "fill",
+          "type": "ColorRef?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "track",
+          "type": "ColorRef?",
+          "optional": true,
+          "defaultValue": "null",
           "params": false
         }
       ]
@@ -4869,6 +5208,27 @@
           "type": "ScrollPosition",
           "optional": true,
           "defaultValue": "null",
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Segments",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "count",
+          "type": "int",
+          "optional": false,
+          "defaultValue": null,
+          "params": false
+        },
+        {
+          "name": "gap",
+          "type": "double",
+          "optional": true,
+          "defaultValue": "3",
           "params": false
         }
       ]
@@ -5323,6 +5683,34 @@
           "type": "string",
           "optional": false,
           "defaultValue": null,
+          "params": false
+        }
+      ]
+    },
+    {
+      "name": "Trail",
+      "returns": "FluentElement",
+      "generic": [],
+      "parameters": [
+        {
+          "name": "color",
+          "type": "ColorRef?",
+          "optional": true,
+          "defaultValue": "null",
+          "params": false
+        },
+        {
+          "name": "durationMs",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "360",
+          "params": false
+        },
+        {
+          "name": "delayMs",
+          "type": "int",
+          "optional": true,
+          "defaultValue": "90",
           "params": false
         }
       ]
