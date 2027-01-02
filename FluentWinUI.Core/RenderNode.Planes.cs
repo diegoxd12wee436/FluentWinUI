@@ -8,6 +8,28 @@ public sealed partial class RenderNode
     // An ordinary container with depth-bearing direct children supplies their common camera.
     internal bool SharesChildDepth { get; }
     internal bool CanFlip => Plane is { HasBack: true } p && (p.FlipClick || p.FlipHover);
+    // A cube with its own input uses the visible faces, not the original
+    // layout rectangle. Purely decorative volumes keep their old behavior.
+    internal bool UsesCubePicking => Plane is { Cube: true } && HasProjection &&
+        (IsActionable || HasGestures || PointerHandler is not null || Cursor is not null || TooltipText is not null);
+
+    // A non-drag cube may intentionally paint its own base as well as its
+    // faces. Preserve its old hit area in that case; DragRotate continues to
+    // manipulate faces only. Decline to discard an authored/custom base.
+    internal bool KeepsCubePlatePicking
+    {
+        get
+        {
+            if (CanDragRotate) return false;
+            var style = Style;
+            return IsButton || Drawing is not null || Text.Length != 0 || BadgeText is not null || style.Icon is not null ||
+                HasPaintBackground || style.Background.Alpha != 0 || style.BackgroundToken is not null ||
+                style.HasGradient || style.Border.IsVisible || style.Image is not null || style.ThemedGlass ||
+                style.Backdrop != default || style.HoverBackground is not null || style.HoverToken is not null ||
+                style.PressedBackground is not null || style.PressedToken is not null ||
+                style.Shadow != default || !style.AdditionalShadows.IsEmpty || style.HoverElevation > 0;
+        }
+    }
     private RenderNode[]? _front;
     internal RenderNode[] Front => Plane is { HasBack: true } ? _front ??= Children[..^1] : Children;
     public bool HasProjection => Geometry is { Flat: false };

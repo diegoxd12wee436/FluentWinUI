@@ -364,8 +364,8 @@ public sealed partial class RenderScene
             }
             // The cube's own projection is identity. Index its actual faces for
             // broad-phase picking, occlusion, keyboard focus and accessible bounds.
-            if (g.Node.CanDragRotate) g.Clipped = default;
-            if (p is { FaceDistance: > 0 } && parent is { Node.CanDragRotate: true } &&
+            if (g.Node.UsesCubePicking && !g.Node.KeepsCubePlatePicking) g.Clipped = default;
+            if (p is { FaceDistance: > 0 } && parent is { Node.UsesCubePicking: true } &&
                 g.Clipped is { Width: > 0, Height: > 0 } face)
             {
                 var r = parent.Clipped;
